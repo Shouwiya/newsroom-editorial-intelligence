@@ -2,6 +2,7 @@ import type {
   Alert,
   AnalysisFinding,
   ChannelDetail,
+  CollectionStatus,
   Development,
   EditorialNote,
   Freshness,
@@ -722,6 +723,11 @@ function adaptSystem(value: unknown): SystemStatus {
   }
   const collector = record(source.collector);
   const reports = record(source.reports);
+  const collection = record(source.collection);
+  const collectionJob =
+    collection.current_job ?? collection.current_job_state ?? collection.job_state;
+  const collectionDue = record(collection.due);
+  const errorRate = record(source.error_rate);
   return {
     generated_at: text(source.generated_at) ?? text(source.observed_at) ?? null,
     overall_status:
@@ -734,12 +740,83 @@ function adaptSystem(value: unknown): SystemStatus {
     report_last_success:
       text(source.report_last_success) ?? text(reports.last_success) ?? null,
     queue_depth: number(source.queue_depth) ?? null,
-    error_rate: number(source.error_rate) ?? null,
+    error_rate: number(source.error_rate) ?? number(errorRate.ratio) ?? null,
     failed_jobs: number(source.failed_jobs) ?? null,
     stale_channels:
       number(source.stale_channels) ?? number(collector.stale_channels) ?? null,
     backup_status: source.backup_status as SystemStatus["backup_status"],
-    model_status: source.model_status as SystemStatus["model_status"]
+    model_status: source.model_status as SystemStatus["model_status"],
+    collection: Object.keys(collection).length
+      ? {
+          observed_at: text(collection.observed_at),
+          data_last_refreshed_at: text(collection.data_last_refreshed_at) ?? null,
+          next_planned_refresh_at: text(collection.next_planned_refresh_at) ?? null,
+          state: text(collection.state) ?? "unknown",
+          label: text(collection.label) ?? "Collection status unknown",
+          message:
+            text(collection.message) ??
+            "No current collection scheduling evidence is available.",
+          manual_refresh: Object.keys(record(collection.manual_refresh)).length
+            ? adaptManualRefresh(collection.manual_refresh)
+            : null,
+          scheduler_state: text(collection.scheduler_state) ?? null,
+          scheduler_heartbeat_at: text(collection.scheduler_heartbeat_at) ?? null,
+          current_job:
+            typeof collectionJob === "string"
+              ? collectionJob
+              : Object.keys(record(collectionJob)).length
+                ? {
+                    id: text(record(collectionJob).id) ?? null,
+                    state: text(record(collectionJob).state) ?? null,
+                    channel_id: text(record(collectionJob).channel_id) ?? null,
+                    started_at: text(record(collectionJob).started_at) ?? null,
+                    updated_at: text(record(collectionJob).updated_at) ?? null
+                  }
+                : null,
+          queue_length:
+            number(collection.queue_length) ?? number(collection.queue_depth) ?? null,
+          due_channels:
+            number(collection.due_channels) ??
+            number(collection.channels_due) ??
+            number(collectionDue.channels) ??
+            null,
+          due_videos:
+            number(collection.due_videos) ??
+            number(collection.videos_due) ??
+            number(collectionDue.videos) ??
+            null,
+          quota_protection_active:
+            boolean(collection.quota_protection_active) ?? null
+        }
+      : null
+  };
+}
+
+function adaptManualRefresh(value: unknown): CollectionStatus["manual_refresh"] {
+  const source = record(value);
+  return {
+    permitted: boolean(source.permitted) ?? false,
+    state: text(source.state) ?? "unknown",
+    message:
+      text(source.message) ??
+      "Manual refresh availability could not be established.",
+    available_at: text(source.available_at) ?? null,
+    active_job_id: text(source.active_job_id) ?? null
+  };
+}
+
+function adaptCollectionStatus(value: unknown): CollectionStatus {
+  const source = record(value);
+  return {
+    observed_at: text(source.observed_at) ?? "",
+    data_last_refreshed_at: text(source.data_last_refreshed_at) ?? null,
+    next_planned_refresh_at: text(source.next_planned_refresh_at) ?? null,
+    state: text(source.state) ?? "unknown",
+    label: text(source.label) ?? "Collection status unknown",
+    message:
+      text(source.message) ??
+      "No current collection scheduling evidence is available.",
+    manual_refresh: adaptManualRefresh(source.manual_refresh)
   };
 }
 
@@ -815,6 +892,9 @@ export function adaptApiPayload(path: string, payload: unknown): unknown {
   if (normalizedPath === "/reports") return adaptCollection(payload, adaptReport);
   if (/^\/reports\/[^/]+$/.test(normalizedPath)) return adaptReport(payload);
   if (normalizedPath === "/alerts") return adaptCollection(payload, adaptAlert);
+  if (normalizedPath === "/system/collection-status") {
+    return adaptCollectionStatus(payload);
+  }
   if (normalizedPath === "/system/status") return adaptSystem(payload);
   return payload;
 }

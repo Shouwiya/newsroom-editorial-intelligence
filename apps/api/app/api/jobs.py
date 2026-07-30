@@ -4,7 +4,6 @@ import csv
 from datetime import datetime
 from io import StringIO
 from typing import Annotated
-from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
 from pydantic import ValidationError
@@ -20,13 +19,17 @@ from app.schemas import (
     ManualImportRequest,
     ManualImportRow,
 )
-from app.security import CurrentUser, require_csrf, require_minimum_role
+from app.security import (
+    CurrentUser,
+    require_any_role,
+    require_csrf,
+    require_minimum_role,
+)
 from app.services.collection import (
-    collect_channel,
     get_channel_for_org,
     import_manual_rows,
 )
-from app.services.job_queue import enqueue_collection_job
+from app.services.manual_refresh import request_manual_refresh
 
 router = APIRouter(prefix="/jobs", tags=["collection jobs"])
 MAX_IMPORT_BYTES = 5 * 1024 * 1024
@@ -64,49 +67,34 @@ def get_job(job_id: str, db: DbSession, user: CurrentUser) -> CollectionJob:
     response_model=JobPublic,
     dependencies=[Depends(require_csrf)],
 )
-async def start_collection(
+def start_collection(
     payload: CollectRequest,
     request: Request,
     response: Response,
     db: DbSession,
-    analyst: Annotated[User, Depends(require_minimum_role(Role.ANALYST))],
+    editor: Annotated[
+        User,
+        Depends(require_any_role(Role.EDITOR, Role.ADMINISTRATOR)),
+    ],
 ) -> CollectionJob:
-    channel = get_channel_for_org(db, analyst.organization_id, payload.channel_id)
+    channel = get_channel_for_org(db, editor.organization_id, payload.channel_id)
     provider = provider_for(
         session=db,
         settings=request.app.state.settings,
         channel=channel,
         provider_name=payload.provider,
     )
-    idempotency_key = payload.idempotency_key or f"api:{uuid4()}"
-    settings = request.app.state.settings
-    if settings.demo_mode and not settings.redis_url.strip():
-        return await collect_channel(
-            db,
-            settings=settings,
-            channel=channel,
-            provider=provider,
-            idempotency_key=idempotency_key,
-            correlation_id=request.state.correlation_id,
-            priority=payload.priority,
-        )
-    if not settings.redis_url.strip():
-        raise AppError(
-            "collection_queue_required",
-            "API collection requires the worker queue. Use the operator CLI only "
-            "for an intentional foreground collection.",
-            status_code=503,
-        )
-    response.status_code = 202
-    return enqueue_collection_job(
+    decision = request_manual_refresh(
         db,
-        settings=settings,
+        settings=request.app.state.settings,
+        actor=editor,
         channel=channel,
         provider_name=provider.name,
-        idempotency_key=idempotency_key,
+        requested_priority=payload.priority,
         correlation_id=request.state.correlation_id,
-        priority=payload.priority,
     )
+    response.status_code = 202 if decision.outcome == "accepted" else 200
+    return decision.job
 
 
 @router.post(

@@ -4,7 +4,9 @@ import asyncio
 import logging
 import random
 import re
+from dataclasses import replace
 from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import httpx
@@ -12,7 +14,8 @@ import httpx
 from app.enums import AvailabilityStatus, Provenance, VideoType
 from app.errors import AppError, CredentialRequiredError
 from app.providers.base import ChannelData, CollectionBatch, VideoData
-from app.services.quota import QuotaService
+from app.services.circuit_breaker import CircuitBreakerService
+from app.services.quota import QuotaRequestContext, QuotaService
 
 YOUTUBE_API_BASE = "https://www.googleapis.com/youtube/v3"
 ISO_DURATION = re.compile(r"^PT(?:(?P<hours>\d+)H)?(?:(?P<minutes>\d+)M)?(?:(?P<seconds>\d+)S)?$")
@@ -90,6 +93,9 @@ class YouTubeOfficialProvider:
         quota: QuotaService,
         client: httpx.AsyncClient | None = None,
         max_attempts: int = 3,
+        backoff_base_seconds: float = 0.15,
+        backoff_max_seconds: float = 60.0,
+        request_context: QuotaRequestContext | None = None,
     ) -> None:
         # Celery configures the process root logger independently of FastAPI.
         # Keep dependency request logging below INFO in workers so query-string
@@ -100,16 +106,103 @@ class YouTubeOfficialProvider:
         self.quota = quota
         self.client = client
         self.max_attempts = max_attempts
+        self.backoff_base_seconds = backoff_base_seconds
+        self.backoff_max_seconds = backoff_max_seconds
+        self.request_context = request_context or QuotaRequestContext()
+        quota_session = getattr(quota, "session", None)
+        quota_settings = getattr(quota, "settings", None)
+        self.breakers = (
+            CircuitBreakerService(quota_session, quota_settings)
+            if quota_session is not None and quota_settings is not None
+            else None
+        )
         self.endpoint_usage: dict[str, int] = {}
         self.quota_consumed = 0
 
-    async def _get(self, endpoint: str, params: dict[str, Any]) -> dict[str, Any]:
+    def bind_request_context(self, context: QuotaRequestContext) -> None:
+        self.request_context = context
+
+    @staticmethod
+    def _failure_reason(response: httpx.Response) -> str:
+        try:
+            payload = response.json()
+        except ValueError:
+            return f"http_{response.status_code}"
+        if not isinstance(payload, dict):
+            return f"http_{response.status_code}"
+        error = payload.get("error")
+        if not isinstance(error, dict):
+            return f"http_{response.status_code}"
+        errors = error.get("errors")
+        if isinstance(errors, list) and errors and isinstance(errors[0], dict):
+            reason = errors[0].get("reason")
+            if isinstance(reason, str) and reason:
+                return reason
+        status = error.get("status")
+        return str(status or f"http_{response.status_code}")
+
+    @staticmethod
+    def _retry_after_seconds(response: httpx.Response) -> float | None:
+        raw_value = response.headers.get("Retry-After")
+        if not raw_value:
+            return None
+        try:
+            return max(0.0, float(raw_value))
+        except ValueError:
+            try:
+                retry_at = parsedate_to_datetime(raw_value)
+            except (TypeError, ValueError):
+                return None
+            if retry_at.tzinfo is None:
+                retry_at = retry_at.replace(tzinfo=UTC)
+            return max(
+                0.0,
+                (retry_at.astimezone(UTC) - datetime.now(UTC)).total_seconds(),
+            )
+
+    def _retry_delay(
+        self,
+        attempt: int,
+        response: httpx.Response | None = None,
+    ) -> float:
+        header_delay = (
+            self._retry_after_seconds(response) if response is not None else None
+        )
+        if header_delay is not None:
+            return min(self.backoff_max_seconds, header_delay)
+        exponential = self.backoff_base_seconds * (2 ** (attempt - 1))
+        jitter = random.random() * min(1.0, self.backoff_base_seconds)
+        return min(self.backoff_max_seconds, exponential + jitter)
+
+    async def _get(
+        self,
+        endpoint: str,
+        params: dict[str, Any],
+        *,
+        request_metadata: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         if not self.api_key:
             raise CredentialRequiredError("YouTube Public Data API", ["YOUTUBE_API_KEY"])
         last_error: Exception | None = None
         for attempt in range(1, self.max_attempts + 1):
-            self.quota_consumed += self.quota.consume(endpoint)
+            if self.breakers is not None:
+                self.breakers.ensure_calls_allowed()
+            context = replace(
+                self.request_context,
+                batch={
+                    **(self.request_context.batch or {}),
+                    **(request_metadata or {}),
+                },
+            )
+            reservation = self.quota.reserve_request(
+                endpoint,
+                context=context,
+                retry_count=attempt - 1,
+            )
+            self.quota_consumed += reservation.units
             self.endpoint_usage[endpoint] = self.endpoint_usage.get(endpoint, 0) + 1
+            response: httpx.Response | None = None
+            reservation_completed = False
             try:
                 if self.client is not None:
                     response = await self.client.get(
@@ -122,22 +215,110 @@ class YouTubeOfficialProvider:
                             f"{YOUTUBE_API_BASE}/{endpoint.removesuffix('.list')}",
                             params={**params, "key": self.api_key},
                         )
-                if response.status_code in {429, 500, 502, 503, 504}:
-                    raise httpx.HTTPStatusError(
-                        "retryable YouTube response",
-                        request=response.request,
-                        response=response,
+                if response.is_success:
+                    payload = response.json()
+                    if not isinstance(payload, dict):
+                        raise ValueError("YouTube returned a non-object response")
+                    self.quota.complete_request(
+                        reservation,
+                        success=True,
+                        response_status=response.status_code,
                     )
-                response.raise_for_status()
-                payload = response.json()
-                if not isinstance(payload, dict):
-                    raise ValueError("YouTube returned a non-object response")
-                return payload
+                    reservation_completed = True
+                    if self.breakers is not None:
+                        self.breakers.record_success(
+                            "quota",
+                            "authorization",
+                            "provider",
+                        )
+                    return payload
+
+                failure_reason = self._failure_reason(response)
+                self.quota.complete_request(
+                    reservation,
+                    success=False,
+                    response_status=response.status_code,
+                    failure_code=failure_reason,
+                )
+                reservation_completed = True
+                quota_reasons = {
+                    "quotaExceeded",
+                    "dailyLimitExceeded",
+                    "dailyLimitExceededUnreg",
+                }
+                if response.status_code == 429 or failure_reason in quota_reasons:
+                    reset_at = self.quota.status().reset_at
+                    if self.breakers is not None:
+                        self.breakers.record_failure(
+                            "quota",
+                            reason=failure_reason,
+                            retry_at=reset_at,
+                            details={"endpoint": endpoint},
+                        )
+                    raise AppError(
+                        "youtube_quota_exhausted",
+                        "YouTube quota protection is active until the next reset.",
+                        status_code=429,
+                        details={
+                            "endpoint": endpoint,
+                            "retry_at": reset_at.isoformat(),
+                        },
+                    )
+                if response.status_code in {401, 403}:
+                    if self.breakers is not None:
+                        self.breakers.record_failure(
+                            "authorization",
+                            reason=failure_reason,
+                            details={"endpoint": endpoint},
+                        )
+                    raise AppError(
+                        "youtube_authorization_error",
+                        "The official YouTube API rejected the configured credential.",
+                        status_code=503,
+                        details={"endpoint": endpoint, "reason": failure_reason},
+                    )
+                if response.status_code not in {500, 502, 503, 504}:
+                    raise AppError(
+                        "youtube_provider_request_rejected",
+                        "The official YouTube API rejected a permanent request.",
+                        status_code=502,
+                        details={
+                            "endpoint": endpoint,
+                            "provider_status": response.status_code,
+                            "reason": failure_reason,
+                        },
+                    )
+                last_error = httpx.HTTPStatusError(
+                    "retryable YouTube response",
+                    request=response.request,
+                    response=response,
+                )
+                if self.breakers is not None:
+                    self.breakers.record_failure(
+                        "provider",
+                        reason=failure_reason,
+                        details={"endpoint": endpoint},
+                    )
             except (httpx.HTTPError, ValueError) as exc:
                 last_error = exc
-                if attempt == self.max_attempts:
-                    break
-                await asyncio.sleep((2 ** (attempt - 1)) * 0.15 + random.random() * 0.1)
+                if not reservation_completed:
+                    self.quota.complete_request(
+                        reservation,
+                        success=False,
+                        response_status=(
+                            response.status_code if response is not None else None
+                        ),
+                        failure_code=type(exc).__name__,
+                    )
+                    if self.breakers is not None:
+                        self.breakers.record_failure(
+                            "provider",
+                            reason=type(exc).__name__,
+                            details={"endpoint": endpoint},
+                        )
+            if attempt == self.max_attempts:
+                break
+            await asyncio.sleep(self._retry_delay(attempt, response))
         raise AppError(
             "youtube_provider_error",
             "The official YouTube API request failed after retries.",
@@ -180,18 +361,30 @@ class YouTubeOfficialProvider:
         uploads_playlist_id: str | None,
         cursor: str | None,
         refresh_video_ids: list[str] | None = None,
+        discover_uploads: bool = True,
+        refresh_channel_statistics: bool = True,
+        channel_context: ChannelData | None = None,
     ) -> CollectionBatch:
         self.endpoint_usage = {}
         self.quota_consumed = 0
         now = datetime.now(UTC).replace(microsecond=0)
-        channel_item = await self._resolve_channel(youtube_channel_id)
+        channel_item: dict[str, Any] | None = None
+        if refresh_channel_statistics or (discover_uploads and not uploads_playlist_id):
+            channel_item = await self._resolve_channel(youtube_channel_id)
+        if channel_item is None and channel_context is None:
+            raise AppError(
+                "youtube_channel_context_missing",
+                "Stored channel context is required for a statistics-only refresh.",
+                status_code=500,
+            )
+        channel_item = channel_item or {}
         snippet = channel_item.get("snippet", {})
         details = channel_item.get("contentDetails", {})
         statistics = channel_item.get("statistics", {})
         resolved_playlist = (
             details.get("relatedPlaylists", {}).get("uploads") or uploads_playlist_id
         )
-        if not resolved_playlist:
+        if discover_uploads and not resolved_playlist:
             raise AppError(
                 "youtube_uploads_playlist_missing",
                 "YouTube did not return the channel uploads playlist.",
@@ -208,39 +401,52 @@ class YouTubeOfficialProvider:
         boundary_found = False
         more_pages_available = False
         pages_fetched = 0
-        for _ in range(page_limit):
-            playlist_payload = await self._get(
-                "playlistItems.list",
-                {
-                    "part": "snippet,contentDetails",
-                    "playlistId": resolved_playlist,
-                    "maxResults": 50,
-                    **({"pageToken": page_token} if page_token else {}),
-                    "fields": (
-                        "nextPageToken,items(etag,snippet(title,description,publishedAt,"
-                        "thumbnails),contentDetails(videoId,videoPublishedAt))"
-                    ),
-                },
-            )
-            pages_fetched += 1
-            page_items = [
-                dict(item) for item in playlist_payload.get("items", []) if isinstance(item, dict)
-            ]
-            if first_video_id is None and page_items:
-                first_video_id = page_items[0].get("contentDetails", {}).get("videoId")
-            playlist_items.extend(page_items)
-            if boundary_video_id and any(
-                item.get("contentDetails", {}).get("videoId") == boundary_video_id
-                for item in page_items
-            ):
-                boundary_found = True
-                break
-            next_page_token = playlist_payload.get("nextPageToken")
-            more_pages_available = bool(isinstance(next_page_token, str) and next_page_token)
-            if not more_pages_available:
-                break
-            assert isinstance(next_page_token, str)
-            page_token = next_page_token
+        if discover_uploads:
+            assert resolved_playlist is not None
+            for _ in range(page_limit):
+                playlist_payload = await self._get(
+                    "playlistItems.list",
+                    {
+                        "part": "snippet,contentDetails",
+                        "playlistId": resolved_playlist,
+                        "maxResults": 50,
+                        **({"pageToken": page_token} if page_token else {}),
+                        "fields": (
+                            "nextPageToken,items(etag,snippet(title,description,publishedAt,"
+                            "thumbnails),contentDetails(videoId,videoPublishedAt))"
+                        ),
+                    },
+                    request_metadata={
+                        "scope": "upload_discovery",
+                        "playlist_page": pages_fetched + 1,
+                    },
+                )
+                pages_fetched += 1
+                page_items = [
+                    dict(item)
+                    for item in playlist_payload.get("items", [])
+                    if isinstance(item, dict)
+                ]
+                if first_video_id is None and page_items:
+                    first_video_id = page_items[0].get("contentDetails", {}).get(
+                        "videoId"
+                    )
+                playlist_items.extend(page_items)
+                if boundary_video_id and any(
+                    item.get("contentDetails", {}).get("videoId")
+                    == boundary_video_id
+                    for item in page_items
+                ):
+                    boundary_found = True
+                    break
+                next_page_token = playlist_payload.get("nextPageToken")
+                more_pages_available = bool(
+                    isinstance(next_page_token, str) and next_page_token
+                )
+                if not more_pages_available:
+                    break
+                assert isinstance(next_page_token, str)
+                page_token = next_page_token
         if (
             boundary_video_id
             and not boundary_found
@@ -280,6 +486,10 @@ class YouTubeOfficialProvider:
                         "liveStreamingDetails(concurrentViewers),status(uploadStatus,"
                         "privacyStatus))"
                     ),
+                },
+                request_metadata={
+                    "scope": "video_statistics",
+                    "batch_size": len(batch_ids),
                 },
             )
             video_details.update({str(item["id"]): dict(item) for item in payload.get("items", [])})
@@ -402,20 +612,30 @@ class YouTubeOfficialProvider:
             )
 
         high_water_id = pending_high_water_id or first_video_id
-        next_cursor = (
-            (f"{PENDING_CURSOR_PREFIX}{boundary_video_id}:{high_water_id}:{pages_fetched}")
-            if (boundary_video_id and high_water_id and not boundary_found and more_pages_available)
-            else f"{CURSOR_PREFIX}{high_water_id}"
-            if high_water_id
-            else cursor
-        )
-        return CollectionBatch(
-            provider_name=self.name,
-            provenance=self.provenance,
-            channel=ChannelData(
+        next_cursor = cursor
+        if discover_uploads:
+            next_cursor = (
+                (
+                    f"{PENDING_CURSOR_PREFIX}{boundary_video_id}:"
+                    f"{high_water_id}:{pages_fetched}"
+                )
+                if (
+                    boundary_video_id
+                    and high_water_id
+                    and not boundary_found
+                    and more_pages_available
+                )
+                else f"{CURSOR_PREFIX}{high_water_id}"
+                if high_water_id
+                else cursor
+            )
+        if channel_item:
+            channel_data = ChannelData(
                 youtube_channel_id=str(channel_item["id"]),
                 name=str(snippet.get("title") or youtube_channel_id),
-                uploads_playlist_id=str(resolved_playlist),
+                uploads_playlist_id=(
+                    str(resolved_playlist) if resolved_playlist is not None else None
+                ),
                 observed_at=now,
                 subscriber_count=(
                     None
@@ -432,12 +652,24 @@ class YouTubeOfficialProvider:
                 ),
                 handle=snippet.get("customUrl"),
                 description=snippet.get("description"),
-                thumbnail_url=(snippet.get("thumbnails", {}).get("default", {}).get("url")),
+                thumbnail_url=(
+                    snippet.get("thumbnails", {}).get("default", {}).get("url")
+                ),
                 country=snippet.get("country"),
                 default_language=snippet.get("defaultLanguage"),
-            ),
+            )
+        else:
+            assert channel_context is not None
+            channel_data = replace(channel_context, observed_at=now)
+        return CollectionBatch(
+            provider_name=self.name,
+            provenance=self.provenance,
+            channel=channel_data,
             videos=videos,
             next_cursor=next_cursor,
+            collected_at=now,
+            uploads_discovered=discover_uploads,
+            channel_statistics_refreshed=refresh_channel_statistics,
             endpoint_usage=dict(self.endpoint_usage),
             quota_consumed=self.quota_consumed,
         )
@@ -470,8 +702,19 @@ class YouTubeOwnedAnalyticsProvider:
         uploads_playlist_id: str | None,
         cursor: str | None,
         refresh_video_ids: list[str] | None = None,
+        discover_uploads: bool = True,
+        refresh_channel_statistics: bool = True,
+        channel_context: ChannelData | None = None,
     ) -> CollectionBatch:
-        del youtube_channel_id, uploads_playlist_id, cursor, refresh_video_ids
+        del (
+            youtube_channel_id,
+            uploads_playlist_id,
+            cursor,
+            refresh_video_ids,
+            discover_uploads,
+            refresh_channel_statistics,
+            channel_context,
+        )
         if not self.configured:
             raise CredentialRequiredError(
                 "GNN authorized YouTube Analytics",

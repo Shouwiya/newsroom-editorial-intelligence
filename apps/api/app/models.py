@@ -147,6 +147,12 @@ class Channel(TimestampMixin, Base):
         DateTime(timezone=True), default=utcnow, nullable=False
     )
     last_successfully_refreshed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_uploads_discovered_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), index=True
+    )
+    last_channel_statistics_refreshed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), index=True
+    )
     freshness_status: Mapped[FreshnessStatus] = mapped_column(
         enum_type(FreshnessStatus, "freshness_status"),
         default=FreshnessStatus.NEVER_COLLECTED,
@@ -275,6 +281,12 @@ class CollectionJob(TimestampMixin, Base):
         ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
     )
     channel_id: Mapped[str | None] = mapped_column(ForeignKey("channels.id", ondelete="SET NULL"))
+    requested_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    request_origin: Mapped[str] = mapped_column(
+        String(32), default="system", nullable=False, index=True
+    )
     job_type: Mapped[str] = mapped_column(String(80), nullable=False)
     idempotency_key: Mapped[str] = mapped_column(String(200), nullable=False)
     status: Mapped[JobStatus] = mapped_column(
@@ -282,7 +294,11 @@ class CollectionJob(TimestampMixin, Base):
     )
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    available_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False, index=True
+    )
     attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    estimated_quota_cost: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     endpoint_usage: Mapped[dict[str, int]] = mapped_column(JSON, default=dict, nullable=False)
     quota_consumed: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     records_created: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -687,6 +703,77 @@ class QuotaUsage(TimestampMixin, Base):
     endpoint: Mapped[str] = mapped_column(String(120), nullable=False)
     units: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     request_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+
+class YouTubeQuotaRequest(Base):
+    """One official API request reservation and its eventual outcome."""
+
+    __tablename__ = "youtube_quota_requests"
+    __table_args__ = (
+        Index("ix_youtube_quota_requests_usage_time", "usage_date", "requested_at"),
+        Index("ix_youtube_quota_requests_job", "collection_job_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    usage_date: Mapped[date] = mapped_column(Date, nullable=False)
+    requested_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    endpoint: Mapped[str] = mapped_column(String(120), nullable=False)
+    units: Mapped[int] = mapped_column(Integer, nullable=False)
+    channel_id: Mapped[str | None] = mapped_column(
+        ForeignKey("channels.id", ondelete="SET NULL"), index=True
+    )
+    collection_job_id: Mapped[str | None] = mapped_column(
+        ForeignKey("collection_jobs.id", ondelete="SET NULL")
+    )
+    requesting_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    request_metadata: Mapped[dict[str, Any]] = mapped_column(
+        JSON, default=dict, nullable=False
+    )
+    success: Mapped[bool | None] = mapped_column(Boolean)
+    retry_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    response_status: Mapped[int | None] = mapped_column(Integer)
+    failure_code: Mapped[str | None] = mapped_column(String(120))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class OperationalLease(Base):
+    """Recoverable database lease used for scheduler and collection ownership."""
+
+    __tablename__ = "operational_leases"
+    __table_args__ = (Index("ix_operational_leases_expires", "expires_at"),)
+
+    lock_key: Mapped[str] = mapped_column(String(240), primary_key=True)
+    owner_token: Mapped[str] = mapped_column(String(160), nullable=False)
+    acquired_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    heartbeat_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    details: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+
+
+class CircuitBreakerState(Base):
+    """Persistent provider protection shared by every API and worker process."""
+
+    __tablename__ = "circuit_breaker_states"
+
+    breaker_key: Mapped[str] = mapped_column(String(120), primary_key=True)
+    state: Mapped[str] = mapped_column(String(24), default="closed", nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(240))
+    consecutive_failures: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    last_failure_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    details: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
 
 
 class OAuthCredential(TimestampMixin, Base):

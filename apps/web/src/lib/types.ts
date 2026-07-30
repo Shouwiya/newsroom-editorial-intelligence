@@ -260,12 +260,19 @@ export interface VideoDetail extends Video {
   limitations?: string[];
 }
 
+export type UserRole =
+  | "viewer"
+  | "analyst"
+  | "editor"
+  | "executive"
+  | "administrator";
+
 export interface AuthenticatedUser {
   id: Identifier;
   organization_id: Identifier;
   name: string;
   email: string;
-  role: string;
+  role: UserRole | (string & {});
   is_active: boolean;
 }
 
@@ -412,6 +419,45 @@ export interface ServiceHealth {
   detail?: string | null;
 }
 
+export interface ManualRefreshCapability {
+  permitted: boolean;
+  state: string;
+  message: string;
+  available_at?: string | null;
+  active_job_id?: Identifier | null;
+}
+
+export interface CollectionStatus {
+  observed_at: string;
+  data_last_refreshed_at: string | null;
+  next_planned_refresh_at: string | null;
+  state: string;
+  label: string;
+  message: string;
+  manual_refresh: ManualRefreshCapability;
+}
+
+export interface SystemCollectionStatus
+  extends Partial<Omit<CollectionStatus, "manual_refresh">> {
+  manual_refresh?: ManualRefreshCapability | null;
+  scheduler_state?: string | null;
+  scheduler_heartbeat_at?: string | null;
+  current_job?:
+    | {
+        id?: Identifier | null;
+        state?: string | null;
+        channel_id?: Identifier | null;
+        started_at?: string | null;
+        updated_at?: string | null;
+      }
+    | string
+    | null;
+  queue_length?: number | null;
+  due_channels?: number | null;
+  due_videos?: number | null;
+  quota_protection_active?: boolean | null;
+}
+
 export interface SystemStatus {
   generated_at?: string | null;
   overall_status?: string | null;
@@ -424,6 +470,17 @@ export interface SystemStatus {
   stale_channels?: number | null;
   backup_status?: ServiceHealth | null;
   model_status?: ServiceHealth | null;
+  collection?: SystemCollectionStatus | null;
+}
+
+export interface CircuitBreakerStatus {
+  key?: string | null;
+  active?: boolean | null;
+  state?: string | null;
+  reason?: string | null;
+  retry_at?: string | null;
+  consecutive_failures?: number | null;
+  items?: CircuitBreakerStatus[] | null;
 }
 
 export interface QuotaStatus {
@@ -431,10 +488,28 @@ export interface QuotaStatus {
   used?: number | null;
   limit?: number | null;
   remaining?: number | null;
+  usable_remaining?: number | null;
+  reserve_percent?: number | null;
   percent_used?: number | null;
   status?: "normal" | "warning" | "critical" | "degraded" | string | null;
+  projected_exhaustion_at?: string | null;
   reset_at?: string | null;
+  warning_thresholds?: number[] | Record<string, number> | null;
+  emergency_stop_percent?: number | null;
+  protection_active?: boolean | null;
+  circuit_breaker?:
+    | CircuitBreakerStatus
+    | CircuitBreakerStatus[]
+    | boolean
+    | string
+    | null;
   deferred_jobs?: number | null;
+  hourly_usage?: Array<{
+    hour_start: string;
+    endpoint: string;
+    requests: number;
+    units: number;
+  }>;
   endpoint_usage?: Array<{ endpoint: string; units: number; requests?: number | null }>;
 }
 

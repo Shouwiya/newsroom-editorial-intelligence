@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import inspect
 import json
 import logging
 import math
@@ -9,9 +10,8 @@ from collections.abc import Awaitable
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
-from redis import Redis
-from redis.lock import Lock
 from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -38,7 +38,7 @@ from app.models import (
     VideoTopic,
     utcnow,
 )
-from app.providers.base import CollectionBatch, Provider, VideoData
+from app.providers.base import ChannelData, CollectionBatch, Provider, VideoData
 from app.providers.manual import ManualImportProvider
 from app.providers.youtube import playlist_page_budget
 from app.schemas import ManualImportRow
@@ -47,71 +47,72 @@ from app.services.alert_policy import (
     editorial_momentum_alert_allowed,
     organization_alert_sensitivity,
 )
+from app.services.leases import acquire_lease, release_lease, renew_lease
+from app.services.quota import QuotaClass, QuotaRequestContext
 
 logger = logging.getLogger(__name__)
 
 
 @dataclass(slots=True)
 class CollectionLockHandle:
-    client: Redis
-    lock: Lock
+    lock_key: str
+    owner_token: str
     ttl_seconds: int
 
 
 def _acquire_channel_lock(
+    session: Session,
     settings: Settings,
     *,
     organization_id: str,
     channel_id: str,
-) -> CollectionLockHandle | None:
-    """Acquire the cross-process collection lock when a queue is configured."""
-    if not settings.redis_url.strip():
-        return None
-    client = Redis.from_url(
-        settings.redis_url,
-        socket_connect_timeout=2,
-        socket_timeout=2,
-        decode_responses=True,
+    job_id: str,
+) -> CollectionLockHandle:
+    """Acquire a shared-database lease before any provider request is allowed."""
+    lock_key = f"collection-channel:{organization_id}:{channel_id}"
+    owner_token = f"collection:{job_id}:{uuid4().hex}"[:160]
+    acquired = acquire_lease(
+        session,
+        lock_key=lock_key,
+        owner_token=owner_token,
+        ttl=timedelta(seconds=settings.collection_lock_ttl_seconds),
+        details={
+            "organization_id": organization_id,
+            "channel_id": channel_id,
+            "job_id": job_id,
+        },
     )
-    lock = client.lock(
-        f"gnn:collection:{organization_id}:{channel_id}",
-        timeout=settings.collection_lock_ttl_seconds,
-        blocking_timeout=0,
-        thread_local=False,
-    )
-    try:
-        acquired = bool(lock.acquire(blocking=False))
-    except Exception as exc:
-        client.close()
-        raise AppError(
-            "collection_lock_unavailable",
-            "The collection lock service is unavailable; no collection was started.",
-            status_code=503,
-        ) from exc
+    session.commit()
     if not acquired:
-        client.close()
         raise AppError(
             "collection_in_progress",
             "A collection is already running for this channel.",
             status_code=409,
         )
     return CollectionLockHandle(
-        client=client,
-        lock=lock,
+        lock_key=lock_key,
+        owner_token=owner_token,
         ttl_seconds=settings.collection_lock_ttl_seconds,
     )
 
 
-def _release_channel_lock(handle: CollectionLockHandle | None) -> None:
+def _release_channel_lock(
+    handle: CollectionLockHandle | None,
+    *,
+    session: Session,
+) -> None:
     if handle is None:
         return
     try:
-        if handle.lock.owned():
-            handle.lock.release()
+        release_lease(
+            session,
+            lock_key=handle.lock_key,
+            owner_token=handle.owner_token,
+        )
+        session.commit()
     except Exception:
+        session.rollback()
         logger.warning("collection_lock_release_failed", exc_info=True)
-    finally:
-        handle.client.close()
 
 
 def _renew_channel_lock(
@@ -120,11 +121,14 @@ def _renew_channel_lock(
     session: Session,
     job_id: str,
 ) -> bool:
-    """Refresh the Redis lease and persist liveness for the stale-job reaper."""
+    """Refresh the database lease and persist liveness for the stale-job reaper."""
     try:
-        if not handle.lock.owned():
-            return False
-        if not handle.lock.extend(handle.ttl_seconds, replace_ttl=True):
+        if not renew_lease(
+            session,
+            lock_key=handle.lock_key,
+            owner_token=handle.owner_token,
+            ttl=timedelta(seconds=handle.ttl_seconds),
+        ):
             return False
         job = session.get(CollectionJob, job_id)
         if job is None or job.status != JobStatus.RUNNING:
@@ -211,14 +215,32 @@ def due_public_video_refresh_ids(
         .group_by(VideoStatisticSnapshot.video_id)
         .subquery()
     )
+    latest_valid_snapshot = (
+        select(
+            VideoStatisticSnapshot.video_id,
+            func.max(VideoStatisticSnapshot.observed_at).label("last_valid_observed_at"),
+        )
+        .where(
+            VideoStatisticSnapshot.source == Provenance.YOUTUBE_PUBLIC,
+            VideoStatisticSnapshot.validity_status == "valid",
+            VideoStatisticSnapshot.view_count.is_not(None),
+        )
+        .group_by(VideoStatisticSnapshot.video_id)
+        .subquery()
+    )
     candidate_limit = min(settings.max_refresh_videos_per_cycle * 4, 8_000)
     rows = session.execute(
         select(
             Video.youtube_video_id,
             Video.published_at,
             latest_snapshot.c.last_observed_at,
+            latest_valid_snapshot.c.last_valid_observed_at,
         )
         .outerjoin(latest_snapshot, latest_snapshot.c.video_id == Video.id)
+        .outerjoin(
+            latest_valid_snapshot,
+            latest_valid_snapshot.c.video_id == Video.id,
+        )
         .where(
             Video.channel_id == channel.id,
             Video.availability_status == AvailabilityStatus.AVAILABLE,
@@ -227,14 +249,19 @@ def due_public_video_refresh_ids(
         # uploads. This keeps the bounded candidate scan fair to the long tail
         # instead of permanently starving old videos behind a large catalog.
         .order_by(
-            latest_snapshot.c.last_observed_at.asc().nulls_first(),
+            latest_valid_snapshot.c.last_valid_observed_at.asc().nulls_first(),
             Video.published_at.desc(),
             Video.id,
         )
         .limit(candidate_limit)
     ).all()
-    due: list[tuple[str, datetime]] = []
-    for youtube_video_id, published_at, last_observed_at in rows:
+    due: list[tuple[int, datetime, str]] = []
+    for (
+        youtube_video_id,
+        published_at,
+        last_observed_at,
+        last_valid_observed_at,
+    ) in rows:
         age_hours = max(
             0.0,
             (observed_now - ensure_utc(published_at)).total_seconds() / 3600,
@@ -243,19 +270,43 @@ def due_public_video_refresh_ids(
             interval_minutes = settings.new_video_refresh_minutes
         elif age_hours < 24:
             interval_minutes = settings.video_refresh_6_24_minutes
-        elif age_hours < 48:
-            interval_minutes = settings.video_refresh_24_48_minutes
-        elif age_hours < 24 * 7:
-            interval_minutes = settings.video_refresh_2_7d_minutes
+        elif age_hours < 24 * 3:
+            interval_minutes = settings.video_refresh_1_3d_minutes
+        elif age_hours < 24 * 14:
+            interval_minutes = settings.video_refresh_3_14d_minutes
         else:
             interval_minutes = settings.older_video_refresh_minutes
-        if last_observed_at is None or (
-            observed_now - ensure_utc(last_observed_at) >= timedelta(minutes=interval_minutes)
+        # An invalid observation must not postpone the next valid-statistics
+        # attempt. Use the latest valid snapshot as the scheduling watermark.
+        if last_valid_observed_at is None or (
+            observed_now - ensure_utc(last_valid_observed_at)
+            >= timedelta(minutes=interval_minutes)
         ):
-            due.append((str(youtube_video_id), ensure_utc(published_at)))
-    due.sort(key=lambda item: (item[1], item[0]), reverse=True)
+            published = ensure_utc(published_at)
+            is_new_upload = last_observed_at is None
+            is_recent = age_hours < 24
+            previous_failed = (
+                last_observed_at is not None
+                and (
+                    last_valid_observed_at is None
+                    or ensure_utc(last_observed_at)
+                    > ensure_utc(last_valid_observed_at)
+                )
+            )
+            priority_rank = (
+                0
+                if is_new_upload
+                else 1
+                if is_recent
+                else 2
+                if previous_failed
+                else 3
+            )
+            due.append((priority_rank, published, str(youtube_video_id)))
+    due.sort(key=lambda item: (item[0], -item[1].timestamp(), item[2]))
     return [
-        youtube_video_id for youtube_video_id, _ in due[: settings.max_refresh_videos_per_cycle]
+        youtube_video_id
+        for _, _, youtube_video_id in due[: settings.max_refresh_videos_per_cycle]
     ]
 
 
@@ -475,6 +526,7 @@ def _apply_batch(
     created = 0
     updated = 0
     snapshots_created = 0
+    collected_at = batch.collected_at or batch.channel.observed_at
     preserve_canonical_channel = (
         batch.provenance == Provenance.MANUAL and channel.provenance != Provenance.MANUAL
     )
@@ -510,34 +562,39 @@ def _apply_batch(
         channel.uploads_playlist_id = batch.channel.uploads_playlist_id
         channel.country = batch.channel.country
         channel.default_language = batch.channel.default_language
-        channel.collector_cursor = batch.next_cursor
-        channel.last_successfully_refreshed_at = batch.channel.observed_at
+        if batch.uploads_discovered:
+            channel.collector_cursor = batch.next_cursor
+            channel.last_uploads_discovered_at = collected_at
+        if batch.channel_statistics_refreshed:
+            channel.last_channel_statistics_refreshed_at = collected_at
+        channel.last_successfully_refreshed_at = collected_at
         channel.freshness_status = FreshnessStatus.FRESH
         channel.synthetic = batch.synthetic
         channel.provenance = batch.provenance
 
-    channel_window = floor_collection_window(batch.channel.observed_at, 60)
-    channel_snapshot = session.scalar(
-        select(ChannelStatisticSnapshot).where(
-            ChannelStatisticSnapshot.channel_id == channel.id,
-            ChannelStatisticSnapshot.observation_window_start == channel_window,
-            ChannelStatisticSnapshot.source == batch.provenance,
-        )
-    )
-    if channel_snapshot is None:
-        session.add(
-            ChannelStatisticSnapshot(
-                channel_id=channel.id,
-                observed_at=batch.channel.observed_at,
-                observation_window_start=channel_window,
-                subscriber_count=batch.channel.subscriber_count,
-                total_view_count=batch.channel.total_view_count,
-                total_video_count=batch.channel.total_video_count,
-                source=batch.provenance,
-                is_derived=False,
-                collector_version=batch.collector_version,
+    if batch.channel_statistics_refreshed:
+        channel_window = floor_collection_window(batch.channel.observed_at, 60)
+        channel_snapshot = session.scalar(
+            select(ChannelStatisticSnapshot).where(
+                ChannelStatisticSnapshot.channel_id == channel.id,
+                ChannelStatisticSnapshot.observation_window_start == channel_window,
+                ChannelStatisticSnapshot.source == batch.provenance,
             )
         )
+        if channel_snapshot is None:
+            session.add(
+                ChannelStatisticSnapshot(
+                    channel_id=channel.id,
+                    observed_at=batch.channel.observed_at,
+                    observation_window_start=channel_window,
+                    subscriber_count=batch.channel.subscriber_count,
+                    total_view_count=batch.channel.total_view_count,
+                    total_video_count=batch.channel.total_video_count,
+                    source=batch.provenance,
+                    is_derived=False,
+                    collector_version=batch.collector_version,
+                )
+            )
 
     touched_videos: list[Video] = []
     for item in batch.videos:
@@ -746,10 +803,14 @@ def _apply_batch(
                         )
                     )
     job.result = {
+        **(job.result or {}),
         "provider": batch.provider_name,
         "provenance": batch.provenance.value,
         "synthetic": batch.synthetic,
         "snapshot_records_created": snapshots_created,
+        "uploads_discovered": batch.uploads_discovered,
+        "channel_statistics_refreshed": batch.channel_statistics_refreshed,
+        "collected_at": collected_at.isoformat(),
         "derived_metrics": (
             "enabled" if derivation_allowed else "disabled_pending_policy_review_and_acceptance"
         ),
@@ -767,6 +828,10 @@ async def collect_channel(
     idempotency_key: str,
     correlation_id: str,
     priority: str = "standard",
+    discover_uploads: bool | None = None,
+    refresh_channel_statistics: bool | None = None,
+    refresh_video_ids: list[str] | None = None,
+    quota_class: QuotaClass | None = None,
 ) -> CollectionJob:
     existing = session.scalar(
         select(CollectionJob).where(
@@ -811,12 +876,24 @@ async def collect_channel(
     lock_handle: CollectionLockHandle | None = None
     try:
         lock_handle = _acquire_channel_lock(
+            session,
             settings,
             organization_id=channel.organization_id,
             channel_id=channel.id,
+            job_id=job.id,
         )
-        refresh_video_ids = (
-            due_public_video_refresh_ids(
+        should_discover_uploads = (
+            True if discover_uploads is None else discover_uploads
+        )
+        should_refresh_channel_statistics = (
+            True
+            if refresh_channel_statistics is None
+            else refresh_channel_statistics
+        )
+        selected_refresh_video_ids = (
+            refresh_video_ids
+            if refresh_video_ids is not None
+            else due_public_video_refresh_ids(
                 session,
                 settings=settings,
                 channel=channel,
@@ -825,18 +902,130 @@ async def collect_channel(
             if provider.provenance == Provenance.YOUTUBE_PUBLIC
             else None
         )
-        if hasattr(provider, "quota"):
-            playlist_pages = playlist_page_budget(channel.collector_cursor)
-            refresh_batch_budget = math.ceil(len(refresh_video_ids or []) / 50)
-            estimated_cost = 1 + (playlist_pages * 2) + refresh_batch_budget
-            provider.quota.ensure_job_allowed(estimated_cost, priority)
-        batch = await _await_with_lock_renewal(
-            provider.collect(
-                youtube_channel_id=channel.youtube_channel_id,
-                uploads_playlist_id=channel.uploads_playlist_id,
-                cursor=channel.collector_cursor,
-                refresh_video_ids=refresh_video_ids,
+        latest_channel_snapshot = session.scalar(
+            select(ChannelStatisticSnapshot)
+            .where(
+                ChannelStatisticSnapshot.channel_id == channel.id,
+                ChannelStatisticSnapshot.source == channel.provenance,
+            )
+            .order_by(ChannelStatisticSnapshot.observed_at.desc())
+            .limit(1)
+        )
+        channel_context = ChannelData(
+            youtube_channel_id=channel.youtube_channel_id,
+            name=channel.name,
+            uploads_playlist_id=channel.uploads_playlist_id,
+            observed_at=(
+                latest_channel_snapshot.observed_at
+                if latest_channel_snapshot is not None
+                else channel.last_successfully_refreshed_at
+                or datetime.now(UTC)
             ),
+            subscriber_count=(
+                latest_channel_snapshot.subscriber_count
+                if latest_channel_snapshot is not None
+                else None
+            ),
+            total_view_count=(
+                latest_channel_snapshot.total_view_count
+                if latest_channel_snapshot is not None
+                else None
+            ),
+            total_video_count=(
+                latest_channel_snapshot.total_video_count
+                if latest_channel_snapshot is not None
+                else None
+            ),
+            handle=channel.handle,
+            description=channel.description,
+            thumbnail_url=channel.thumbnail_url,
+            country=channel.country,
+            default_language=channel.default_language,
+        )
+        if hasattr(provider, "quota"):
+            playlist_pages = (
+                playlist_page_budget(channel.collector_cursor)
+                if should_discover_uploads
+                else 0
+            )
+            channel_lookup_cost = int(
+                should_refresh_channel_statistics
+                or (
+                    should_discover_uploads
+                    and not channel.uploads_playlist_id
+                )
+            )
+            refresh_batch_budget = math.ceil(
+                len(selected_refresh_video_ids or []) / 50
+            )
+            estimated_cost = (
+                channel_lookup_cost
+                + (playlist_pages * 2)
+                + refresh_batch_budget
+            )
+            effective_quota_class: QuotaClass = (
+                quota_class
+                if quota_class is not None
+                else "retry"
+                if job.attempts > 1
+                else "discovery"
+                if should_discover_uploads
+                else "standard"
+            )
+            job.estimated_quota_cost = estimated_cost
+            provider.quota.ensure_job_allowed(
+                estimated_cost,
+                priority,
+                effective_quota_class,
+            )
+            bind_request_context = getattr(
+                provider,
+                "bind_request_context",
+                None,
+            )
+            if callable(bind_request_context):
+                bind_request_context(
+                    QuotaRequestContext(
+                        channel_id=channel.id,
+                        collection_job_id=job.id,
+                        requesting_user_id=job.requested_by_user_id,
+                        batch={
+                            "discover_uploads": should_discover_uploads,
+                            "refresh_channel_statistics": (
+                                should_refresh_channel_statistics
+                            ),
+                            "refresh_video_count": len(
+                                selected_refresh_video_ids or []
+                            ),
+                        },
+                        quota_class=effective_quota_class,
+                    )
+                )
+            session.commit()
+        collect_arguments: dict[str, object] = {
+            "youtube_channel_id": channel.youtube_channel_id,
+            "uploads_playlist_id": channel.uploads_playlist_id,
+            "cursor": channel.collector_cursor,
+            "refresh_video_ids": selected_refresh_video_ids,
+        }
+        collect_parameters = inspect.signature(provider.collect).parameters
+        accepts_collection_scope = any(
+            parameter.kind == inspect.Parameter.VAR_KEYWORD
+            for parameter in collect_parameters.values()
+        )
+        if accepts_collection_scope or "discover_uploads" in collect_parameters:
+            collect_arguments["discover_uploads"] = should_discover_uploads
+        if (
+            accepts_collection_scope
+            or "refresh_channel_statistics" in collect_parameters
+        ):
+            collect_arguments["refresh_channel_statistics"] = (
+                should_refresh_channel_statistics
+            )
+        if accepts_collection_scope or "channel_context" in collect_parameters:
+            collect_arguments["channel_context"] = channel_context
+        batch = await _await_with_lock_renewal(
+            provider.collect(**collect_arguments),  # type: ignore[arg-type]
             handle=lock_handle,
             session=session,
             job_id=job.id,
@@ -861,7 +1050,15 @@ async def collect_channel(
         job = session.get(CollectionJob, job.id) or job
         job.status = (
             JobStatus.DEFERRED
-            if (isinstance(exc, AppError) and exc.code == "job_deferred_for_quota")
+            if (
+                isinstance(exc, AppError)
+                and exc.code
+                in {
+                    "job_deferred_for_quota",
+                    "youtube_quota_exhausted",
+                    "youtube_circuit_open",
+                }
+            )
             else JobStatus.FAILED
         )
         job.finished_at = utcnow()
@@ -869,7 +1066,7 @@ async def collect_channel(
         session.commit()
         raise
     finally:
-        _release_channel_lock(lock_handle)
+        _release_channel_lock(lock_handle, session=session)
 
 
 async def import_manual_rows(

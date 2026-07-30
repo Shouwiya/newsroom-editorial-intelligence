@@ -30,8 +30,17 @@ class DemoProvider:
         uploads_playlist_id: str | None,
         cursor: str | None,
         refresh_video_ids: list[str] | None = None,
+        discover_uploads: bool = True,
+        refresh_channel_statistics: bool = True,
+        channel_context: ChannelData | None = None,
     ) -> CollectionBatch:
-        del cursor, refresh_video_ids
+        del (
+            cursor,
+            refresh_video_ids,
+            discover_uploads,
+            refresh_channel_statistics,
+            channel_context,
+        )
         if not self.enabled:
             raise AppError(
                 "demo_mode_disabled",

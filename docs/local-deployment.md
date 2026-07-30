@@ -14,6 +14,26 @@ is an explicit idempotent rerun, not a required second startup step. This
 validates product workflow; it does not validate live YouTube, owned-channel
 OAuth, SMTP, or production model behavior.
 
+## Local automated collection
+
+For a non-Compose development run, start the durable worker from `apps/api`
+with scheduler ownership enabled:
+
+```powershell
+python -m app.local_worker --with-scheduler
+```
+
+Only one such local process should use `--with-scheduler`. Dashboard and API
+web processes never start schedulers. The worker can also run one polling
+cycle with `--once`; `--poll-seconds` controls worker polling and
+`--scheduler-interval-seconds` controls planning cadence. Planned jobs are
+durable database records, so queued work survives a process restart and jobs
+with expired database leases can be recovered.
+
+The production equivalent remains exactly one Celery beat instance plus one or
+more Celery workers. Beat only plans durable database jobs; the workers claim
+them and make YouTube provider calls.
+
 ## Host requirements
 
 - 64-bit host with hardware supported by current Docker Engine/Desktop.

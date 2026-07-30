@@ -8,11 +8,20 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.enums import JobStatus, ReportStatus
+from app.enums import JobStatus, ReportStatus, Role
 from app.metrics import ensure_utc
-from app.models import AppSetting, Channel, CollectionJob, Report, ServiceHeartbeat
+from app.models import (
+    AppSetting,
+    Channel,
+    CollectionJob,
+    Report,
+    ServiceHeartbeat,
+    User,
+)
 from app.presentation import freshness
+from app.services.manual_refresh import manual_refresh_capability
 from app.services.quota import QuotaService
+from app.services.scheduler import due_collection_for_channel
 
 
 def database_ready(session: Session) -> bool:
@@ -79,6 +88,234 @@ def compliance_status(settings: Settings) -> dict[str, Any]:
         "owned_analytics_scope_separate": True,
         "thumbnail_face_recognition_enabled": False,
     }
+
+
+def collection_status(
+    session: Session,
+    settings: Settings,
+    *,
+    actor: User,
+    include_admin_details: bool = False,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Build collection visibility exclusively from stored operational data."""
+    observed_at = ensure_utc(now or datetime.now(UTC))
+    channels = list(
+        session.scalars(
+            select(Channel)
+            .where(
+                Channel.organization_id == actor.organization_id,
+                Channel.is_active.is_(True),
+            )
+            .order_by(Channel.id)
+        ).all()
+    )
+    due_items = [
+        due
+        for channel in channels
+        if (
+            due := due_collection_for_channel(
+                session,
+                settings=settings,
+                channel=channel,
+                now=observed_at,
+            )
+        )
+        is not None
+    ]
+    due_videos = sum(len(item.refresh_video_ids) for item in due_items)
+    active_job = session.scalar(
+        select(CollectionJob)
+        .where(
+            CollectionJob.organization_id == actor.organization_id,
+            CollectionJob.job_type == "collect_channel",
+            CollectionJob.status.in_(
+                {
+                    JobStatus.PENDING,
+                    JobStatus.RUNNING,
+                    JobStatus.DEFERRED,
+                }
+            ),
+        )
+        .order_by(CollectionJob.created_at.desc(), CollectionJob.id)
+        .limit(1)
+    )
+    last_success = session.scalar(
+        select(CollectionJob)
+        .where(
+            CollectionJob.organization_id == actor.organization_id,
+            CollectionJob.job_type == "collect_channel",
+            CollectionJob.status == JobStatus.SUCCEEDED,
+        )
+        .order_by(CollectionJob.finished_at.desc(), CollectionJob.id)
+        .limit(1)
+    )
+    successful_times = [
+        ensure_utc(channel.last_successfully_refreshed_at)
+        for channel in channels
+        if channel.last_successfully_refreshed_at is not None
+    ]
+    if last_success is not None and last_success.finished_at is not None:
+        successful_times.append(ensure_utc(last_success.finished_at))
+    data_last_refreshed_at = max(successful_times) if successful_times else None
+
+    next_candidates: list[datetime] = []
+    for channel in channels:
+        discovery_basis = (
+            channel.last_uploads_discovered_at
+            or channel.last_successfully_refreshed_at
+        )
+        statistics_basis = (
+            channel.last_channel_statistics_refreshed_at
+            or channel.last_successfully_refreshed_at
+        )
+        next_candidates.append(
+            observed_at
+            if discovery_basis is None
+            else ensure_utc(discovery_basis)
+            + timedelta(minutes=settings.discovery_interval_minutes)
+        )
+        next_candidates.append(
+            observed_at
+            if statistics_basis is None
+            else ensure_utc(statistics_basis)
+            + timedelta(minutes=settings.channel_statistics_refresh_minutes)
+        )
+    if due_videos:
+        next_candidates.append(observed_at)
+    next_planned = min(next_candidates) if next_candidates else None
+    if next_planned is not None and next_planned < observed_at:
+        next_planned = observed_at
+
+    scheduler_heartbeat = session.get(ServiceHeartbeat, "scheduler")
+    scheduler_heartbeat_at = (
+        ensure_utc(scheduler_heartbeat.observed_at)
+        if scheduler_heartbeat is not None
+        else None
+    )
+    scheduler_active = (
+        scheduler_heartbeat_at is not None
+        and observed_at - scheduler_heartbeat_at
+        <= timedelta(seconds=max(180, settings.scheduler_poll_seconds * 3))
+        and scheduler_heartbeat is not None
+        and scheduler_heartbeat.status == "healthy"
+    )
+    quota = QuotaService(session, settings).status(observed_at)
+    active_breaker = next(
+        (breaker for breaker in quota.circuit_breakers if breaker.active),
+        None,
+    )
+    if quota.emergency_stop_active or active_breaker is not None:
+        state = "unavailable"
+        label = "Collection unavailable"
+        message = (
+            f"Automated YouTube collection is paused: {active_breaker.reason}."
+            if active_breaker is not None and active_breaker.reason
+            else "YouTube quota protection is active until the next reset."
+        )
+    elif active_job is not None and active_job.status == JobStatus.RUNNING:
+        state = "running"
+        label = "Refresh currently running"
+        message = "A centralized collection worker is refreshing stored data."
+    elif active_job is not None and active_job.status == JobStatus.DEFERRED:
+        state = "delayed"
+        label = "Refresh delayed"
+        message = (
+            active_job.error_summary
+            or "Queued collection is delayed by retry or quota protection."
+        )
+    elif active_job is not None:
+        state = "queued"
+        label = "Refresh queued"
+        message = "A centralized collection job is waiting for a worker."
+    elif due_items and not scheduler_active:
+        state = "delayed"
+        label = "Scheduler inactive"
+        message = (
+            "Stored data is due for refresh, but no current scheduler heartbeat "
+            "has been recorded."
+        )
+    elif due_items:
+        state = "scheduled"
+        label = "Refresh scheduled"
+        message = "Eligible stored records will be handled by the centralized worker."
+    elif not channels:
+        state = "unavailable"
+        label = "No monitored channels"
+        message = "No active monitored channel is configured for collection."
+    else:
+        state = "scheduled"
+        label = "Collection current"
+        message = "Stored data is within the configured refresh intervals."
+
+    result: dict[str, Any] = {
+        "observed_at": observed_at.isoformat(),
+        "data_last_refreshed_at": (
+            data_last_refreshed_at.isoformat()
+            if data_last_refreshed_at is not None
+            else None
+        ),
+        "next_planned_refresh_at": (
+            next_planned.isoformat() if next_planned is not None else None
+        ),
+        "state": state,
+        "label": label,
+        "message": message,
+        "manual_refresh": manual_refresh_capability(
+            session,
+            settings=settings,
+            actor=actor,
+            now=observed_at,
+        ),
+    }
+    if include_admin_details and actor.role == Role.ADMINISTRATOR:
+        queue_length = int(
+            session.scalar(
+                select(func.count(CollectionJob.id)).where(
+                    CollectionJob.organization_id == actor.organization_id,
+                    CollectionJob.job_type == "collect_channel",
+                    CollectionJob.status.in_(
+                        {
+                            JobStatus.PENDING,
+                            JobStatus.DEFERRED,
+                        }
+                    ),
+                )
+            )
+            or 0
+        )
+        result.update(
+            {
+                "scheduler_state": (
+                    "active" if scheduler_active else "inactive"
+                ),
+                "scheduler_heartbeat_at": (
+                    scheduler_heartbeat_at.isoformat()
+                    if scheduler_heartbeat_at is not None
+                    else None
+                ),
+                "current_job": (
+                    {
+                        "id": active_job.id,
+                        "state": active_job.status.value,
+                        "channel_id": active_job.channel_id,
+                        "started_at": (
+                            ensure_utc(active_job.started_at).isoformat()
+                            if active_job.started_at is not None
+                            else None
+                        ),
+                        "updated_at": ensure_utc(active_job.updated_at).isoformat(),
+                    }
+                    if active_job is not None
+                    else None
+                ),
+                "queue_length": queue_length,
+                "due_channels": len(due_items),
+                "due_videos": due_videos,
+                "quota_protection_active": quota.protection_active,
+            }
+        )
+    return result
 
 
 def system_status(

@@ -52,6 +52,9 @@ class CollectionBatch:
     channel: ChannelData
     videos: list[VideoData]
     next_cursor: str | None
+    collected_at: datetime | None = None
+    uploads_discovered: bool = True
+    channel_statistics_refreshed: bool = True
     endpoint_usage: dict[str, int] = field(default_factory=dict)
     quota_consumed: int = 0
     synthetic: bool = False
@@ -69,4 +72,7 @@ class Provider(Protocol):
         uploads_playlist_id: str | None,
         cursor: str | None,
         refresh_video_ids: list[str] | None = None,
+        discover_uploads: bool = True,
+        refresh_channel_statistics: bool = True,
+        channel_context: ChannelData | None = None,
     ) -> CollectionBatch: ...

@@ -34,7 +34,13 @@ from app.services.oauth import (
 )
 from app.services.quota import QuotaService
 from app.services.retention import resolve_retention_policy
-from app.services.system import compliance_status, database_ready, redis_ready, system_status
+from app.services.system import (
+    collection_status,
+    compliance_status,
+    database_ready,
+    redis_ready,
+    system_status,
+)
 
 router = APIRouter(tags=["system"])
 system_router = APIRouter(prefix="/system", tags=["system"])
@@ -85,10 +91,31 @@ def get_system_status(
     settings: RequestSettings,
     administrator: Annotated[User, Depends(require_minimum_role(Role.ADMINISTRATOR))],
 ) -> dict[str, Any]:
-    return system_status(
+    result = system_status(
         db,
         settings,
         organization_id=administrator.organization_id,
+    )
+    result["collection"] = collection_status(
+        db,
+        settings,
+        actor=administrator,
+        include_admin_details=True,
+    )
+    return result
+
+
+@system_router.get("/collection-status")
+def get_collection_status(
+    db: DbSession,
+    settings: RequestSettings,
+    user: CurrentUser,
+) -> dict[str, Any]:
+    return collection_status(
+        db,
+        settings,
+        actor=user,
+        include_admin_details=user.role == Role.ADMINISTRATOR,
     )
 
 
@@ -96,20 +123,64 @@ def get_system_status(
 def get_quota(
     db: DbSession,
     settings: RequestSettings,
-    analyst: Annotated[User, Depends(require_minimum_role(Role.ANALYST))],
+    administrator: Annotated[
+        User,
+        Depends(require_minimum_role(Role.ADMINISTRATOR)),
+    ],
 ) -> dict[str, Any]:
-    del analyst
+    del administrator
     status = QuotaService(db, settings).status()
     return {
         "date": status.usage_date.isoformat(),
         "used": status.used_units,
         "limit": status.daily_budget,
         "remaining": status.remaining_units,
+        "usable_remaining": status.usable_remaining_units,
+        "reserve_percent": round(status.reserve_ratio * 100, 2),
         "percent_used": round(status.usage_ratio * 100, 2),
         "status": status.level,
         "degraded": status.degraded,
+        "projected_exhaustion_at": (
+            status.projected_exhaustion_at.isoformat()
+            if status.projected_exhaustion_at is not None
+            else None
+        ),
         "reset_at": status.reset_at.isoformat(),
+        "warning_thresholds": [
+            round(threshold * 100, 2)
+            for threshold in status.warning_thresholds
+        ],
+        "emergency_stop_percent": round(
+            status.emergency_stop_ratio * 100,
+            2,
+        ),
+        "protection_active": status.protection_active,
+        "circuit_breaker": [
+            {
+                "key": breaker.key,
+                "active": breaker.active,
+                "state": breaker.state,
+                "reason": breaker.reason,
+                "retry_at": (
+                    breaker.retry_at.isoformat()
+                    if breaker.retry_at is not None
+                    else None
+                ),
+                "consecutive_failures": breaker.consecutive_failures,
+            }
+            for breaker in status.circuit_breakers
+        ],
+        "deferred_jobs": status.deferred_jobs,
         "search_calls_remaining": status.search_calls_remaining,
+        "hourly_usage": [
+            {
+                "hour_start": row.hour_start.isoformat(),
+                "endpoint": row.endpoint,
+                "requests": row.requests,
+                "units": row.units,
+            }
+            for row in status.hourly_usage
+        ],
         "endpoint_usage": [
             {
                 "endpoint": endpoint,

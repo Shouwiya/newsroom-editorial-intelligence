@@ -127,6 +127,17 @@ artificial one-hour sample, and the current calculation path does not
 interpolate missing observations. The snapshot schema retains an `estimated`
 flag so any future defensible estimate can remain explicit.
 
+## Scheduler ownership and recovery
+
+Scheduler ownership is centralized. Dashboard and API web processes never
+start collection schedulers. In production, run exactly one Celery beat
+instance alongside one or more Celery workers. Beat only plans durable
+database jobs; workers claim those jobs and make the YouTube provider calls.
+
+Because planned work is stored in the database, queued jobs survive process
+restarts. If a worker stops after claiming a job, another worker can recover it
+after its database lease expires.
+
 ## Owned Analytics manual collection
 
 After an administrator connects the organization-owned account, an Analyst,

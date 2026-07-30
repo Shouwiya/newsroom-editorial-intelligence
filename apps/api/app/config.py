@@ -86,8 +86,26 @@ class Settings(BaseSettings):
     youtube_daily_quota: int = Field(default=10_000, ge=1)
     youtube_search_daily_limit: int = Field(default=100, ge=0, le=100)
     youtube_collector_version: str = Field(default="1.0", min_length=1, max_length=40)
+    youtube_quota_reserve_ratio: float = Field(
+        default=0.20,
+        ge=0,
+        le=100,
+        validation_alias=AliasChoices(
+            "YOUTUBE_QUOTA_RESERVED_PERCENT",
+            "YOUTUBE_QUOTA_RESERVE_RATIO",
+            "GNN_YOUTUBE_QUOTA_RESERVE_RATIO",
+        ),
+    )
+    quota_warning_thresholds: Annotated[list[float], NoDecode] = Field(
+        default_factory=lambda: [0.50, 0.75, 0.90],
+        validation_alias=AliasChoices(
+            "YOUTUBE_QUOTA_WARNING_THRESHOLDS",
+            "QUOTA_WARNING_THRESHOLDS",
+            "GNN_QUOTA_WARNING_THRESHOLDS",
+        ),
+    )
     quota_warning_ratio: float = Field(
-        default=0.80,
+        default=0.50,
         ge=0.1,
         le=100,
         validation_alias=AliasChoices(
@@ -106,15 +124,56 @@ class Settings(BaseSettings):
             "GNN_QUOTA_CRITICAL_RATIO",
         ),
     )
-    discovery_interval_minutes: int = Field(default=45, ge=15, le=1440)
-    new_video_refresh_minutes: int = Field(default=20, ge=10, le=360)
-    video_refresh_6_24_minutes: int = Field(default=90, ge=30, le=240)
-    video_refresh_24_48_minutes: int = Field(default=210, ge=60, le=720)
-    video_refresh_2_7d_minutes: int = Field(default=540, ge=180, le=1440)
+    quota_reset_timezone: str = Field(
+        default="America/Los_Angeles",
+        validation_alias=AliasChoices(
+            "YOUTUBE_QUOTA_RESET_TIMEZONE",
+            "QUOTA_RESET_TIMEZONE",
+            "GNN_QUOTA_RESET_TIMEZONE",
+        ),
+    )
+    quota_reset_hour: int = Field(
+        default=0,
+        ge=0,
+        le=23,
+        validation_alias=AliasChoices(
+            "YOUTUBE_QUOTA_RESET_HOUR",
+            "QUOTA_RESET_HOUR",
+            "GNN_QUOTA_RESET_HOUR",
+        ),
+    )
+    quota_reset_minute: int = Field(
+        default=0,
+        ge=0,
+        le=59,
+        validation_alias=AliasChoices(
+            "YOUTUBE_QUOTA_RESET_MINUTE",
+            "QUOTA_RESET_MINUTE",
+            "GNN_QUOTA_RESET_MINUTE",
+        ),
+    )
+    discovery_interval_minutes: int = Field(default=10, ge=1, le=1440)
+    new_video_refresh_minutes: int = Field(default=15, ge=1, le=360)
+    video_refresh_6_24_minutes: int = Field(default=30, ge=1, le=720)
+    video_refresh_1_3d_minutes: int = Field(default=120, ge=1, le=2_880)
+    video_refresh_3_14d_minutes: int = Field(default=360, ge=1, le=10_080)
     older_video_refresh_minutes: int = Field(default=1440, ge=360, le=10_080)
+    channel_statistics_refresh_minutes: int = Field(default=60, ge=1, le=1440)
     freshness_delayed_multiplier: float = Field(default=1.25, ge=1.0, le=10.0)
     freshness_stale_multiplier: float = Field(default=2.0, gt=1.0, le=20.0)
     max_refresh_videos_per_cycle: int = Field(default=500, ge=50, le=2_000)
+    scheduler_poll_seconds: int = Field(default=30, ge=1, le=300)
+    local_worker_batch_size: int = Field(default=10, ge=1, le=100)
+    manual_refresh_cooldown_minutes: int = Field(default=30, ge=1, le=1440)
+    manual_refresh_hourly_limit: int = Field(default=2, ge=1, le=100)
+    manual_refresh_daily_limit: int = Field(default=10, ge=1, le=1000)
+    provider_max_attempts: int = Field(default=3, ge=1, le=10)
+    provider_backoff_base_seconds: float = Field(default=1.0, ge=0, le=60)
+    provider_backoff_max_seconds: float = Field(default=60.0, ge=0, le=600)
+    provider_failure_breaker_threshold: int = Field(default=5, ge=1, le=100)
+    authorization_failure_breaker_threshold: int = Field(default=3, ge=1, le=100)
+    provider_breaker_cooldown_minutes: int = Field(default=30, ge=1, le=1440)
+    authorization_breaker_cooldown_minutes: int = Field(default=60, ge=1, le=1440)
     collection_lock_ttl_seconds: int = Field(
         default=30 * 60,
         ge=30,
@@ -280,7 +339,20 @@ class Settings(BaseSettings):
             return [str(item).strip() for item in parsed if str(item).strip()]
         return [item.strip() for item in stripped.split(",") if item.strip()]
 
-    @field_validator("timezone")
+    @field_validator("quota_warning_thresholds", mode="before")
+    @classmethod
+    def parse_quota_warning_thresholds(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        stripped = value.strip()
+        if stripped.startswith("["):
+            parsed = json.loads(stripped)
+            if not isinstance(parsed, list):
+                raise ValueError("YOUTUBE_QUOTA_WARNING_THRESHOLDS must be an array")
+            return parsed
+        return [item.strip() for item in stripped.split(",") if item.strip()]
+
+    @field_validator("timezone", "quota_reset_timezone")
     @classmethod
     def validate_timezone(cls, value: str) -> str:
         try:
@@ -295,8 +367,36 @@ class Settings(BaseSettings):
             self.quota_warning_ratio /= 100
         if self.quota_critical_ratio > 1:
             self.quota_critical_ratio /= 100
+        if self.youtube_quota_reserve_ratio > 1:
+            self.youtube_quota_reserve_ratio /= 100
+        if self.youtube_quota_reserve_ratio >= 0.90:
+            raise ValueError("youtube_quota_reserve_ratio must be below 90 percent")
+        normalized_warning_thresholds = [
+            threshold / 100 if threshold > 1 else threshold
+            for threshold in self.quota_warning_thresholds
+        ]
+        if (
+            not normalized_warning_thresholds
+            or any(
+                threshold <= 0 or threshold >= 1
+                for threshold in normalized_warning_thresholds
+            )
+            or normalized_warning_thresholds != sorted(set(normalized_warning_thresholds))
+        ):
+            raise ValueError(
+                "quota_warning_thresholds must contain unique ascending percentages"
+            )
+        self.quota_warning_thresholds = normalized_warning_thresholds
         if self.quota_warning_ratio >= self.quota_critical_ratio:
             raise ValueError("quota_warning_ratio must be below quota_critical_ratio")
+        if self.quota_warning_thresholds[-1] >= self.quota_critical_ratio:
+            raise ValueError(
+                "the highest quota warning threshold must be below the emergency stop"
+            )
+        if self.provider_backoff_base_seconds > self.provider_backoff_max_seconds:
+            raise ValueError(
+                "provider_backoff_base_seconds must not exceed provider_backoff_max_seconds"
+            )
         if self.freshness_delayed_multiplier >= self.freshness_stale_multiplier:
             raise ValueError(
                 "freshness_delayed_multiplier must be below freshness_stale_multiplier"

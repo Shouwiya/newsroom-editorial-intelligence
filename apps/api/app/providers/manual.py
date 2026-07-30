@@ -23,8 +23,17 @@ class ManualImportProvider:
         uploads_playlist_id: str | None,
         cursor: str | None,
         refresh_video_ids: list[str] | None = None,
+        discover_uploads: bool = True,
+        refresh_channel_statistics: bool = True,
+        channel_context: ChannelData | None = None,
     ) -> CollectionBatch:
-        del cursor, refresh_video_ids
+        del (
+            cursor,
+            refresh_video_ids,
+            discover_uploads,
+            refresh_channel_statistics,
+            channel_context,
+        )
         matching = [row for row in self.rows if row.channel_youtube_id == youtube_channel_id]
         if not matching:
             raise ValueError("No manual rows match the requested channel.")

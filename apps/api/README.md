@@ -78,17 +78,28 @@ python -m app.cli generate-report --organization-slug gourmet-news-network --typ
 
 ## Worker and scheduler
 
-Redis is needed for queued work but not for API unit tests:
+Local development can use the durable database queue without Redis. Run one
+explicit scheduler owner together with the local worker:
+
+```powershell
+python -m app.local_worker --with-scheduler
+```
+
+Do not run that flag in more than one local process. API and dashboard web
+processes never start a scheduler.
+
+Production uses Redis-backed Celery workers and exactly one Celery beat process:
 
 ```powershell
 celery -A app.worker.celery_app worker --loglevel=INFO
 celery -A app.worker.celery_app beat --loglevel=INFO
 ```
 
-The schedule includes channel discovery/refresh, a daily Asia/Karachi report,
-worker heartbeats, and enforcement of the public-snapshot retention ceiling.
-Collection jobs use database idempotency keys. Low-priority work is deferred as the
-quota budget approaches its critical threshold.
+Beat plans durable database jobs; only workers execute the YouTube provider.
+The schedule also includes reports, worker heartbeats, and public-snapshot
+retention. Collection jobs use database idempotency keys and recoverable leases.
+Low-priority work is deferred as the quota budget approaches its critical
+threshold.
 
 ## PostgreSQL
 

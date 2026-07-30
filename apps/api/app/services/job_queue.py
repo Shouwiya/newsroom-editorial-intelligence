@@ -4,11 +4,11 @@ from datetime import UTC, datetime
 
 from celery import Celery
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.enums import JobStatus
-from app.errors import AppError
 from app.models import Channel, CollectionJob
 
 
@@ -37,8 +37,13 @@ def enqueue_collection_job(
     idempotency_key: str,
     correlation_id: str,
     priority: str,
+    collection_scope: dict[str, object] | None = None,
+    request_origin: str = "system",
+    requested_by_user_id: str | None = None,
+    estimated_quota_cost: int = 0,
+    available_at: datetime | None = None,
 ) -> CollectionJob:
-    """Persist a tenant job before handing its stable identifier to Celery."""
+    """Persist one durable job before optionally notifying a Celery worker."""
     existing = session.scalar(
         select(CollectionJob).where(
             CollectionJob.organization_id == channel.organization_id,
@@ -46,13 +51,14 @@ def enqueue_collection_job(
         )
     )
     if existing is not None and existing.status in {
+        JobStatus.PENDING,
         JobStatus.RUNNING,
         JobStatus.SUCCEEDED,
+        JobStatus.DEFERRED,
     }:
         return existing
-    if existing is not None and existing.status == JobStatus.PENDING:
-        job = existing
-    elif existing is not None:
+    should_dispatch = False
+    if existing is not None:
         if existing.attempts >= 5:
             existing.status = JobStatus.DEAD_LETTER
             existing.result = {
@@ -68,39 +74,70 @@ def enqueue_collection_job(
         job.finished_at = None
         job.error_summary = None
         job.correlation_id = correlation_id
+        job.available_at = available_at or datetime.now(UTC)
+        should_dispatch = True
     else:
         job = CollectionJob(
             organization_id=channel.organization_id,
             channel_id=channel.id,
+            requested_by_user_id=requested_by_user_id,
+            request_origin=request_origin,
             job_type="collect_channel",
             idempotency_key=idempotency_key,
             status=JobStatus.PENDING,
+            available_at=available_at or datetime.now(UTC),
             attempts=0,
+            estimated_quota_cost=estimated_quota_cost,
             correlation_id=correlation_id,
         )
         session.add(job)
+        should_dispatch = True
+    job.requested_by_user_id = requested_by_user_id
+    job.request_origin = request_origin
+    job.estimated_quota_cost = max(0, estimated_quota_cost)
+    initial_dispatch = "celery" if settings.redis_url.strip() else "database"
     job.result = {
         **(job.result or {}),
         "provider": provider_name,
         "priority": priority,
-        "dispatch": "celery",
+        "dispatch": initial_dispatch,
+        **(
+            {"collection_scope": dict(collection_scope)}
+            if collection_scope is not None
+            else {}
+        ),
     }
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        # Concurrent requests with the same organization/idempotency key join
+        # the committed winner rather than creating or dispatching duplicate work.
+        session.rollback()
+        concurrent = session.scalar(
+            select(CollectionJob).where(
+                CollectionJob.organization_id == channel.organization_id,
+                CollectionJob.idempotency_key == idempotency_key,
+            )
+        )
+        if concurrent is None:
+            raise
+        return concurrent
     session.refresh(job)
+    if not should_dispatch or not settings.redis_url.strip():
+        return job
     try:
         _send_collection_task(settings, job)
-    except Exception as exc:
-        job.status = JobStatus.FAILED
-        job.finished_at = datetime.now(UTC)
-        job.error_summary = "queue_dispatch_failed"
+    except Exception:
+        # The database row remains pending so the safe local worker or an
+        # operator recovery cycle can consume it after the broker recovers.
+        job.error_summary = "queue_dispatch_delayed"
         job.result = {
             **(job.result or {}),
-            "dispatch": "failed",
+            "dispatch": "database_fallback",
+            "dispatch_message": (
+                "The broker notification was delayed; the durable database "
+                "job remains pending."
+            ),
         }
         session.commit()
-        raise AppError(
-            "collection_queue_unavailable",
-            "The collection job was not queued because the worker broker is unavailable.",
-            status_code=503,
-        ) from exc
     return job

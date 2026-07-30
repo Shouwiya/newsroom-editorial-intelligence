@@ -3,13 +3,78 @@ import { adaptApiPayload } from "@/lib/adapters";
 import type {
   ApiCollection,
   ChannelSummary,
+  CollectionStatus,
   EditorialNote,
   ReportDetail,
+  SystemStatus,
   TodayDashboard,
   Video
 } from "@/lib/types";
 
 describe("FastAPI response adapters", () => {
+  it("preserves the safe collection status and fails closed on manual refresh", () => {
+    const adapted = adaptApiPayload("/system/collection-status", {
+      observed_at: "2026-07-30T09:00:00Z",
+      data_last_refreshed_at: "2026-07-30T08:45:00Z",
+      next_planned_refresh_at: "2026-07-30T10:00:00Z",
+      state: "scheduled",
+      label: "Refresh scheduled",
+      message: "The next automatic collection is planned.",
+      manual_refresh: {
+        state: "role_restricted",
+        message: "Administrator access is required."
+      }
+    }) as CollectionStatus;
+
+    expect(adapted).toEqual({
+      observed_at: "2026-07-30T09:00:00Z",
+      data_last_refreshed_at: "2026-07-30T08:45:00Z",
+      next_planned_refresh_at: "2026-07-30T10:00:00Z",
+      state: "scheduled",
+      label: "Refresh scheduled",
+      message: "The next automatic collection is planned.",
+      manual_refresh: {
+        permitted: false,
+        state: "role_restricted",
+        message: "Administrator access is required.",
+        available_at: null,
+        active_job_id: null
+      }
+    });
+  });
+
+  it("retains nested collection operations and the backend error-rate ratio", () => {
+    const adapted = adaptApiPayload("/system/status", {
+      overall_status: "healthy",
+      error_rate: {
+        window: "24h",
+        failed_jobs: 1,
+        total_jobs: 20,
+        ratio: 0.05
+      },
+      collection: {
+        state: "collecting",
+        scheduler_state: "healthy",
+        current_job: { id: "job-1", state: "running" },
+        queue_length: 3,
+        due_channels: 2,
+        due_videos: 11,
+        quota_protection_active: true
+      }
+    }) as SystemStatus;
+
+    expect(adapted.error_rate).toBe(0.05);
+    expect(adapted.collection).toMatchObject({
+      state: "collecting",
+      scheduler_state: "healthy",
+      current_job: { id: "job-1", state: "running" },
+      queue_length: 3,
+      due_channels: 2,
+      due_videos: 11,
+      quota_protection_active: true
+    });
+  });
+
   it("maps backend channel fields without inventing performance", () => {
     const adapted = adaptApiPayload("/channels", {
       items: [

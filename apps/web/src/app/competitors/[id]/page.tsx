@@ -2,7 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { apiGet, collectionFromPayload } from "@/lib/api";
-import type { ApiCollection, ChannelDetail, MetricValue, Video } from "@/lib/types";
+import type {
+  ApiCollection,
+  ChannelDetail,
+  CollectionStatus,
+  MetricValue,
+  Video
+} from "@/lib/types";
 import { formatCompactNumber, formatMultiplier, idPath } from "@/lib/format";
 import { TimelineChart } from "@/components/charts";
 import { ExternalSourceLink, TopicMatrix, VideoTable } from "@/components/data-views";
@@ -16,7 +22,8 @@ import {
   PageHeader,
   ResourceBoundary,
   Section,
-  StateTag
+  StateTag,
+  Timestamp
 } from "@/components/ui";
 import { triggerCollection } from "@/app/_mutations";
 
@@ -48,11 +55,12 @@ export default async function CompetitorDetailPage({
 }) {
   const { id } = await params;
   const mutation = (await searchParams).mutation;
-  const [channelResult, videosResult] = await Promise.all([
+  const [channelResult, videosResult, collectionStatusResult] = await Promise.all([
     apiGet<ChannelDetail>(`/channels/${encodeURIComponent(id)}`),
     apiGet<ApiCollection<Video> | Video[]>(`/channels/${encodeURIComponent(id)}/videos`, {
       limit: 12
-    })
+    }),
+    apiGet<CollectionStatus>("/system/collection-status")
   ]);
 
   return (
@@ -74,20 +82,47 @@ export default async function CompetitorDetailPage({
             actions={
               <>
                 <ExternalSourceLink href={channel.youtube_url} label="Open YouTube channel" />
-                <MutationForm
-                  action={triggerCollection}
-                  fields={{ channel_id: String(channel.id) }}
-                  label="Refresh"
-                  tone="secondary"
-                  icon="send"
-                />
+                {collectionStatusResult.ok &&
+                collectionStatusResult.data.manual_refresh.permitted ? (
+                  <MutationForm
+                    action={triggerCollection}
+                    fields={{ channel_id: String(channel.id) }}
+                    label="Refresh"
+                    tone="secondary"
+                    icon="send"
+                  />
+                ) : null}
               </>
             }
           />
           {mutation === "collection-queued" ? (
-            <Notice tone="success" title="Collection job queued">
-              The latest stored evidence is shown below. Live collection continues in the
-              worker when the queue is configured.
+            <Notice tone="success" title="Refresh request accepted">
+              The service accepted or joined a quota-aware refresh request. The latest
+              stored evidence remains visible below; this message does not claim that
+              collection has completed.
+            </Notice>
+          ) : null}
+
+          {collectionStatusResult.ok &&
+          !collectionStatusResult.data.manual_refresh.permitted ? (
+            <Notice tone="neutral" title="Manual refresh is unavailable">
+              {collectionStatusResult.data.manual_refresh.message}
+              {collectionStatusResult.data.manual_refresh.available_at ? (
+                <>
+                  {" "}Available after{" "}
+                  <Timestamp
+                    value={collectionStatusResult.data.manual_refresh.available_at}
+                  />.
+                </>
+              ) : null}
+            </Notice>
+          ) : null}
+
+          {!collectionStatusResult.ok ? (
+            <Notice tone="warning" title="Refresh availability is unknown">
+              The refresh control is hidden because the service could not confirm
+              permission and quota-aware availability. Stored channel evidence remains
+              available.
             </Notice>
           ) : null}
 

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -29,13 +28,18 @@ from app.schemas import (
     ChannelUpdate,
     JobPublic,
 )
-from app.security import CurrentUser, require_csrf, require_minimum_role
+from app.security import (
+    CurrentUser,
+    require_any_role,
+    require_csrf,
+    require_minimum_role,
+)
 from app.services.bounded_presentation import (
     CHANNEL_LIST_VIDEO_SAMPLE_LIMIT,
     present_channels_bounded,
 )
-from app.services.collection import collect_channel, get_channel_for_org
-from app.services.job_queue import enqueue_collection_job
+from app.services.collection import get_channel_for_org
+from app.services.manual_refresh import request_manual_refresh
 
 router = APIRouter(prefix="/channels", tags=["channels"])
 
@@ -365,52 +369,35 @@ def delete_channel(
     response_model=JobPublic,
     dependencies=[Depends(require_csrf)],
 )
-async def refresh_channel(
+def refresh_channel(
     channel_id: str,
     payload: ChannelRefreshRequest,
     request: Request,
     response: Response,
     db: DbSession,
-    analyst: Annotated[User, Depends(require_minimum_role(Role.ANALYST))],
+    editor: Annotated[
+        User,
+        Depends(require_any_role(Role.EDITOR, Role.ADMINISTRATOR)),
+    ],
 ) -> object:
-    channel = get_channel_for_org(db, analyst.organization_id, channel_id)
+    channel = get_channel_for_org(db, editor.organization_id, channel_id)
     provider = provider_for(
         session=db,
         settings=request.app.state.settings,
         channel=channel,
         provider_name=payload.provider,
     )
-    idempotency_key = payload.idempotency_key or (
-        f"manual-refresh:{channel.id}:{datetime.now(UTC).strftime('%Y%m%d%H%M')}"
-    )
-    settings = request.app.state.settings
-    if settings.demo_mode and not settings.redis_url.strip():
-        return await collect_channel(
-            db,
-            settings=settings,
-            channel=channel,
-            provider=provider,
-            idempotency_key=idempotency_key,
-            correlation_id=request.state.correlation_id,
-            priority=payload.priority,
-        )
-    if not settings.redis_url.strip():
-        raise AppError(
-            "collection_queue_required",
-            "API collection requires the worker queue. Use the operator CLI only "
-            "for an intentional foreground collection.",
-            status_code=503,
-        )
-    response.status_code = 202
-    return enqueue_collection_job(
+    decision = request_manual_refresh(
         db,
-        settings=settings,
+        settings=request.app.state.settings,
+        actor=editor,
         channel=channel,
         provider_name=provider.name,
-        idempotency_key=idempotency_key,
+        requested_priority=payload.priority,
         correlation_id=request.state.correlation_id,
-        priority=payload.priority,
     )
+    response.status_code = 202 if decision.outcome == "accepted" else 200
+    return decision.job
 
 
 @router.get("/{channel_id}/videos")

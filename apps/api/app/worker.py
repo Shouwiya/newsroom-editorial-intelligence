@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import socket
 from datetime import UTC, datetime, timedelta
@@ -9,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from celery import Celery
 from celery.schedules import crontab
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, select
 
 from app.config import get_settings
 from app.db import Database
@@ -19,6 +18,11 @@ from app.enums import (
     JobStatus,
     Provenance,
     RecommendationStatus,
+)
+from app.errors import AppError
+from app.local_worker import (
+    RETRYABLE_COLLECTION_CODES,
+    execute_collection_job_sync,
 )
 from app.metrics import age_window_matches, ensure_utc
 from app.models import (
@@ -37,13 +41,11 @@ from app.models import (
     Video,
     VideoStatisticSnapshot,
 )
-from app.providers.demo import DemoProvider
-from app.providers.youtube import YouTubeOfficialProvider
 from app.services.alert_cooldown import lock_alert_fingerprint
-from app.services.collection import collect_channel, due_public_video_refresh_ids
 from app.services.quota import QuotaService
 from app.services.reports import generate_report
 from app.services.retention import resolve_retention_policy
+from app.services.scheduler import run_scheduler_cycle
 
 settings = get_settings()
 celery_app = Celery("gnn_editorial_intelligence", broker=settings.redis_url)
@@ -60,11 +62,7 @@ celery_app.conf.update(
     beat_schedule={
         "discover-and-refresh-active-channels": {
             "task": "gnn.collect_active_channels",
-            "schedule": min(
-                settings.discovery_interval_minutes,
-                settings.new_video_refresh_minutes,
-            )
-            * 60,
+            "schedule": settings.scheduler_poll_seconds,
         },
         "generate-daily-intelligence-report": {
             "task": "gnn.generate_daily_reports",
@@ -76,10 +74,6 @@ celery_app.conf.update(
         },
         "worker-heartbeat": {
             "task": "gnn.worker_heartbeat",
-            "schedule": 60,
-        },
-        "scheduler-heartbeat": {
-            "task": "gnn.scheduler_heartbeat",
             "schedule": 60,
         },
         "workflow-evaluation": {
@@ -96,6 +90,63 @@ celery_app.conf.update(
 
 def _database() -> Database:
     return Database(settings.database_url)
+
+
+def _redispatch_stale_pending_jobs(
+    database: Database,
+    *,
+    now: datetime,
+) -> dict[str, int]:
+    """Recover durable jobs whose original broker notification was lost."""
+    if not settings.redis_url.strip():
+        return {"redispatched": 0, "dispatch_failed": 0}
+    redispatched = 0
+    dispatch_failed = 0
+    cooldown = timedelta(seconds=max(60, settings.scheduler_poll_seconds * 2))
+    cutoff = now - cooldown
+    with database.session() as session:
+        jobs = session.scalars(
+            select(CollectionJob)
+            .where(
+                CollectionJob.job_type == "collect_channel",
+                CollectionJob.status.in_((JobStatus.PENDING, JobStatus.DEFERRED)),
+                CollectionJob.available_at <= now,
+                CollectionJob.updated_at <= cutoff,
+            )
+            .order_by(CollectionJob.available_at, CollectionJob.created_at)
+            .limit(settings.local_worker_batch_size)
+        ).all()
+        for job in jobs:
+            try:
+                celery_app.send_task(
+                    "gnn.collect_channel_job",
+                    args=[
+                        job.id,
+                        str(job.result.get("provider") or "youtube_official"),
+                        str(job.result.get("priority") or "standard"),
+                    ],
+                    task_id=f"collection-{job.id}",
+                )
+                job.error_summary = None
+                job.result = {
+                    **(job.result or {}),
+                    "dispatch": "celery",
+                    "redispatched_at": now.isoformat(),
+                }
+                redispatched += 1
+            except Exception:
+                job.error_summary = "queue_dispatch_delayed"
+                job.result = {
+                    **(job.result or {}),
+                    "dispatch": "database_fallback",
+                    "redispatch_failed_at": now.isoformat(),
+                }
+                dispatch_failed += 1
+            session.commit()
+    return {
+        "redispatched": redispatched,
+        "dispatch_failed": dispatch_failed,
+    }
 
 
 @celery_app.task(name="gnn.worker_heartbeat")
@@ -194,124 +245,38 @@ def collect_channel_job(
 ) -> dict[str, str]:
     """Execute one API-enqueued collection outside the request process."""
     task_id = str(self.request.id or f"collection-{job_id}")
-
-    async def run() -> dict[str, str]:
-        database = _database()
-        with database.session() as session:
-            queued_job = session.get(CollectionJob, job_id)
-            if queued_job is None:
-                return {"job_id": job_id, "status": "not_found"}
-            if queued_job.status == JobStatus.SUCCEEDED:
-                return {"job_id": job_id, "status": JobStatus.SUCCEEDED.value}
-            channel = (
-                session.get(Channel, queued_job.channel_id)
-                if queued_job.channel_id is not None
-                else None
-            )
-            if channel is None:
-                queued_job.status = JobStatus.FAILED
-                queued_job.finished_at = datetime.now(UTC)
-                queued_job.error_summary = "channel_not_found"
-                session.commit()
-                return {"job_id": job_id, "status": JobStatus.FAILED.value}
-            provider = (
-                DemoProvider(enabled=settings.demo_mode)
-                if provider_name == "demo"
-                else YouTubeOfficialProvider(
-                    api_key=settings.youtube_api_key,
-                    quota=QuotaService(session, settings),
-                )
-            )
-            completed = await collect_channel(
-                session,
-                settings=settings,
-                channel=channel,
-                provider=provider,
-                idempotency_key=queued_job.idempotency_key,
-                correlation_id=queued_job.correlation_id or f"celery-{task_id[:48]}",
-                priority=priority,
-            )
-            return {"job_id": completed.id, "status": completed.status.value}
-
-    return asyncio.run(run())
+    try:
+        return execute_collection_job_sync(
+            _database(),
+            settings=settings,
+            job_id=job_id,
+            owner_token=f"celery:{task_id}"[:160],
+            worker_name=f"celery:{socket.gethostname()}:{task_id}"[:160],
+            provider_name_override=provider_name,
+            priority_override=priority,
+            durable_retry=False,
+        )
+    except AppError as exc:
+        if exc.code in RETRYABLE_COLLECTION_CODES:
+            raise OSError(f"retryable collection failure: {exc.code}") from exc
+        raise
 
 
-@celery_app.task(
-    bind=True,
-    name="gnn.collect_active_channels",
-    autoretry_for=(OSError,),
-    retry_backoff=True,
-    retry_jitter=True,
-    max_retries=4,
-)
-def collect_active_channels(self: Any) -> dict[str, int]:
+@celery_app.task(bind=True, name="gnn.collect_active_channels")
+def collect_active_channels(self: Any) -> dict[str, bool | int | str]:
+    """Plan durable jobs only; per-channel worker tasks perform provider I/O."""
     task_id = str(self.request.id or "scheduled-collection")
-
-    async def run() -> dict[str, int]:
-        database = _database()
-        succeeded = 0
-        failed = 0
-        now = datetime.now(UTC)
-        with database.session() as session:
-            candidates = session.scalars(
-                select(Channel).where(
-                    Channel.is_active.is_(True),
-                    or_(
-                        Channel.synthetic.is_(True),
-                        Channel.provenance == Provenance.YOUTUBE_PUBLIC,
-                    ),
-                )
-            ).all()
-            priority_order = {"high": 0, "standard": 1, "low": 2}
-            due_channels: list[Channel] = []
-            for channel in candidates:
-                discovery_due = channel.last_successfully_refreshed_at is None or (
-                    now - ensure_utc(channel.last_successfully_refreshed_at)
-                    >= timedelta(minutes=channel.collection_frequency_minutes)
-                )
-                refresh_due = channel.provenance == Provenance.YOUTUBE_PUBLIC and bool(
-                    due_public_video_refresh_ids(
-                        session,
-                        settings=settings,
-                        channel=channel,
-                        now=now,
-                    )
-                )
-                if discovery_due or refresh_due:
-                    due_channels.append(channel)
-            channels = sorted(
-                due_channels,
-                key=lambda channel: (priority_order[channel.priority.value], channel.id),
-            )
-            for channel in channels:
-                provider = (
-                    DemoProvider(enabled=settings.demo_mode)
-                    if channel.synthetic
-                    else YouTubeOfficialProvider(
-                        api_key=settings.youtube_api_key,
-                        quota=QuotaService(session, settings),
-                    )
-                )
-                try:
-                    job = await collect_channel(
-                        session,
-                        settings=settings,
-                        channel=channel,
-                        provider=provider,
-                        idempotency_key=f"scheduled:{task_id}:{channel.id}",
-                        correlation_id=f"celery-{task_id[:24]}-{channel.id[:24]}",
-                        priority=channel.priority.value,
-                    )
-                    succeeded += job.status == JobStatus.SUCCEEDED
-                except Exception:
-                    channel.freshness_status = FreshnessStatus.DEGRADED
-                    session.commit()
-                    failed += 1
-        if failed:
-            raise OSError(f"{failed} channel collections failed")
-        return {"succeeded": succeeded, "failed": failed}
-
-    return asyncio.run(run())
+    database = _database()
+    observed_at = datetime.now(UTC)
+    result = run_scheduler_cycle(
+        database,
+        settings=settings,
+        owner_token=f"celery-beat:{task_id}"[:160],
+        now=observed_at,
+    )
+    payload = result.as_dict()
+    payload.update(_redispatch_stale_pending_jobs(database, now=observed_at))
+    return payload
 
 
 @celery_app.task(name="gnn.generate_daily_reports")
