@@ -33,11 +33,11 @@ from app.services.oauth import (
     youtube_authorization_status,
 )
 from app.services.quota import QuotaService
+from app.services.retention import resolve_retention_policy
 from app.services.scheduler import (
     AUTOMATIC_REFRESH_INTERVAL_MINUTES,
     AUTOMATIC_REFRESH_TIMEZONE,
 )
-from app.services.retention import resolve_retention_policy
 from app.services.system import (
     collection_status,
     compliance_status,

@@ -81,7 +81,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navigationRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    const query = window.matchMedia("(max-width: 64rem)");
+    const query = window.matchMedia?.("(max-width: 64rem)");
+    if (!query) {
+      return;
+    }
+
     const syncNavigationMode = () => {
       setMobileNavigation(query.matches);
       if (!query.matches) setOpen(false);
