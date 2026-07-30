@@ -1,0 +1,192 @@
+name: gnn-editorial-intelligence
+
+x-service-defaults: &service-defaults
+  restart: unless-stopped
+  networks:
+    - gnn_internal
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+x-api-image: &api-image
+  build:
+    context: ./apps/api
+  image: gnn-editorial-api:local
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    <<: *service-defaults
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-gnn_intelligence}
+      POSTGRES_USER: ${POSTGRES_USER:-gnn}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      TZ: ${TZ:-Asia/Karachi}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-gnn} -d ${POSTGRES_DB:-gnn_intelligence}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  redis:
+    image: redis:7.4-alpine
+    <<: *service-defaults
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    <<: [*service-defaults, *api-image]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-gnn}:${POSTGRES_PASSWORD_URLENCODED:?Set POSTGRES_PASSWORD_URLENCODED in .env}@postgres:5432/${POSTGRES_DB:-gnn_intelligence}
+      REDIS_URL: redis://redis:6379/0
+      REPORT_STORAGE_PATH: /var/lib/gnn/reports
+    command: >
+      sh -c "alembic upgrade head &&
+      python -m app.cli bootstrap &&
+      uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers"
+    volumes:
+      - report_data:/var/lib/gnn/reports
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  worker:
+    <<: [*service-defaults, *api-image]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-gnn}:${POSTGRES_PASSWORD_URLENCODED:?Set POSTGRES_PASSWORD_URLENCODED in .env}@postgres:5432/${POSTGRES_DB:-gnn_intelligence}
+      REDIS_URL: redis://redis:6379/0
+      REPORT_STORAGE_PATH: /var/lib/gnn/reports
+    command: celery -A app.worker.celery_app worker --loglevel=INFO --concurrency=${CELERY_CONCURRENCY:-2}
+    volumes:
+      - report_data:/var/lib/gnn/reports
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.worker.celery_app inspect ping -d celery@$$HOSTNAME --timeout=5 | grep -q pong"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+
+  scheduler:
+    <<: [*service-defaults, *api-image]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-gnn}:${POSTGRES_PASSWORD_URLENCODED:?Set POSTGRES_PASSWORD_URLENCODED in .env}@postgres:5432/${POSTGRES_DB:-gnn_intelligence}
+      REDIS_URL: redis://redis:6379/0
+      REPORT_STORAGE_PATH: /var/lib/gnn/reports
+    command: celery -A app.worker.celery_app beat --loglevel=INFO --schedule=/tmp/celerybeat-schedule --pidfile=/tmp/celerybeat.pid
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "test -s /tmp/celerybeat.pid && kill -0 $$(cat /tmp/celerybeat.pid)"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: /api
+        NEXT_PUBLIC_DEMO_MODE: ${DEMO_MODE:-false}
+    image: gnn-editorial-web:local
+    <<: *service-defaults
+    environment:
+      API_INTERNAL_URL: http://api:8000/api
+      NEXT_PUBLIC_API_BASE_URL: /api
+      ENFORCE_HTTPS_CSP: ${ENFORCE_HTTPS_CSP:-false}
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  proxy:
+    image: caddy:2.10-alpine
+    <<: *service-defaults
+    ports:
+      - "${HTTP_PORT:-8080}:8080"
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:8080/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  backup:
+    image: postgres:17-alpine
+    <<: *service-defaults
+    profiles: ["production"]
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-gnn_intelligence}
+      POSTGRES_USER: ${POSTGRES_USER:-gnn}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+    entrypoint: ["/bin/sh", "/scripts/backup-loop.sh"]
+    volumes:
+      - ./infra/backup-loop.sh:/scripts/backup-loop.sh:ro
+      - ${BACKUP_HOST_PATH:-./backups}:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /backups/.backup-heartbeat && test -n \"$$(find /backups/.backup-heartbeat -mmin -1500 -print -quit)\""]
+      interval: 30m
+      timeout: 10s
+      retries: 2
+      start_period: 5m
+
+networks:
+  gnn_internal:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  report_data:
+  caddy_data:
+  caddy_config:

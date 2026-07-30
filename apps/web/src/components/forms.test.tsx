@@ -1,0 +1,218 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import {
+  ChannelAddForm,
+  ChannelPriorityForm,
+  ChangePasswordForm,
+  ComplianceForm,
+  EditorialNoteForm,
+  PublishedVideoLinkForm,
+  ReportDeliveryForm,
+  SettingsForm
+} from "@/components/forms";
+
+const mutationAction = vi.fn(async () => ({
+  status: "success" as const,
+  message: "Saved."
+}));
+
+describe("PublishedVideoLinkForm", () => {
+  it("collects a bounded video ID and optional adopted elements", () => {
+    render(
+      <PublishedVideoLinkForm
+        action={mutationAction}
+        recommendationId="recommendation-1"
+      />
+    );
+
+    const videoId = screen.getByRole("textbox", { name: /Published video ID/ });
+    expect(videoId).toBeRequired();
+    expect(videoId).toHaveAttribute("minlength", "3");
+    expect(videoId).toHaveAttribute("maxlength", "128");
+    expect(
+      screen.getByRole("textbox", { name: /Adopted elements/ })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Link published video" })
+    ).toBeInTheDocument();
+  });
+});
+
+describe("EditorialNoteForm", () => {
+  it("collects accessible bounded note text and an optional deadline", () => {
+    const { container } = render(
+      <EditorialNoteForm action={mutationAction} videoId="video-42" />
+    );
+
+    expect(
+      container.querySelector('input[name="video_id"]')
+    ).toHaveValue("video-42");
+    const note = screen.getByRole("textbox", { name: "Editorial note" });
+    expect(note).toBeRequired();
+    expect(note).toHaveAttribute("minlength", "1");
+    expect(note).toHaveAttribute("maxlength", "10000");
+    expect(
+      screen.getByLabelText("Deadline (optional)")
+    ).toHaveAttribute("type", "date");
+    expect(
+      screen.getByRole("button", { name: "Add note" })
+    ).toBeInTheDocument();
+  });
+});
+
+describe("channel management forms", () => {
+  it("lets an administrator distinguish competitor and owned public channels", () => {
+    render(<ChannelAddForm action={mutationAction} />);
+
+    const scope = screen.getByRole("combobox", { name: /^Channel scope/ });
+    expect(scope).toHaveValue("competitor");
+    expect(
+      screen.getByRole("option", { name: "Public competitor" })
+    ).toHaveValue("competitor");
+    expect(
+      screen.getByRole("option", { name: "GNN public channel" })
+    ).toHaveValue("owned");
+    expect(
+      screen.getByRole("button", { name: "Add monitored channel" })
+    ).toBeInTheDocument();
+  });
+
+  it("submits a channel identifier with an editable monitoring priority", () => {
+    const { container } = render(
+      <ChannelPriorityForm
+        action={mutationAction}
+        channelId="channel-42"
+        priority="high"
+      />
+    );
+
+    expect(
+      screen.getByRole("combobox", { name: "Monitoring priority" })
+    ).toHaveValue("high");
+    expect(
+      container.querySelector('input[name="channel_id"]')
+    ).toHaveValue("channel-42");
+    expect(
+      screen.getByRole("button", { name: "Save priority" })
+    ).toBeInTheDocument();
+  });
+});
+
+describe("administrative settings forms", () => {
+  it("submits only supported scheduled report frequencies", () => {
+    render(
+      <SettingsForm
+        action={mutationAction}
+        settings={{ report_frequency: "48_hour" }}
+      />
+    );
+
+    const frequency = screen.getByRole("combobox", {
+      name: "Report frequency"
+    });
+    expect(frequency).toBeEnabled();
+    expect(frequency).toHaveAttribute("name", "report_frequency");
+    expect(frequency).toHaveValue("48_hour");
+    expect(
+      screen.getByRole("option", { name: "Daily and 48-hour reports" })
+    ).toHaveValue("daily_and_48_hour");
+    expect(
+      screen.queryByRole("option", { name: /Manual only/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it("enables organization acceptance and revocation only behind the runtime gate", () => {
+    const { container } = render(
+      <ComplianceForm
+        action={mutationAction}
+        accepted
+        runtimePolicyAuthorized
+        reviewReference="YT-POLICY-2026-07"
+      />
+    );
+
+    const acceptance = screen.getByRole("checkbox", {
+      name: /Record organization acceptance/i
+    });
+    expect(acceptance).toBeChecked();
+    expect(acceptance).toHaveAttribute("name", "compliance_accepted");
+    const reviewReference = screen.getByRole("textbox", {
+      name: /^Review reference/
+    });
+    expect(reviewReference).toHaveValue("YT-POLICY-2026-07");
+    expect(reviewReference).toBeRequired();
+    expect(
+      container.querySelector(
+        'input[name="compliance_acceptance_control"][value="present"]'
+      )
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(/not legal advice/i)).not.toHaveLength(0);
+  });
+
+  it("keeps acceptance read-only when the runtime policy gate is disabled", () => {
+    const { container } = render(
+      <ComplianceForm
+        action={mutationAction}
+        accepted
+        runtimePolicyAuthorized={false}
+        reviewReference="YT-POLICY-2026-07"
+      />
+    );
+
+    expect(
+      screen.getByText("Runtime policy gate is read-only")
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(
+      container.querySelector('input[name="compliance_acceptance_control"]')
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe("ChangePasswordForm", () => {
+  it("collects the current password and a confirmed 12-character replacement", () => {
+    render(<ChangePasswordForm action={mutationAction} />);
+
+    expect(screen.getByLabelText("Current password")).toHaveAttribute(
+      "autocomplete",
+      "current-password"
+    );
+    const newPassword = screen.getByLabelText(/^New password/);
+    expect(newPassword).toHaveAttribute("autocomplete", "new-password");
+    expect(newPassword).toHaveAttribute("minlength", "12");
+    expect(screen.getByLabelText("Confirm new password")).toHaveAttribute(
+      "minlength",
+      "12"
+    );
+    expect(
+      screen.getByRole("button", { name: "Change password" })
+    ).toBeInTheDocument();
+  });
+});
+
+describe("ReportDeliveryForm", () => {
+  it("collects a bounded recipient list for an existing report", () => {
+    const { container } = render(
+      <ReportDeliveryForm
+        action={mutationAction}
+        reportId="report-42"
+        currentRecipients={["editor@example.test", "desk@example.test"]}
+      />
+    );
+
+    expect(
+      container.querySelector('input[name="report_id"]')
+    ).toHaveValue("report-42");
+    const recipients = screen.getByRole("textbox", {
+      name: /^Recipient email addresses/
+    });
+    expect(recipients).toHaveValue(
+      "editor@example.test\ndesk@example.test"
+    );
+    expect(recipients).toBeRequired();
+    expect(recipients).toHaveAttribute("maxlength", "16000");
+    expect(
+      screen.getByRole("button", { name: "Deliver report" })
+    ).toBeInTheDocument();
+  });
+});

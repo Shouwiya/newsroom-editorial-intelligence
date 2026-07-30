@@ -1,0 +1,577 @@
+export type Identifier = string | number;
+export type DataMode = "live" | "demo" | "synthetic";
+export type FreshnessState = "fresh" | "delayed" | "stale" | "unknown";
+export type MomentumState =
+  | "emerging"
+  | "accelerating"
+  | "breakout"
+  | "stable"
+  | "slowing"
+  | "underperforming"
+  | "insufficient_data";
+
+export interface Provenance {
+  source: string;
+  observation_window?: string | null;
+  last_updated?: string | null;
+  sample_size?: number | null;
+  confidence?: string | number | null;
+  limitation?: string | null;
+  definition?: string | null;
+  model_version?: string | null;
+  estimated?: boolean;
+}
+
+export interface Freshness {
+  state: FreshnessState;
+  observed_at?: string | null;
+  age_seconds?: number | null;
+  coverage_percent?: number | null;
+  message?: string | null;
+}
+
+export interface TrendPoint {
+  timestamp: string;
+  value: number | null;
+  views?: number | null;
+  likes?: number | null;
+  comments?: number | null;
+  baseline?: number | null;
+  lower_bound?: number | null;
+  upper_bound?: number | null;
+  estimated?: boolean;
+}
+
+export interface EvidenceItem {
+  label: string;
+  value?: string | number | null;
+  detail?: string | null;
+  source?: string | null;
+  href?: string | null;
+}
+
+export interface MetricValue {
+  label: string;
+  value: number | string | null;
+  unit?: string | null;
+  change?: number | null;
+  direction?: "up" | "down" | "flat" | null;
+  provenance: Provenance;
+}
+
+export interface Development {
+  id: Identifier;
+  title: string;
+  summary?: string | null;
+  why_it_matters?: string | null;
+  action?: string | null;
+  useful_until?: string | null;
+  confidence?: string | number | null;
+  limitation?: string | null;
+  evidence?: EvidenceItem[];
+  status?: MomentumState | string | null;
+  topic_id?: Identifier | null;
+}
+
+export interface Opportunity {
+  id: Identifier;
+  topic_id?: Identifier | null;
+  topic: string;
+  state?: MomentumState | string | null;
+  gap?: string | null;
+  evidence?: string | null;
+  action?: string | null;
+  useful_until?: string | null;
+  covering_channels?: number | null;
+  relative_performance?: number | null;
+  confidence?: string | number | null;
+}
+
+export interface OutcomeSummary {
+  id: Identifier;
+  recommendation_id?: Identifier | null;
+  title: string;
+  status?: string | null;
+  expected_range?: string | null;
+  actual?: string | null;
+  assessment?: string | null;
+}
+
+export interface TodayDashboard {
+  data_mode?: DataMode;
+  fixture_version?: string | null;
+  generated_at?: string | null;
+  report_window?: {
+    start?: string | null;
+    end?: string | null;
+    label?: string | null;
+    timezone?: string | null;
+  };
+  freshness?: Freshness | null;
+  quota_state?: "normal" | "warning" | "critical" | "degraded" | null;
+  top_developments?: Development[];
+  opportunities?: Opportunity[];
+  recommended_actions?: Recommendation[];
+  owned_metrics?: MetricValue[];
+  competitor_momentum?: ChannelSummary[];
+  topic_saturation?: Topic[];
+  alerts?: Alert[];
+  recent_outcomes?: OutcomeSummary[];
+}
+
+export interface ChannelSummary {
+  id: Identifier;
+  youtube_channel_id?: string | null;
+  name: string;
+  handle?: string | null;
+  thumbnail_url?: string | null;
+  is_owned?: boolean;
+  priority_tier?: string | null;
+  active?: boolean;
+  upload_count?: number | null;
+  latest_sampled_views?: number | null;
+  report_period_views?: number | null;
+  median_relative_performance?: number | null;
+  largest_acceleration?: number | null;
+  strongest_topic?: string | null;
+  cadence?: string | null;
+  period_change?: number | null;
+  momentum?: MomentumState | string | null;
+  freshness?: Freshness | null;
+  best_video?: Pick<Video, "id" | "title" | "thumbnail_url"> | null;
+}
+
+export interface ChannelDetail extends ChannelSummary {
+  description?: string | null;
+  youtube_url?: string | null;
+  subscriber_count?: number | null;
+  total_view_count?: number | null;
+  total_video_count?: number | null;
+  first_seen?: string | null;
+  last_successfully_refreshed?: string | null;
+  upload_cadence?: MetricValue[];
+  performance_timeline?: TrendPoint[];
+  recurring_topics?: Topic[];
+  title_patterns?: PatternSummary[];
+  thumbnail_patterns?: PatternSummary[];
+  strong_publication_windows?: PatternSummary[];
+  recent_winners?: Video[];
+  recent_losers?: Video[];
+  gnn_comparison?: MetricValue[];
+  limitations?: string[];
+}
+
+export interface PatternSummary {
+  label: string;
+  detail?: string | null;
+  performance?: number | null;
+  sample_size?: number | null;
+}
+
+export interface Video {
+  id: Identifier;
+  youtube_video_id?: string | null;
+  title: string;
+  description?: string | null;
+  channel_id?: Identifier | null;
+  channel_name: string;
+  youtube_url?: string | null;
+  thumbnail_url?: string | null;
+  published_at?: string | null;
+  age_seconds?: number | null;
+  views?: number | null;
+  likes?: number | null;
+  comments?: number | null;
+  views_gained?: number | null;
+  likes_change?: number | null;
+  comments_change?: number | null;
+  average_views_per_hour?: number | null;
+  observation_count?: number | null;
+  observation_interval?: {
+    from?: string | null;
+    to?: string | null;
+    hours?: number | null;
+  } | null;
+  observation_state?:
+    | "available"
+    | "insufficient_observations"
+    | "insufficient_interval"
+    | string
+    | null;
+  first_collected_at?: string | null;
+  last_successfully_refreshed_at?: string | null;
+  public_observations?: {
+    state?: string | null;
+    message?: string | null;
+    observation_count?: number | null;
+    observations_used?: number | null;
+    current?: {
+      views?: number | null;
+      likes?: number | null;
+      comments?: number | null;
+    } | null;
+    changes?: {
+      views?: number | null;
+      likes?: number | null;
+      comments?: number | null;
+    } | null;
+    average_views_per_hour?: number | null;
+    interval?: {
+      from?: string | null;
+      to?: string | null;
+      hours?: number | null;
+    } | null;
+    classifications?: Record<string, string | boolean | null> | null;
+    change_classification?: Record<string, string | null> | null;
+    source?: string | null;
+    decrease_semantics?: string | null;
+    calculation_notice?: string | null;
+    source_corrections?: {
+      views?: boolean;
+      likes?: boolean;
+      comments?: boolean;
+    } | null;
+  } | null;
+  recent_velocity?: number | null;
+  acceleration?: number | null;
+  relative_performance?: number | null;
+  performance_percentile?: number | null;
+  momentum?: MomentumState | string | null;
+  topic?: string | null;
+  topic_id?: Identifier | null;
+  duration_seconds?: number | null;
+  format?: string | null;
+  live_status?: string | null;
+  availability_status?: string | null;
+  freshness?: Freshness | null;
+  provenance?: Provenance | null;
+}
+
+export interface VideoDetail extends Video {
+  timeline?: TrendPoint[];
+  comparables?: Video[];
+  topic_context?: Topic | null;
+  title_analysis?: AnalysisFinding[];
+  thumbnail_analysis?: AnalysisFinding[];
+  performance_explanation?: AnalysisFinding[];
+  model_explanation?: AnalysisFinding[];
+  editorial_notes?: EditorialNote[];
+  recommendation_opportunities?: Recommendation[];
+  limitations?: string[];
+}
+
+export interface AuthenticatedUser {
+  id: Identifier;
+  organization_id: Identifier;
+  name: string;
+  email: string;
+  role: string;
+  is_active: boolean;
+}
+
+export interface EditorialNoteUser {
+  id: Identifier;
+  name: string;
+}
+
+export interface AnalysisFinding {
+  label: string;
+  finding: string;
+  contribution?: number | null;
+  confidence?: string | number | null;
+  limitation?: string | null;
+  evidence?: EvidenceItem[];
+}
+
+export interface EditorialNote {
+  id: Identifier;
+  video_id?: Identifier | null;
+  author: EditorialNoteUser;
+  note: string;
+  mentioned_user_ids?: Identifier[];
+  action_owner?: EditorialNoteUser | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  deadline?: string | null;
+  completed_at?: string | null;
+  completion_state?: "open" | "completed" | string | null;
+}
+
+export interface Topic {
+  id: Identifier;
+  label: string;
+  state?: "emerging" | "accelerating" | "saturated" | "fading" | string | null;
+  first_seen?: string | null;
+  covering_channels?: number | null;
+  monitored_attention?: number | null;
+  saturation?: number | null;
+  top_angle?: string | null;
+  gnn_coverage_status?: string | null;
+  available_gap?: string | null;
+  useful_until?: string | null;
+  relative_performance?: number | null;
+  timeline?: TrendPoint[];
+  provenance?: Provenance | null;
+}
+
+export interface Recommendation {
+  id: Identifier;
+  type?: string | null;
+  topic?: string | null;
+  title: string;
+  what_is_happening?: string | null;
+  why_it_matters?: string | null;
+  suggested_action?: string | null;
+  suggested_execution?: string | null;
+  suggested_titles?: SuggestedTitle[];
+  thumbnail_direction?: string | null;
+  format_recommendation?: string | null;
+  publication_window?: string | null;
+  generated_at?: string | null;
+  valid_until?: string | null;
+  confidence?: string | number | null;
+  expected_range?: string | null;
+  risks?: string[];
+  limitations?: string[];
+  evidence?: EvidenceItem[];
+  success_measurement?: string | null;
+  status?: string | null;
+  priority?: string | null;
+  assigned_user?: string | null;
+  deadline?: string | null;
+  linked_video_id?: Identifier | null;
+  outcome?: OutcomeSummary | null;
+}
+
+export interface SuggestedTitle {
+  title: string;
+  pattern?: string | null;
+  evidence?: string | null;
+  risk?: string | null;
+}
+
+export interface ReportSummary {
+  id: Identifier;
+  report_type: string;
+  coverage_start?: string | null;
+  coverage_end?: string | null;
+  generated_at?: string | null;
+  freshness?: Freshness | null;
+  status?: string | null;
+  delivery_status?: string | null;
+  version?: string | null;
+  html_url?: string | null;
+  pdf_url?: string | null;
+  csv_url?: string | null;
+}
+
+export interface ReportDetail extends ReportSummary {
+  title?: string | null;
+  synthetic_data?: {
+    present: boolean;
+    label?: string | null;
+    mixed_with_live?: boolean;
+    warning?: string | null;
+  } | null;
+  executive_briefing?: Development[];
+  competitor_scoreboard?: ChannelSummary[];
+  top_videos?: Video[];
+  winner_findings?: AnalysisFinding[];
+  owned_metrics?: MetricValue[];
+  missed_opportunities?: Opportunity[];
+  saturated_topics?: Topic[];
+  recommended_actions?: Recommendation[];
+  methodology?: Provenance[];
+  recipients?: string[];
+}
+
+export interface Alert {
+  id: Identifier;
+  alert_type?: string | null;
+  title: string;
+  severity?: "info" | "warning" | "critical" | string | null;
+  trigger?: string | null;
+  evidence?: string | null;
+  comparison?: string | null;
+  recommended_action?: string | null;
+  created_at?: string | null;
+  acknowledged_at?: string | null;
+  assigned_user?: string | null;
+  resolved_at?: string | null;
+  status?: string | null;
+  channel_id?: Identifier | null;
+  video_id?: Identifier | null;
+}
+
+export interface ServiceHealth {
+  name: string;
+  status: "healthy" | "degraded" | "down" | "unknown" | string;
+  last_success?: string | null;
+  heartbeat_at?: string | null;
+  latency_ms?: number | null;
+  detail?: string | null;
+}
+
+export interface SystemStatus {
+  generated_at?: string | null;
+  overall_status?: string | null;
+  services?: ServiceHealth[];
+  collector_last_success?: string | null;
+  report_last_success?: string | null;
+  queue_depth?: number | null;
+  error_rate?: number | null;
+  failed_jobs?: number | null;
+  stale_channels?: number | null;
+  backup_status?: ServiceHealth | null;
+  model_status?: ServiceHealth | null;
+}
+
+export interface QuotaStatus {
+  date?: string | null;
+  used?: number | null;
+  limit?: number | null;
+  remaining?: number | null;
+  percent_used?: number | null;
+  status?: "normal" | "warning" | "critical" | "degraded" | string | null;
+  reset_at?: string | null;
+  deferred_jobs?: number | null;
+  endpoint_usage?: Array<{ endpoint: string; units: number; requests?: number | null }>;
+}
+
+export interface CostItem {
+  category: string;
+  current_usage?: number | null;
+  unit?: string | null;
+  estimated_cost?: number | null;
+  budget?: number | null;
+  status?: string | null;
+}
+
+export interface CostSummary {
+  currency?: string | null;
+  period?: string | null;
+  estimated_monthly_total?: number | null;
+  monthly_budget?: number | null;
+  items?: CostItem[];
+  generated_at?: string | null;
+}
+
+export interface ComplianceSettings {
+  accepted?: boolean;
+  accepted_at?: string | null;
+  accepted_by?: string | null;
+  review_reference?: string | null;
+  review_recorded_at?: string | null;
+  runtime_policy_authorized?: boolean;
+  advanced_derived_metrics_enabled?: boolean;
+  retention_days?: number | null;
+  metadata_refresh_days?: number | null;
+  checklist?: Array<{ label: string; complete: boolean; detail?: string | null }>;
+}
+
+export interface AppSettings {
+  organization_name?: string | null;
+  timezone?: string | null;
+  reporting_time?: string | null;
+  report_frequency?: string | null;
+  alert_sensitivity?: string | null;
+  owned_channel_connected?: boolean;
+  ml_provider?: string | null;
+  email_configured?: boolean;
+  branding_name?: string | null;
+  user_role?: string | null;
+  credential_status?: {
+    youtube_api_key?: boolean;
+    youtube_oauth?: boolean;
+    youtube_oauth_connected?: boolean;
+    smtp?: boolean;
+  } | null;
+  compliance?: ComplianceSettings | null;
+}
+
+export interface YouTubeOAuthStatus {
+  provider?: string | null;
+  configured: boolean;
+  connected: boolean;
+  usable: boolean;
+  status: string;
+  scopes: string[];
+  data_scope?: string | null;
+  separate_from_public_metrics?: boolean;
+  credential_lifecycle_status?: string | null;
+  analytics_collection_status: string;
+  expires_at?: string | null;
+  last_refreshed_at?: string | null;
+  refresh_available?: boolean;
+  requires_reauthorization?: boolean;
+  missing_scopes?: string[];
+  authorization_review_due?: boolean;
+  authorization_review_due_at?: string | null;
+}
+
+export interface OwnedAnalyticsCollectionResult {
+  status: string;
+  data_scope?: string | null;
+  provenance?: string | null;
+  separate_from_public_metrics?: boolean;
+  metric_scope?: string | null;
+  requested_start_date?: string | null;
+  requested_end_date?: string | null;
+  activity_timezone?: string | null;
+  videos_requested?: number;
+  rows_received?: number;
+  snapshots_created?: number;
+  snapshots_updated?: number;
+  snapshots_unchanged?: number;
+  limitations?: {
+    locally_known_videos_only?: boolean;
+    maximum_recent_videos_per_channel?: number;
+    maximum_lookback_days?: number;
+    thumbnail_impressions_collected?: boolean;
+    thumbnail_impression_ctr_collected?: boolean;
+    reason?: string | null;
+  } | null;
+}
+
+export interface ApiCollection<T> {
+  items: T[];
+  next_cursor?: string | null;
+  previous_cursor?: string | null;
+  total?: number | null;
+  limit?: number | null;
+  page?: number | null;
+  page_size?: number | null;
+  total_pages?: number | null;
+  result_start?: number | null;
+  result_end?: number | null;
+  sort_capabilities?: Record<
+    string,
+    {
+      available?: boolean;
+      reason?: string | null;
+    }
+  > | null;
+  collection_status?: {
+    state?: "fresh" | "delayed" | "stale" | "collection_failed" | string | null;
+    label?: string | null;
+    database_collected_at?: string | null;
+    database_collected_at_local?: string | null;
+    latest_statistics_observed_at?: string | null;
+    age_seconds?: number | null;
+    timezone?: string | null;
+    message?: string | null;
+    status_tooltip?: string | null;
+    schedule_basis?: {
+      source?: string | null;
+      configured_intervals_minutes?: number[];
+      active_channel_count?: number | null;
+      failed_channel_count?: number | null;
+      uses_hardcoded_age_thresholds?: boolean;
+    } | null;
+    health_path?: string | null;
+    is_real_time?: boolean;
+  } | null;
+  data_last_collected?: string | null;
+  freshness?: Freshness | null;
+  data_mode?: DataMode;
+}

@@ -1,0 +1,400 @@
+from __future__ import annotations
+
+import base64
+import binascii
+import json
+from datetime import datetime
+from functools import lru_cache
+from typing import Annotated, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from pydantic import AliasChoices, Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Validated runtime settings. Secrets are never included in API responses."""
+
+    model_config = SettingsConfigDict(
+        env_file=("../../.env", ".env"),
+        env_prefix="",
+        extra="ignore",
+        case_sensitive=False,
+        populate_by_name=True,
+    )
+
+    environment: Literal["development", "test", "production"] = Field(
+        default="development",
+        validation_alias=AliasChoices("APP_ENV", "ENVIRONMENT", "GNN_ENVIRONMENT"),
+    )
+    database_url: str = Field(
+        default="sqlite:///./data/gnn.db",
+        validation_alias=AliasChoices("DATABASE_URL", "GNN_DATABASE_URL"),
+    )
+    redis_url: str = Field(
+        default="redis://localhost:6379/0",
+        validation_alias=AliasChoices("REDIS_URL", "GNN_REDIS_URL"),
+    )
+    auto_create_schema: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("AUTO_CREATE_SCHEMA", "GNN_AUTO_CREATE_SCHEMA"),
+    )
+    demo_mode: bool = Field(
+        default=False, validation_alias=AliasChoices("DEMO_MODE", "GNN_DEMO_MODE")
+    )
+    log_level: str = "INFO"
+    cors_origins: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["http://localhost:3000"],
+        validation_alias=AliasChoices("CORS_ORIGINS", "GNN_CORS_ORIGINS"),
+    )
+    request_body_max_bytes: int = Field(
+        default=10 * 1024 * 1024,
+        ge=1024,
+        le=100 * 1024 * 1024,
+        validation_alias=AliasChoices(
+            "MAX_REQUEST_BODY_BYTES",
+            "REQUEST_BODY_MAX_BYTES",
+            "GNN_REQUEST_BODY_MAX_BYTES",
+        ),
+    )
+
+    secret_key: str = Field(
+        default="development-only-change-this-secret-key",
+        validation_alias=AliasChoices("JWT_SECRET", "GNN_SECRET_KEY"),
+    )
+    access_token_minutes: int = Field(
+        default=480,
+        ge=5,
+        le=1440,
+        validation_alias=AliasChoices(
+            "SESSION_TTL_MINUTES", "ACCESS_TOKEN_MINUTES", "GNN_ACCESS_TOKEN_MINUTES"
+        ),
+    )
+    cookie_secure: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(
+            "SESSION_COOKIE_SECURE", "COOKIE_SECURE", "GNN_COOKIE_SECURE"
+        ),
+    )
+    bootstrap_admin_email: str | None = None
+    bootstrap_admin_password: str | None = None
+
+    youtube_api_key: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("YOUTUBE_API_KEY", "GNN_YOUTUBE_API_KEY"),
+    )
+    youtube_daily_quota: int = Field(default=10_000, ge=1)
+    youtube_search_daily_limit: int = Field(default=100, ge=0, le=100)
+    youtube_collector_version: str = Field(default="1.0", min_length=1, max_length=40)
+    quota_warning_ratio: float = Field(
+        default=0.80,
+        ge=0.1,
+        le=100,
+        validation_alias=AliasChoices(
+            "YOUTUBE_QUOTA_WARNING_PERCENT",
+            "QUOTA_WARNING_RATIO",
+            "GNN_QUOTA_WARNING_RATIO",
+        ),
+    )
+    quota_critical_ratio: float = Field(
+        default=0.95,
+        gt=0.1,
+        le=100,
+        validation_alias=AliasChoices(
+            "YOUTUBE_QUOTA_CRITICAL_PERCENT",
+            "QUOTA_CRITICAL_RATIO",
+            "GNN_QUOTA_CRITICAL_RATIO",
+        ),
+    )
+    discovery_interval_minutes: int = Field(default=45, ge=15, le=1440)
+    new_video_refresh_minutes: int = Field(default=20, ge=10, le=360)
+    video_refresh_6_24_minutes: int = Field(default=90, ge=30, le=240)
+    video_refresh_24_48_minutes: int = Field(default=210, ge=60, le=720)
+    video_refresh_2_7d_minutes: int = Field(default=540, ge=180, le=1440)
+    older_video_refresh_minutes: int = Field(default=1440, ge=360, le=10_080)
+    freshness_delayed_multiplier: float = Field(default=1.25, ge=1.0, le=10.0)
+    freshness_stale_multiplier: float = Field(default=2.0, gt=1.0, le=20.0)
+    max_refresh_videos_per_cycle: int = Field(default=500, ge=50, le=2_000)
+    collection_lock_ttl_seconds: int = Field(
+        default=30 * 60,
+        ge=30,
+        le=4 * 60 * 60,
+        validation_alias=AliasChoices(
+            "COLLECTION_LOCK_TTL_SECONDS",
+            "GNN_COLLECTION_LOCK_TTL_SECONDS",
+        ),
+    )
+    stale_job_minutes: int = Field(default=30, ge=10, le=1_440)
+    alert_cooldown_minutes: int = Field(
+        default=120,
+        ge=1,
+        le=10_080,
+        validation_alias=AliasChoices(
+            "ALERT_COOLDOWN_MINUTES",
+            "GNN_ALERT_COOLDOWN_MINUTES",
+        ),
+    )
+
+    google_client_id: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("YOUTUBE_OAUTH_CLIENT_ID", "GNN_GOOGLE_CLIENT_ID"),
+    )
+    google_client_secret: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("YOUTUBE_OAUTH_CLIENT_SECRET", "GNN_GOOGLE_CLIENT_SECRET"),
+    )
+    google_redirect_uri: str = Field(
+        default="http://localhost:8000/api/oauth/youtube/callback",
+        validation_alias=AliasChoices(
+            "YOUTUBE_OAUTH_REDIRECT_URI",
+            "GOOGLE_REDIRECT_URI",
+            "GNN_GOOGLE_REDIRECT_URI",
+        ),
+    )
+    youtube_oauth_scopes: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: [
+            "https://www.googleapis.com/auth/yt-analytics.readonly",
+            "https://www.googleapis.com/auth/youtube.readonly",
+        ],
+        validation_alias=AliasChoices("YOUTUBE_OAUTH_SCOPES", "GNN_YOUTUBE_OAUTH_SCOPES"),
+    )
+    oauth_token_encryption_key: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("TOKEN_ENCRYPTION_KEY", "GNN_OAUTH_TOKEN_ENCRYPTION_KEY"),
+    )
+    report_storage_path: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("REPORT_STORAGE_PATH", "GNN_REPORT_STORAGE_PATH"),
+    )
+
+    timezone: str = Field(
+        default="Asia/Karachi",
+        validation_alias=AliasChoices("TIMEZONE", "TZ", "GNN_TIMEZONE"),
+    )
+    daily_report_hour: int = Field(
+        default=8,
+        ge=0,
+        le=23,
+        validation_alias=AliasChoices("DAILY_REPORT_HOUR", "GNN_DAILY_REPORT_HOUR"),
+    )
+    daily_report_minute: int = Field(
+        default=0,
+        ge=0,
+        le=59,
+        validation_alias=AliasChoices("DAILY_REPORT_MINUTE", "GNN_DAILY_REPORT_MINUTE"),
+    )
+    smtp_host: str | None = None
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_from_address: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("SMTP_FROM_ADDRESS", "SMTP_FROM", "GNN_SMTP_FROM_ADDRESS"),
+    )
+    smtp_use_tls: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("SMTP_USE_TLS", "GNN_SMTP_USE_TLS"),
+    )
+    monthly_model_budget_usd: float = Field(
+        default=0,
+        ge=0,
+        validation_alias=AliasChoices("MONTHLY_MODEL_BUDGET_USD", "GNN_MONTHLY_MODEL_BUDGET_USD"),
+    )
+    monthly_operating_budget_usd: float = Field(
+        default=100,
+        ge=0,
+        validation_alias=AliasChoices(
+            "MONTHLY_OPERATING_BUDGET_USD", "GNN_MONTHLY_OPERATING_BUDGET_USD"
+        ),
+    )
+
+    advanced_derived_metrics: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(
+            "ADVANCED_DERIVED_METRICS_ENABLED", "GNN_ADVANCED_DERIVED_METRICS"
+        ),
+    )
+    policy_amendment_accepted_at: datetime | None = None
+    metadata_refresh_days: int = Field(
+        default=30,
+        ge=1,
+        le=30,
+        validation_alias=AliasChoices("METADATA_REFRESH_DAYS", "GNN_METADATA_REFRESH_DAYS"),
+    )
+    metadata_retention_days: int = Field(default=30, ge=1, le=30)
+    public_statistics_retention_days: int = Field(default=30, ge=1, le=30)
+    owned_statistics_retention_days: int = Field(default=730, ge=30)
+    deletion_request_sla_days: int = Field(default=7, ge=1, le=7)
+    oauth_authorization_recheck_days: int = Field(
+        default=30,
+        ge=1,
+        le=30,
+        validation_alias=AliasChoices(
+            "OAUTH_AUTHORIZATION_RECHECK_DAYS",
+            "GNN_OAUTH_AUTHORIZATION_RECHECK_DAYS",
+        ),
+    )
+
+    @field_validator(
+        "youtube_api_key",
+        "google_client_id",
+        "google_client_secret",
+        "oauth_token_encryption_key",
+        "smtp_host",
+        "smtp_username",
+        "smtp_password",
+        "smtp_from_address",
+        "report_storage_path",
+        "bootstrap_admin_email",
+        "bootstrap_admin_password",
+        "policy_amendment_accepted_at",
+        mode="before",
+    )
+    @classmethod
+    def empty_to_none(cls, value: object) -> object:
+        return None if value == "" else value
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def parse_cors_origins(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        stripped = value.strip()
+        if stripped.startswith("["):
+            parsed = json.loads(stripped)
+            if not isinstance(parsed, list):
+                raise ValueError("CORS_ORIGINS JSON must be an array")
+            return [str(item).strip() for item in parsed if str(item).strip()]
+        return [item.strip() for item in stripped.split(",") if item.strip()]
+
+    @field_validator("youtube_oauth_scopes", mode="before")
+    @classmethod
+    def parse_oauth_scopes(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        stripped = value.strip()
+        if stripped.startswith("["):
+            parsed = json.loads(stripped)
+            if not isinstance(parsed, list):
+                raise ValueError("YOUTUBE_OAUTH_SCOPES JSON must be an array")
+            return [str(item).strip() for item in parsed if str(item).strip()]
+        return [item.strip() for item in stripped.split(",") if item.strip()]
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except ZoneInfoNotFoundError as exc:
+            raise ValueError("timezone must be a valid IANA timezone") from exc
+        return value
+
+    @model_validator(mode="after")
+    def validate_thresholds_and_production_secret(self) -> Settings:
+        if self.quota_warning_ratio > 1:
+            self.quota_warning_ratio /= 100
+        if self.quota_critical_ratio > 1:
+            self.quota_critical_ratio /= 100
+        if self.quota_warning_ratio >= self.quota_critical_ratio:
+            raise ValueError("quota_warning_ratio must be below quota_critical_ratio")
+        if self.freshness_delayed_multiplier >= self.freshness_stale_multiplier:
+            raise ValueError(
+                "freshness_delayed_multiplier must be below freshness_stale_multiplier"
+            )
+        if self.oauth_token_encryption_key:
+            assert self.oauth_token_encryption_key is not None
+            try:
+                decoded_key = base64.urlsafe_b64decode(
+                    self.oauth_token_encryption_key.encode("ascii")
+                )
+            except (UnicodeEncodeError, binascii.Error, ValueError) as exc:
+                raise ValueError("TOKEN_ENCRYPTION_KEY must be a valid Fernet key") from exc
+            if len(decoded_key) != 32:
+                raise ValueError("TOKEN_ENCRYPTION_KEY must decode to 32 bytes")
+        if self.environment == "production":
+            errors: list[str] = []
+            placeholder_values = {
+                "JWT_SECRET": self.secret_key,
+                "DATABASE_URL": self.database_url,
+                "TOKEN_ENCRYPTION_KEY": self.oauth_token_encryption_key or "",
+                "BOOTSTRAP_ADMIN_PASSWORD": self.bootstrap_admin_password or "",
+            }
+            for name, value in placeholder_values.items():
+                normalized = value.lower()
+                if "change_me" in normalized or "development-only" in normalized:
+                    errors.append(f"{name} still contains a development placeholder")
+            if len(self.secret_key) < 32:
+                errors.append("JWT_SECRET must contain at least 32 characters")
+            if not self.database_url.startswith(("postgresql://", "postgresql+psycopg://")):
+                errors.append("DATABASE_URL must use PostgreSQL")
+            if not self.redis_url.startswith(("redis://", "rediss://")):
+                errors.append("REDIS_URL must configure Redis")
+            if self.demo_mode:
+                errors.append("DEMO_MODE must be false")
+            if not self.cookie_secure:
+                errors.append("SESSION_COOKIE_SECURE must be true")
+            if not self.report_storage_path:
+                errors.append("REPORT_STORAGE_PATH must be configured")
+            if not self.cors_origins:
+                errors.append("CORS_ORIGINS must not be empty")
+            for origin in self.cors_origins:
+                if origin == "*" or not origin.startswith("https://"):
+                    errors.append("CORS_ORIGINS must contain explicit HTTPS origins only")
+                    break
+            oauth_parts = (
+                self.google_client_id,
+                self.google_client_secret,
+                self.oauth_token_encryption_key,
+            )
+            if any(oauth_parts) and not all(oauth_parts):
+                errors.append(
+                    "OAuth requires client ID, client secret, and TOKEN_ENCRYPTION_KEY together"
+                )
+            if self.youtube_oauth_configured and not self.google_redirect_uri.startswith(
+                "https://"
+            ):
+                errors.append("YOUTUBE_OAUTH_REDIRECT_URI must use HTTPS")
+            if bool(self.bootstrap_admin_email) != bool(self.bootstrap_admin_password):
+                errors.append(
+                    "BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD must be set together"
+                )
+            if self.bootstrap_admin_password and len(self.bootstrap_admin_password) < 12:
+                errors.append("BOOTSTRAP_ADMIN_PASSWORD must contain at least 12 characters")
+            if bool(self.smtp_host) != bool(self.smtp_from_address):
+                errors.append("SMTP_HOST and SMTP_FROM_ADDRESS must be set together")
+            if bool(self.smtp_username) != bool(self.smtp_password):
+                errors.append("SMTP_USERNAME and SMTP_PASSWORD must be set together")
+            if self.smtp_configured and not self.smtp_use_tls:
+                errors.append("SMTP_USE_TLS must be true when SMTP delivery is configured")
+            if (self.smtp_username or self.smtp_password) and not self.smtp_configured:
+                errors.append("SMTP authentication requires SMTP_HOST and SMTP_FROM_ADDRESS")
+            if errors:
+                raise ValueError("unsafe production configuration: " + "; ".join(errors))
+        if self.advanced_derived_metrics and self.policy_amendment_accepted_at is None:
+            raise ValueError("advanced derived metrics require policy amendment acceptance")
+        return self
+
+    @property
+    def youtube_oauth_configured(self) -> bool:
+        return bool(
+            self.google_client_id and self.google_client_secret and self.oauth_token_encryption_key
+        )
+
+    @property
+    def smtp_configured(self) -> bool:
+        return bool(self.smtp_host and self.smtp_from_address)
+
+    @property
+    def live_youtube_derivation_permitted(self) -> bool:
+        """DEMO_MODE never grants permission for calculations over live API data."""
+        return bool(self.advanced_derived_metrics and self.policy_amendment_accepted_at is not None)
+
+    @property
+    def live_public_derivation_permitted(self) -> bool:
+        """Backward-compatible alias; the gate applies to all YouTube API Data."""
+        return self.live_youtube_derivation_permitted
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

@@ -1,0 +1,336 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  changePassword,
+  createEditorialNote,
+  deliverReport,
+  generateRecommendation,
+  generateReport,
+  triggerCollection,
+  updateCompliance,
+  updateEditorialNote,
+  updateSettings,
+  type MutationState
+} from "@/app/_mutations";
+
+const {
+  apiMutationMock,
+  cookieDeleteMock,
+  cookiesMock,
+  redirectMock,
+  revalidatePathMock
+} = vi.hoisted(() => ({
+  apiMutationMock: vi.fn(),
+  cookieDeleteMock: vi.fn(),
+  cookiesMock: vi.fn(),
+  redirectMock: vi.fn(),
+  revalidatePathMock: vi.fn()
+}));
+
+vi.mock("@/lib/api", () => ({
+  apiMutation: apiMutationMock
+}));
+
+vi.mock("next/cache", () => ({
+  revalidatePath: revalidatePathMock
+}));
+
+vi.mock("next/headers", () => ({
+  cookies: cookiesMock
+}));
+
+vi.mock("next/navigation", () => ({
+  redirect: redirectMock
+}));
+
+const idle: MutationState = { status: "idle", message: "" };
+
+beforeEach(() => {
+  apiMutationMock.mockReset();
+  cookieDeleteMock.mockReset();
+  cookiesMock.mockReset();
+  redirectMock.mockReset();
+  revalidatePathMock.mockReset();
+  apiMutationMock.mockResolvedValue({ ok: true, data: {}, status: 200 });
+  cookiesMock.mockResolvedValue({ delete: cookieDeleteMock });
+});
+
+describe("report generation mutation", () => {
+  it("reports completion after the synchronous generation endpoint succeeds", async () => {
+    const form = new FormData();
+    form.set("report_type", "48_hour");
+
+    await expect(generateReport(idle, form)).resolves.toEqual({
+      status: "success",
+      message: "Report generation completed."
+    });
+    expect(apiMutationMock).toHaveBeenCalledWith(
+      "/reports/generate",
+      "POST",
+      { report_type: "48_hour" }
+    );
+    expect(revalidatePathMock).toHaveBeenCalledWith("/reports");
+  });
+});
+
+describe("durable workflow mutation redirects", () => {
+  it("redirects recommendation generation to a stable success notice", async () => {
+    const form = new FormData();
+    form.set("topic", "budget");
+    form.set("verified_facts", "A synthetic fact for the disposable test.");
+    form.set("editorial_angle", "A bounded explainer.");
+
+    await generateRecommendation(idle, form);
+
+    expect(apiMutationMock).toHaveBeenCalledWith(
+      "/recommendations/generate",
+      "POST",
+      expect.objectContaining({
+        topic: "budget",
+        editorial_angle: "A bounded explainer."
+      })
+    );
+    expect(revalidatePathMock).toHaveBeenCalledWith("/recommendations");
+    expect(redirectMock).toHaveBeenCalledWith(
+      "/recommendations?mutation=recommendation-generated"
+    );
+  });
+
+  it("redirects collection refresh to the channel success notice", async () => {
+    const form = new FormData();
+    form.set("channel_id", "channel/42");
+
+    await triggerCollection(idle, form);
+
+    expect(apiMutationMock).toHaveBeenCalledWith(
+      "/channels/channel%2F42/refresh",
+      "POST",
+      {}
+    );
+    expect(redirectMock).toHaveBeenCalledWith(
+      "/competitors/channel%2F42?mutation=collection-queued"
+    );
+  });
+});
+
+describe("editorial note mutations", () => {
+  it("creates a bounded note with an explicit UTC end-of-day deadline", async () => {
+    const form = new FormData();
+    form.set("video_id", "video-42");
+    form.set("note", "Review the opening framing.");
+    form.set("deadline", "2026-08-03");
+
+    await expect(createEditorialNote(idle, form)).resolves.toEqual({
+      status: "success",
+      message: "Editorial note added."
+    });
+    expect(apiMutationMock).toHaveBeenCalledWith(
+      "/videos/video-42/notes",
+      "POST",
+      {
+        note: "Review the opening framing.",
+        deadline: "2026-08-03T23:59:59.999Z"
+      }
+    );
+    expect(revalidatePathMock).toHaveBeenCalledWith("/videos/video-42");
+  });
+
+  it("rejects empty notes and impossible deadline dates before the API", async () => {
+    const empty = new FormData();
+    empty.set("video_id", "video-42");
+    empty.set("note", "   ");
+    await expect(createEditorialNote(idle, empty)).resolves.toEqual({
+      status: "error",
+      message: "Enter a note before saving."
+    });
+
+    const invalidDate = new FormData();
+    invalidDate.set("video_id", "video-42");
+    invalidDate.set("note", "Review this.");
+    invalidDate.set("deadline", "2026-02-31");
+    await expect(createEditorialNote(idle, invalidDate)).resolves.toEqual({
+      status: "error",
+      message: "Enter a valid deadline date."
+    });
+    expect(apiMutationMock).not.toHaveBeenCalled();
+  });
+
+  it("updates completion using the tenant-scoped video note endpoint", async () => {
+    const form = new FormData();
+    form.set("video_id", "video/42");
+    form.set("note_id", "note 7");
+    form.set("completed", "true");
+
+    await expect(updateEditorialNote(idle, form)).resolves.toEqual({
+      status: "success",
+      message: "Note marked complete."
+    });
+    expect(apiMutationMock).toHaveBeenCalledWith(
+      "/videos/video%2F42/notes/note%207",
+      "PATCH",
+      { completed: true }
+    );
+    expect(revalidatePathMock).toHaveBeenCalledWith("/videos/video%2F42");
+  });
+});
+
+describe("settings mutations", () => {
+  it("changes a password, clears the browser session, and requires reauthentication", async () => {
+    const form = new FormData();
+    form.set("current_password", "existing-password");
+    form.set("new_password", "replacement-password");
+    form.set("confirm_password", "replacement-password");
+
+    await expect(changePassword(idle, form)).resolves.toBeUndefined();
+    expect(apiMutationMock).toHaveBeenCalledWith(
+      "/auth/change-password",
+      "POST",
+      {
+        current_password: "existing-password",
+        new_password: "replacement-password"
+      }
+    );
+    expect(cookieDeleteMock).toHaveBeenCalledWith("gnn_access_token");
+    expect(cookieDeleteMock).toHaveBeenCalledWith("gnn_csrf_token");
+    expect(redirectMock).toHaveBeenCalledWith("/login?password_changed=true");
+  });
+
+  it("rejects a short or mismatched password before calling the API", async () => {
+    const short = new FormData();
+    short.set("current_password", "existing-password");
+    short.set("new_password", "too-short");
+    short.set("confirm_password", "too-short");
+    await expect(changePassword(idle, short)).resolves.toMatchObject({
+      status: "error"
+    });
+
+    const mismatch = new FormData();
+    mismatch.set("current_password", "existing-password");
+    mismatch.set("new_password", "replacement-password");
+    mismatch.set("confirm_password", "different-password");
+    await expect(changePassword(idle, mismatch)).resolves.toEqual({
+      status: "error",
+      message: "The new password confirmation does not match."
+    });
+    expect(apiMutationMock).not.toHaveBeenCalled();
+  });
+
+  it("sends a supported scheduled report frequency", async () => {
+    const form = new FormData();
+    form.set("timezone", "Asia/Karachi");
+    form.set("reporting_time", "08:30");
+    form.set("report_frequency", "daily_and_48_hour");
+    form.set("alert_sensitivity", "high");
+
+    await expect(updateSettings(idle, form)).resolves.toMatchObject({
+      status: "success"
+    });
+    expect(apiMutationMock).toHaveBeenCalledWith("/settings", "PATCH", {
+      timezone: "Asia/Karachi",
+      alert_sensitivity: "high",
+      report_frequency: "daily_and_48_hour",
+      daily_report_hour: 8,
+      daily_report_minute: 30
+    });
+  });
+
+  it("rejects an unsupported report frequency before calling the API", async () => {
+    const form = new FormData();
+    form.set("report_frequency", "manual");
+
+    await expect(updateSettings(idle, form)).resolves.toEqual({
+      status: "error",
+      message: "Select a valid report frequency."
+    });
+    expect(apiMutationMock).not.toHaveBeenCalled();
+  });
+
+  it("records nested organization acceptance with its review reference", async () => {
+    const form = new FormData();
+    form.set("compliance_review_reference", "YT-POLICY-2026-07");
+    form.set("compliance_acceptance_control", "present");
+    form.set("compliance_accepted", "true");
+
+    await expect(updateCompliance(idle, form)).resolves.toMatchObject({
+      status: "success",
+      message: expect.stringContaining("organization acceptance recorded")
+    });
+    expect(apiMutationMock).toHaveBeenCalledWith("/settings", "PATCH", {
+      public_statistics_retention_days: 30,
+      metadata_retention_days: 30,
+      owned_statistics_retention_days: 30,
+      compliance_review_reference: "YT-POLICY-2026-07",
+      compliance: { accepted: true }
+    });
+  });
+
+  it("requires a review reference before recording acceptance", async () => {
+    const form = new FormData();
+    form.set("compliance_acceptance_control", "present");
+    form.set("compliance_accepted", "true");
+
+    await expect(updateCompliance(idle, form)).resolves.toEqual({
+      status: "error",
+      message: "Record the reviewed policy reference before accepting."
+    });
+    expect(apiMutationMock).not.toHaveBeenCalled();
+  });
+
+  it("submits accepted false when an administrator unchecks the gated control", async () => {
+    const form = new FormData();
+    form.set("compliance_review_reference", "YT-POLICY-2026-07");
+    form.set("compliance_acceptance_control", "present");
+
+    await expect(updateCompliance(idle, form)).resolves.toMatchObject({
+      status: "success",
+      message: expect.stringContaining("acceptance revoked")
+    });
+    expect(apiMutationMock).toHaveBeenCalledWith(
+      "/settings",
+      "PATCH",
+      expect.objectContaining({ compliance: { accepted: false } })
+    );
+  });
+
+  it("does not mutate acceptance when the runtime gate exposes no control", async () => {
+    const form = new FormData();
+    form.set("compliance_review_reference", "YT-POLICY-2026-07");
+
+    await updateCompliance(idle, form);
+
+    const body = apiMutationMock.mock.calls[0]?.[2] as Record<string, unknown>;
+    expect(body).not.toHaveProperty("compliance");
+  });
+
+  it("normalizes and deduplicates bounded report recipients", async () => {
+    const form = new FormData();
+    form.set("report_id", "report-42");
+    form.set(
+      "recipients",
+      "Editor@Example.test, desk@example.test\neditor@example.test"
+    );
+
+    await expect(deliverReport(idle, form)).resolves.toEqual({
+      status: "success",
+      message: "Report delivered to 2 recipients."
+    });
+    expect(apiMutationMock).toHaveBeenCalledWith(
+      "/reports/report-42/deliver",
+      "POST",
+      {
+        recipients: ["editor@example.test", "desk@example.test"]
+      }
+    );
+  });
+
+  it("rejects invalid report recipients before delivery", async () => {
+    const form = new FormData();
+    form.set("report_id", "report-42");
+    form.set("recipients", "not-an-email");
+
+    await expect(deliverReport(idle, form)).resolves.toEqual({
+      status: "error",
+      message: "Enter between 1 and 50 valid recipient email addresses."
+    });
+    expect(apiMutationMock).not.toHaveBeenCalled();
+  });
+});

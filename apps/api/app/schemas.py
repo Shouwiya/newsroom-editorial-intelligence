@@ -1,0 +1,574 @@
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Annotated, Any, Generic, Literal, TypeVar
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
+
+from app.enums import (
+    AlertSeverity,
+    AvailabilityStatus,
+    ChannelKind,
+    FreshnessStatus,
+    JobStatus,
+    MomentumStatus,
+    PriorityTier,
+    Provenance,
+    RecommendationStatus,
+    ReportStatus,
+    Role,
+    VideoType,
+)
+
+
+class StrictModel(BaseModel):
+    # HTTP JSON represents enums and datetimes as strings. Unknown fields remain
+    # forbidden while Pydantic performs its documented JSON decoding.
+    model_config = ConfigDict(extra="forbid")
+
+
+class ORMModel(BaseModel):
+    model_config = ConfigDict(from_attributes=True, extra="forbid")
+
+
+ItemT = TypeVar("ItemT")
+
+
+class Page(BaseModel, Generic[ItemT]):
+    items: list[ItemT]
+    next_cursor: str | None
+    limit: int
+
+
+class LoginRequest(StrictModel):
+    email: str = Field(min_length=3, max_length=320)
+    password: str = Field(min_length=1, max_length=1024)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if "@" not in normalized:
+            raise ValueError("Enter a valid email address.")
+        return normalized
+
+
+class UserPublic(ORMModel):
+    id: str
+    organization_id: str
+    name: str
+    email: str
+    role: Role
+    is_active: bool
+    last_login_at: datetime | None
+
+
+class LoginResponse(BaseModel):
+    user: UserPublic
+    csrf_token: str
+    expires_in_seconds: int
+
+
+class PasswordChange(StrictModel):
+    current_password: str = Field(min_length=1, max_length=1024)
+    new_password: str = Field(min_length=12, max_length=1024)
+
+
+class PasswordReset(StrictModel):
+    new_password: str = Field(min_length=12, max_length=1024)
+
+
+class UserCreate(StrictModel):
+    name: str = Field(min_length=1, max_length=160)
+    email: str = Field(min_length=3, max_length=320)
+    password: str = Field(min_length=12, max_length=1024)
+    role: Role
+
+    @field_validator("email")
+    @classmethod
+    def normalize_user_email(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if "@" not in normalized:
+            raise ValueError("Enter a valid email address.")
+        return normalized
+
+
+class UserRoleUpdate(StrictModel):
+    role: Role | None = None
+    is_active: bool | None = None
+
+
+class ChannelCreate(StrictModel):
+    youtube_channel_id: str | None = Field(default=None, min_length=3, max_length=128)
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    handle: str | None = Field(default=None, max_length=120)
+    kind: ChannelKind = ChannelKind.COMPETITOR
+    priority: PriorityTier = PriorityTier.STANDARD
+    collection_frequency_minutes: int = Field(default=45, ge=15, le=1440)
+    is_active: bool = True
+    channel_reference: str | None = Field(default=None, min_length=2, max_length=500)
+    competitor: bool | None = None
+    priority_tier: str | None = Field(
+        default=None, pattern="^(tier_1|tier_2|tier_3|high|standard|low)$"
+    )
+    active_monitoring: bool | None = None
+
+    @model_validator(mode="after")
+    def normalize_onboarding_contract(self) -> ChannelCreate:
+        reference = (self.youtube_channel_id or self.channel_reference or "").strip()
+        if not reference:
+            raise ValueError("youtube_channel_id or channel_reference is required")
+        if "youtube.com/" in reference:
+            reference = reference.rstrip("/").rsplit("/", 1)[-1]
+        self.youtube_channel_id = reference
+        if self.name is None:
+            self.name = reference.lstrip("@")
+        if self.handle is None and reference.startswith("@"):
+            self.handle = reference
+        if self.competitor is not None:
+            self.kind = ChannelKind.COMPETITOR if self.competitor else ChannelKind.OWNED
+        if self.priority_tier:
+            self.priority = {
+                "tier_1": PriorityTier.HIGH,
+                "tier_2": PriorityTier.STANDARD,
+                "tier_3": PriorityTier.LOW,
+                "high": PriorityTier.HIGH,
+                "standard": PriorityTier.STANDARD,
+                "low": PriorityTier.LOW,
+            }[self.priority_tier]
+        if self.active_monitoring is not None:
+            self.is_active = self.active_monitoring
+        return self
+
+
+class ChannelUpdate(StrictModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    handle: str | None = Field(default=None, max_length=120)
+    priority: PriorityTier | None = None
+    collection_frequency_minutes: int | None = Field(default=None, ge=15, le=1440)
+    is_active: bool | None = None
+
+
+class ChannelRefreshRequest(StrictModel):
+    provider: str = Field(default="auto", pattern="^(auto|demo|youtube_official)$")
+    priority: str = Field(default="standard", pattern="^(low|standard|high)$")
+    idempotency_key: str | None = Field(default=None, min_length=8, max_length=200)
+
+
+class ChannelPublic(ORMModel):
+    id: str
+    organization_id: str
+    youtube_channel_id: str
+    name: str
+    handle: str | None
+    uploads_playlist_id: str | None
+    kind: ChannelKind
+    priority: PriorityTier
+    collection_frequency_minutes: int
+    is_active: bool
+    last_successfully_refreshed_at: datetime | None
+    freshness_status: FreshnessStatus
+    synthetic: bool
+    provenance: Provenance
+    created_at: datetime
+    updated_at: datetime
+
+
+class SnapshotPublic(ORMModel):
+    id: str
+    observed_at: datetime
+    view_count: int | None
+    like_count: int | None
+    comment_count: int | None
+    concurrent_viewer_count: int | None
+    source: Provenance
+    validity_status: str
+    estimated: bool
+
+
+class MetricPublic(ORMModel):
+    calculated_at: datetime
+    video_age_hours: float
+    lifetime_views_per_hour: float
+    recent_view_velocity: float | None
+    view_acceleration: float | None
+    public_engagement_rate: float | None
+    performance_percentile: float | None
+    expected_views: float | None
+    actual_vs_expected_ratio: float | None
+    outlier_score: float | None
+    momentum_status: MomentumStatus
+    confidence: str
+    model_version: str
+    explanation: dict[str, Any]
+
+
+class VideoPublic(ORMModel):
+    id: str
+    channel_id: str
+    youtube_video_id: str
+    title: str
+    description: str
+    tags: list[str]
+    category_id: str | None
+    category_label: str | None
+    published_at: datetime
+    duration_seconds: int | None
+    thumbnails: dict[str, Any]
+    video_type: VideoType
+    live_status: str | None
+    language: str | None
+    availability_status: AvailabilityStatus
+    last_metadata_refresh_at: datetime | None
+    synthetic: bool
+    provenance: Provenance
+    created_at: datetime
+    updated_at: datetime
+
+
+class EditorialNoteCreate(StrictModel):
+    note: str = Field(min_length=1, max_length=10_000)
+    mentioned_user_ids: list[str] = Field(default_factory=list, max_length=50)
+    action_owner_id: str | None = Field(default=None, min_length=1, max_length=36)
+    deadline: datetime | None = None
+
+    @field_validator("note")
+    @classmethod
+    def normalize_note(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Note text cannot be empty.")
+        return normalized
+
+    @field_validator("mentioned_user_ids")
+    @classmethod
+    def normalize_mentioned_users(cls, values: list[str]) -> list[str]:
+        return list(dict.fromkeys(value.strip() for value in values if value.strip()))
+
+    @field_validator("deadline")
+    @classmethod
+    def require_aware_deadline(cls, value: datetime | None) -> datetime | None:
+        if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+            raise ValueError("Deadline must include a timezone.")
+        return value
+
+
+class EditorialNoteUpdate(StrictModel):
+    completed: bool | None = None
+    action_owner_id: str | None = Field(default=None, min_length=1, max_length=36)
+    deadline: datetime | None = None
+
+    @field_validator("deadline")
+    @classmethod
+    def require_aware_deadline(cls, value: datetime | None) -> datetime | None:
+        if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+            raise ValueError("Deadline must include a timezone.")
+        return value
+
+    @model_validator(mode="after")
+    def require_change(self) -> EditorialNoteUpdate:
+        if not self.model_fields_set:
+            raise ValueError("At least one note field must be supplied.")
+        if "completed" in self.model_fields_set and self.completed is None:
+            raise ValueError("completed must be true or false.")
+        return self
+
+
+class EditorialNoteUserPublic(BaseModel):
+    id: str
+    name: str
+
+
+class EditorialNotePublic(BaseModel):
+    id: str
+    video_id: str
+    author: EditorialNoteUserPublic
+    note: str
+    mentioned_user_ids: list[str]
+    action_owner: EditorialNoteUserPublic | None
+    deadline: datetime | None
+    completed_at: datetime | None
+    completion_state: Literal["open", "completed"]
+    created_at: datetime
+    updated_at: datetime
+
+
+class TopicCreate(StrictModel):
+    canonical_label: str = Field(min_length=2, max_length=240)
+    alternate_labels: list[str] = Field(default_factory=list, max_length=50)
+    named_entities: list[str] = Field(default_factory=list, max_length=50)
+    language: str = Field(default="und", min_length=2, max_length=24)
+
+
+class TopicPublic(ORMModel):
+    id: str
+    organization_id: str
+    canonical_label: str
+    alternate_labels: list[str]
+    named_entities: list[str]
+    language: str
+    active_from: datetime | None
+    active_until: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class CollectRequest(StrictModel):
+    channel_id: str
+    provider: str = Field(default="auto", pattern="^(auto|demo|youtube_official)$")
+    priority: str = Field(default="standard", pattern="^(low|standard|high)$")
+    idempotency_key: str | None = Field(default=None, min_length=8, max_length=200)
+
+
+class ManualImportRow(StrictModel):
+    youtube_video_id: str = Field(min_length=3, max_length=64)
+    channel_youtube_id: str = Field(min_length=3, max_length=128)
+    channel_name: str = Field(min_length=1, max_length=200)
+    title: str = Field(min_length=1, max_length=500)
+    published_at: datetime
+    view_count: int = Field(ge=0)
+    like_count: int | None = Field(default=None, ge=0)
+    comment_count: int | None = Field(default=None, ge=0)
+    description: str = Field(default="", max_length=100_000)
+    duration_seconds: int | None = Field(default=None, ge=0)
+    tags: list[
+        Annotated[
+            str,
+            StringConstraints(strip_whitespace=True, min_length=1, max_length=100),
+        ]
+    ] = Field(default_factory=list, max_length=100)
+
+
+class ManualImportRequest(StrictModel):
+    rows: list[ManualImportRow] = Field(min_length=1, max_length=10_000)
+    idempotency_key: str = Field(min_length=8, max_length=200)
+
+
+class JobPublic(ORMModel):
+    id: str
+    organization_id: str
+    channel_id: str | None
+    job_type: str
+    idempotency_key: str
+    status: JobStatus
+    started_at: datetime | None
+    finished_at: datetime | None
+    attempts: int
+    endpoint_usage: dict[str, int]
+    quota_consumed: int
+    records_created: int
+    records_updated: int
+    error_summary: str | None
+    correlation_id: str
+    result: dict[str, Any]
+    created_at: datetime
+    updated_at: datetime
+
+
+class RecommendationGenerate(StrictModel):
+    topic_id: str | None = None
+    topic: str | None = Field(default=None, min_length=2, max_length=240)
+    target_channel_id: str | None = None
+    verified_facts: list[str] | str
+    editorial_angle: str | None = Field(default=None, max_length=500)
+    preferred_format: str | None = Field(default=None, max_length=80)
+    requested_outputs: list[str] = Field(
+        default_factory=lambda: [
+            "title_directions",
+            "thumbnail_brief",
+            "publication_window",
+        ],
+        max_length=20,
+    )
+
+    @field_validator("verified_facts", mode="before")
+    @classmethod
+    def non_empty_facts(cls, values: object) -> list[str]:
+        if isinstance(values, str):
+            values = values.splitlines()
+        if not isinstance(values, list):
+            raise ValueError("verified_facts must be a list or newline-delimited text")
+        cleaned = [value.strip() for value in values if value.strip()]
+        if not cleaned:
+            raise ValueError("At least one non-empty verified fact is required.")
+        return cleaned
+
+    @field_validator("requested_outputs")
+    @classmethod
+    def supported_outputs(cls, values: list[str]) -> list[str]:
+        supported = {
+            "title_directions",
+            "thumbnail_brief",
+            "publication_window",
+        }
+        normalized = list(dict.fromkeys(value.strip() for value in values if value.strip()))
+        unsupported = sorted(set(normalized) - supported)
+        if unsupported:
+            raise ValueError("Unsupported requested output: " + ", ".join(unsupported))
+        return normalized
+
+
+class RecommendationAssign(StrictModel):
+    user_id: str
+    note: str | None = Field(default=None, max_length=2_000)
+
+
+class RecommendationLinkVideo(StrictModel):
+    video_id: str
+    adopted_elements: list[str] = Field(default_factory=list, max_length=20)
+
+
+class RecommendationDecision(StrictModel):
+    note: str | None = Field(default=None, max_length=2_000)
+
+
+class RecommendationPublic(ORMModel):
+    id: str
+    organization_id: str
+    target_channel_id: str | None
+    topic_id: str | None
+    recommendation_type: str
+    generated_at: datetime
+    valid_until: datetime
+    evidence: dict[str, Any]
+    suggested_action: str
+    suggested_titles: list[dict[str, Any]]
+    thumbnail_direction: str
+    format_recommendation: str
+    suggested_publication_window: str
+    confidence: str
+    expected_range: str
+    model_version: str
+    status: RecommendationStatus
+    assigned_user_id: str | None
+    linked_video_id: str | None
+    human_notes: str | None
+    accepted_at: datetime | None
+    rejected_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ReportGenerate(StrictModel):
+    report_type: str = Field(pattern="^(daily|48_hour|weekly)$")
+    coverage_end: datetime | None = None
+
+
+class ReportDeliver(StrictModel):
+    recipients: list[str] = Field(min_length=1, max_length=50)
+
+    @field_validator("recipients")
+    @classmethod
+    def validate_recipients(cls, values: list[str]) -> list[str]:
+        normalized = sorted({value.strip().lower() for value in values if value.strip()})
+        invalid = any(
+            len(value) > 320
+            or value.count("@") != 1
+            or any(character.isspace() or ord(character) < 32 for character in value)
+            or not all(value.split("@", 1))
+            for value in normalized
+        )
+        if not normalized or invalid:
+            raise ValueError("Every recipient must be a valid email address.")
+        return normalized
+
+
+class ReportPublic(ORMModel):
+    id: str
+    organization_id: str
+    report_type: str
+    coverage_start: datetime
+    coverage_end: datetime
+    generated_at: datetime
+    html_location: str | None
+    pdf_location: str | None
+    content: dict[str, Any]
+    data_freshness: dict[str, Any]
+    status: ReportStatus
+    recipients: list[str]
+    delivery_status: str
+    version: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class AlertCreate(StrictModel):
+    alert_type: str = Field(min_length=2, max_length=80)
+    severity: AlertSeverity
+    channel_id: str | None = None
+    video_id: str | None = None
+    trigger_value: str = Field(min_length=1, max_length=200)
+    evidence: dict[str, Any]
+    recommended_action: str = Field(min_length=1, max_length=2_000)
+
+
+class AlertAction(StrictModel):
+    assigned_user_id: str | None = None
+
+
+class AlertPublic(ORMModel):
+    id: str
+    organization_id: str
+    alert_type: str
+    severity: AlertSeverity
+    channel_id: str | None
+    video_id: str | None
+    trigger_value: str
+    evidence: dict[str, Any]
+    recommended_action: str
+    acknowledged_at: datetime | None
+    assigned_user_id: str | None
+    resolved_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ComplianceSettingsUpdate(StrictModel):
+    accepted: bool | None = None
+    compliance_review_reference: str | None = Field(default=None, max_length=500)
+    metadata_refresh_days: int | None = Field(default=None, ge=1, le=30)
+    public_statistics_retention_days: int | None = Field(default=None, ge=1, le=30)
+    owned_statistics_retention_days: int | None = Field(default=None, ge=30, le=3650)
+
+
+class SettingsUpdate(StrictModel):
+    organization_name: str | None = Field(default=None, min_length=1, max_length=160)
+    timezone: str | None = Field(default=None, min_length=2, max_length=64)
+    daily_report_hour: int | None = Field(default=None, ge=0, le=23)
+    daily_report_minute: int | None = Field(default=None, ge=0, le=59)
+    reporting_time: str | None = Field(default=None, pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+    report_frequency: str | None = Field(
+        default=None, pattern="^(daily|48_hour|daily_and_48_hour)$"
+    )
+    alert_sensitivity: str | None = Field(default=None, pattern="^(low|standard|high)$")
+    ml_provider: str | None = Field(default=None, pattern="^(deterministic_local|disabled|hosted)$")
+    branding_name: str | None = Field(default=None, min_length=1, max_length=80)
+    compliance_review_reference: str | None = Field(default=None, max_length=500)
+    metadata_retention_days: int | None = Field(default=None, ge=1, le=30)
+    public_statistics_retention_days: int | None = Field(default=None, ge=1, le=30)
+    owned_statistics_retention_days: int | None = Field(default=None, ge=30, le=3650)
+    compliance: ComplianceSettingsUpdate | None = None
+
+    @field_validator("timezone")
+    @classmethod
+    def validate_timezone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        try:
+            ZoneInfo(normalized)
+        except ZoneInfoNotFoundError as exc:
+            raise ValueError("timezone must be a valid IANA timezone") from exc
+        return normalized
+
+
+class ModelTrainRequest(StrictModel):
+    target: str = Field(pattern="^(views_6h|views_24h|views_48h|views_7d)$")

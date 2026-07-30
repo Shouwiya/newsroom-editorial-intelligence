@@ -1,0 +1,368 @@
+from __future__ import annotations
+
+import secrets
+from datetime import UTC, datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Request, Response
+from sqlalchemy import func, select
+
+from app.api.dependencies import DbSession, record_audit
+from app.enums import Role
+from app.errors import AppError, NotFoundError
+from app.models import Organization, User
+from app.schemas import (
+    LoginRequest,
+    LoginResponse,
+    PasswordChange,
+    PasswordReset,
+    UserCreate,
+    UserPublic,
+    UserRoleUpdate,
+)
+from app.security import (
+    ACCESS_COOKIE_NAME,
+    CSRF_COOKIE_NAME,
+    CurrentUser,
+    create_access_token,
+    hash_password,
+    require_csrf,
+    require_minimum_role,
+    verify_password,
+)
+
+router = APIRouter(prefix="/auth", tags=["authentication"])
+users_router = APIRouter(prefix="/users", tags=["users"])
+
+
+def _ensure_active_administrator_remains(
+    db: DbSession,
+    *,
+    target: User,
+    requested_role: Role | None,
+    requested_active: bool | None,
+) -> None:
+    """Serialize administrator removal and keep every organization recoverable."""
+    remains_administrator = (
+        requested_role if requested_role is not None else target.role
+    ) == Role.ADMINISTRATOR and (
+        requested_active if requested_active is not None else target.is_active
+    )
+    if target.role != Role.ADMINISTRATOR or not target.is_active or remains_administrator:
+        return
+    db.scalar(
+        select(Organization.id).where(Organization.id == target.organization_id).with_for_update()
+    )
+    active_administrators = int(
+        db.scalar(
+            select(func.count(User.id)).where(
+                User.organization_id == target.organization_id,
+                User.role == Role.ADMINISTRATOR,
+                User.is_active.is_(True),
+            )
+        )
+        or 0
+    )
+    if active_administrators <= 1:
+        raise AppError(
+            "last_administrator_required",
+            "Assign another active administrator before removing this account's "
+            "administrator access.",
+            status_code=409,
+        )
+
+
+@router.post("/login", response_model=LoginResponse)
+def login(
+    payload: LoginRequest,
+    request: Request,
+    response: Response,
+    db: DbSession,
+) -> LoginResponse:
+    limiter_key = f"{request.client.host if request.client else 'unknown'}:{payload.email}"
+    request.app.state.login_rate_limiter.check(limiter_key)
+    candidates = list(db.scalars(select(User).where(User.email == payload.email)).all())
+    matching_users = [
+        candidate
+        for candidate in candidates
+        if candidate.is_active and verify_password(payload.password, candidate.password_hash)
+    ]
+    if not matching_users:
+        raise AppError(
+            "invalid_credentials",
+            "The email or password is incorrect.",
+            status_code=401,
+        )
+    if len(matching_users) > 1:
+        raise AppError(
+            "ambiguous_login",
+            "This email belongs to more than one organization. An administrator must "
+            "make the sign-in email unique before access can continue.",
+            status_code=409,
+        )
+    user = matching_users[0]
+    request.app.state.login_rate_limiter.clear(limiter_key)
+    settings = request.app.state.settings
+    token = create_access_token(user, settings)
+    csrf_token = secrets.token_urlsafe(32)
+    max_age = settings.access_token_minutes * 60
+    response.set_cookie(
+        ACCESS_COOKIE_NAME,
+        token,
+        max_age=max_age,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="lax",
+        path="/",
+    )
+    response.set_cookie(
+        CSRF_COOKIE_NAME,
+        csrf_token,
+        max_age=max_age,
+        httponly=False,
+        secure=settings.cookie_secure,
+        samesite="lax",
+        path="/",
+    )
+    user.last_login_at = datetime.now(UTC)
+    db.commit()
+    db.refresh(user)
+    return LoginResponse(
+        user=UserPublic.model_validate(user),
+        csrf_token=csrf_token,
+        expires_in_seconds=max_age,
+    )
+
+
+@router.get("/me", response_model=UserPublic)
+def me(user: CurrentUser) -> User:
+    return user
+
+
+@router.post("/change-password", dependencies=[Depends(require_csrf)])
+def change_password(
+    payload: PasswordChange,
+    request: Request,
+    response: Response,
+    db: DbSession,
+    user: CurrentUser,
+) -> dict[str, str | bool]:
+    if user.authentication_provider != "local":
+        raise AppError(
+            "password_change_not_available",
+            "Password changes are managed by the configured identity provider.",
+            status_code=409,
+        )
+    if not verify_password(payload.current_password, user.password_hash):
+        raise AppError(
+            "invalid_current_password",
+            "The current password is incorrect.",
+            status_code=400,
+        )
+    if verify_password(payload.new_password, user.password_hash):
+        raise AppError(
+            "password_reuse_not_allowed",
+            "Choose a new password that differs from the current password.",
+            status_code=409,
+        )
+    user.password_hash = hash_password(payload.new_password)
+    user.session_version += 1
+    record_audit(
+        db,
+        actor=user,
+        correlation_id=request.state.correlation_id,
+        action="auth.password_change",
+        object_type="user",
+        object_id=user.id,
+        details={"sessions_revoked": True},
+    )
+    db.commit()
+    response.delete_cookie(ACCESS_COOKIE_NAME, path="/")
+    response.delete_cookie(CSRF_COOKIE_NAME, path="/")
+    return {
+        "status": "password_changed",
+        "reauthentication_required": True,
+    }
+
+
+@router.post("/logout", dependencies=[Depends(require_csrf)])
+def logout(response: Response) -> dict[str, str]:
+    response.delete_cookie(ACCESS_COOKIE_NAME, path="/")
+    response.delete_cookie(CSRF_COOKIE_NAME, path="/")
+    return {"status": "signed_out"}
+
+
+@users_router.get("", response_model=list[UserPublic])
+def list_users(
+    db: DbSession,
+    user: Annotated[User, Depends(require_minimum_role(Role.EXECUTIVE))],
+) -> list[User]:
+    return list(
+        db.scalars(
+            select(User)
+            .where(User.organization_id == user.organization_id)
+            .order_by(User.name, User.id)
+        ).all()
+    )
+
+
+@users_router.post(
+    "",
+    response_model=UserPublic,
+    status_code=201,
+    dependencies=[Depends(require_csrf)],
+)
+def create_user(
+    payload: UserCreate,
+    request: Request,
+    db: DbSession,
+    administrator: Annotated[User, Depends(require_minimum_role(Role.ADMINISTRATOR))],
+) -> User:
+    existing = db.scalar(select(User).where(User.email == payload.email))
+    if existing is not None:
+        raise AppError(
+            "duplicate_user",
+            "This sign-in email is already in use.",
+            status_code=409,
+        )
+    user = User(
+        organization_id=administrator.organization_id,
+        name=payload.name,
+        email=payload.email,
+        password_hash=hash_password(payload.password),
+        role=payload.role,
+    )
+    db.add(user)
+    db.flush()
+    record_audit(
+        db,
+        actor=administrator,
+        correlation_id=request.state.correlation_id,
+        action="user.create",
+        object_type="user",
+        object_id=user.id,
+        details={"role": user.role.value},
+    )
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+@users_router.patch(
+    "/{user_id}",
+    response_model=UserPublic,
+    dependencies=[Depends(require_csrf)],
+)
+def update_user(
+    user_id: str,
+    payload: UserRoleUpdate,
+    request: Request,
+    db: DbSession,
+    administrator: Annotated[User, Depends(require_minimum_role(Role.ADMINISTRATOR))],
+) -> User:
+    target = db.scalar(
+        select(User).where(
+            User.id == user_id,
+            User.organization_id == administrator.organization_id,
+        )
+    )
+    if target is None:
+        raise NotFoundError("User", user_id)
+    if target.id == administrator.id and payload.is_active is False:
+        raise AppError(
+            "cannot_disable_self",
+            "Administrators cannot disable their own account.",
+            status_code=409,
+        )
+    requested_changes = payload.model_dump(exclude_none=True)
+    if not requested_changes:
+        raise AppError(
+            "no_changes_requested",
+            "Provide a role or account status to update.",
+            status_code=409,
+        )
+    _ensure_active_administrator_remains(
+        db,
+        target=target,
+        requested_role=payload.role,
+        requested_active=payload.is_active,
+    )
+    session_invalidated = False
+    if payload.role is not None:
+        session_invalidated = session_invalidated or target.role != payload.role
+        target.role = payload.role
+    if payload.is_active is not None:
+        session_invalidated = session_invalidated or target.is_active != payload.is_active
+        target.is_active = payload.is_active
+    if session_invalidated:
+        target.session_version += 1
+    record_audit(
+        db,
+        actor=administrator,
+        correlation_id=request.state.correlation_id,
+        action="user.update",
+        object_type="user",
+        object_id=target.id,
+        details={
+            "fields": sorted(requested_changes),
+            "sessions_revoked": session_invalidated,
+        },
+    )
+    db.commit()
+    db.refresh(target)
+    return target
+
+
+@users_router.post(
+    "/{user_id}/reset-password",
+    dependencies=[Depends(require_csrf)],
+)
+def reset_user_password(
+    user_id: str,
+    payload: PasswordReset,
+    request: Request,
+    db: DbSession,
+    administrator: Annotated[User, Depends(require_minimum_role(Role.ADMINISTRATOR))],
+) -> dict[str, str | bool]:
+    target = db.scalar(
+        select(User).where(
+            User.id == user_id,
+            User.organization_id == administrator.organization_id,
+        )
+    )
+    if target is None:
+        raise NotFoundError("User", user_id)
+    if target.id == administrator.id:
+        raise AppError(
+            "use_change_password",
+            "Use the current-password flow to change your own password.",
+            status_code=409,
+        )
+    if target.authentication_provider != "local":
+        raise AppError(
+            "password_reset_not_available",
+            "This account's password is managed by its identity provider.",
+            status_code=409,
+        )
+    if verify_password(payload.new_password, target.password_hash):
+        raise AppError(
+            "password_reuse_not_allowed",
+            "Choose a password that differs from the current password.",
+            status_code=409,
+        )
+    target.password_hash = hash_password(payload.new_password)
+    target.session_version += 1
+    record_audit(
+        db,
+        actor=administrator,
+        correlation_id=request.state.correlation_id,
+        action="user.password_reset",
+        object_type="user",
+        object_id=target.id,
+        details={"sessions_revoked": True},
+    )
+    db.commit()
+    return {
+        "status": "password_reset",
+        "sessions_revoked": True,
+    }

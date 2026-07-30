@@ -1,0 +1,39 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import type { NextConfig } from "next";
+
+const monorepoRoot = resolve(process.cwd(), "../..");
+const turbopackRoot = existsSync(resolve(monorepoRoot, "package-lock.json"))
+  ? monorepoRoot
+  : process.cwd();
+
+const nextConfig: NextConfig = {
+  output: "standalone",
+  poweredByHeader: false,
+  reactStrictMode: true,
+  allowedDevOrigins: ["127.0.0.1", "localhost"],
+  turbopack: {
+    root: turbopackRoot
+  },
+  async rewrites() {
+    const target = (
+      process.env.API_INTERNAL_URL ?? "http://127.0.0.1:8000/api"
+    ).replace(/\/+$/, "");
+    return [{ source: "/api/:path*", destination: `${target}/:path*` }];
+  },
+  async headers() {
+    return [
+      {
+        source: "/(.*)",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          { key: "X-Frame-Options", value: "DENY" }
+        ]
+      }
+    ];
+  }
+};
+
+export default nextConfig;

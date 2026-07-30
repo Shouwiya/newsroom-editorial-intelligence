@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-labelledby="title desc">
+  <title id="title">Synthetic demo thumbnail</title>
+  <desc id="desc">A neutral editorial placeholder used only for synthetic demonstration records.</desc>
+  <rect width="640" height="360" fill="#eeeae3"/>
+  <rect x="32" y="32" width="576" height="296" fill="#f7f4ee" stroke="#9e1b32" stroke-width="4"/>
+  <rect x="66" y="72" width="154" height="12" fill="#9e1b32"/>
+  <rect x="66" y="112" width="430" height="28" fill="#171a1f"/>
+  <rect x="66" y="158" width="348" height="18" fill="#5f6670"/>
+  <rect x="66" y="190" width="390" height="18" fill="#5f6670"/>
+  <circle cx="530" cy="244" r="46" fill="none" stroke="#9e1b32" stroke-width="8"/>
+  <path d="m516 220 36 24-36 24z" fill="#9e1b32"/>
+  <text x="66" y="282" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="#9e1b32">SYNTHETIC DEMO</text>
+</svg>

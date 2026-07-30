@@ -1,0 +1,199 @@
+from __future__ import annotations
+
+import argparse
+import asyncio
+import getpass
+from collections.abc import Sequence
+from datetime import UTC, datetime
+
+from sqlalchemy import or_, select
+
+from app.api.dependencies import provider_for
+from app.config import get_settings
+from app.db import Database
+from app.enums import PriorityTier, Provenance, Role
+from app.errors import AppError
+from app.models import Channel, Organization, User
+from app.security import hash_password, verify_password
+from app.seed import seed_database
+from app.services.collection import collect_channel
+from app.services.reports import generate_report
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="python -m app.cli")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser(
+        "seed",
+        help="Apply configured bootstrap or explicitly enabled synthetic demo seed.",
+    )
+    commands.add_parser("bootstrap", help="Alias for seed; used by the container startup.")
+    commands.add_parser(
+        "seed-demo",
+        help="Seed synthetic fixtures; requires DEMO_MODE=true.",
+    )
+    admin = commands.add_parser(
+        "create-admin",
+        help="Create a local administrator without putting its password on the command line.",
+    )
+    admin.add_argument("--email", required=True)
+    admin.add_argument("--name", default="GNN Administrator")
+    admin.add_argument("--organization-slug", default="gourmet-news-network")
+    reset_password = commands.add_parser(
+        "reset-password",
+        help="Reset a local user's password interactively and revoke existing sessions.",
+    )
+    reset_password.add_argument("--email", required=True)
+    report = commands.add_parser("generate-report")
+    report.add_argument("--organization-slug", default="gourmet-news-network")
+    report.add_argument("--type", choices=["daily", "48_hour", "weekly"], default="daily")
+    collect = commands.add_parser("collect")
+    collect.add_argument(
+        "--priority",
+        choices=[tier.value for tier in PriorityTier],
+        help="Optionally collect only channels in one priority tier.",
+    )
+    return parser
+
+
+def _create_admin(database: Database, *, email: str, name: str, organization_slug: str) -> None:
+    password = getpass.getpass("New administrator password: ")
+    confirmation = getpass.getpass("Confirm password: ")
+    if password != confirmation:
+        raise SystemExit("Passwords do not match.")
+    with database.session() as session:
+        organization = session.scalar(
+            select(Organization).where(Organization.slug == organization_slug)
+        )
+        if organization is None:
+            raise SystemExit(
+                f"Organization '{organization_slug}' does not exist; configure bootstrap first."
+            )
+        normalized_email = email.strip().lower()
+        if session.scalar(select(User.id).where(User.email == normalized_email)):
+            raise SystemExit("That sign-in email is already in use.")
+        session.add(
+            User(
+                organization_id=organization.id,
+                name=name.strip(),
+                email=normalized_email,
+                password_hash=hash_password(password),
+                role=Role.ADMINISTRATOR,
+            )
+        )
+        session.commit()
+    print(f"Created administrator {normalized_email}.")
+
+
+def _reset_password(database: Database, *, email: str) -> None:
+    password = getpass.getpass("New password: ")
+    confirmation = getpass.getpass("Confirm password: ")
+    if password != confirmation:
+        raise SystemExit("Passwords do not match.")
+    normalized_email = email.strip().lower()
+    with database.session() as session:
+        user = session.scalar(select(User).where(User.email == normalized_email))
+        if user is None:
+            raise SystemExit(f"User '{normalized_email}' was not found.")
+        if user.authentication_provider != "local":
+            raise SystemExit("That account's password is managed by its identity provider.")
+        if len(password) < 12:
+            raise SystemExit("Password must contain at least 12 characters.")
+        if verify_password(password, user.password_hash):
+            raise SystemExit("Choose a password that differs from the current password.")
+        user.password_hash = hash_password(password)
+        user.session_version += 1
+        session.commit()
+    print(f"Reset password for {normalized_email}; existing sessions were revoked.")
+
+
+async def _collect_channels(
+    database: Database,
+    *,
+    priority: str | None,
+) -> None:
+    settings = get_settings()
+    with database.session() as session:
+        statement = select(Channel).where(
+            Channel.is_active.is_(True),
+            or_(
+                Channel.synthetic.is_(True),
+                Channel.provenance == Provenance.YOUTUBE_PUBLIC,
+            ),
+        )
+        if priority is not None:
+            statement = statement.where(Channel.priority == PriorityTier(priority))
+        channels = list(session.scalars(statement.order_by(Channel.id)).all())
+        if not channels:
+            print("No matching active channels.")
+            return
+        window = datetime.now(UTC).strftime("%Y%m%d%H%M")
+        for channel in channels:
+            try:
+                provider = provider_for(
+                    session=session,
+                    settings=settings,
+                    channel=channel,
+                    provider_name="auto",
+                )
+                job = await collect_channel(
+                    session,
+                    settings=settings,
+                    channel=channel,
+                    provider=provider,
+                    idempotency_key=f"cli:{channel.id}:{window}",
+                    correlation_id=f"cli-{window}",
+                    priority=channel.priority.value,
+                )
+                print(f"{channel.name}: {job.status.value} ({job.id})")
+            except Exception as exc:
+                message = exc.message if isinstance(exc, AppError) else type(exc).__name__
+                print(f"{channel.name}: failed ({message})")
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    arguments = _parser().parse_args(argv)
+    settings = get_settings()
+    database = Database(settings.database_url)
+    if arguments.command in {"seed", "bootstrap", "seed-demo"}:
+        if arguments.command == "seed-demo" and not settings.demo_mode:
+            raise SystemExit("seed-demo requires DEMO_MODE=true.")
+        with database.session() as session:
+            asyncio.run(seed_database(session, settings))
+        print("Configured seed completed.")
+        return
+    if arguments.command == "create-admin":
+        _create_admin(
+            database,
+            email=arguments.email,
+            name=arguments.name,
+            organization_slug=arguments.organization_slug,
+        )
+        return
+    if arguments.command == "reset-password":
+        _reset_password(database, email=arguments.email)
+        return
+    if arguments.command == "generate-report":
+        with database.session() as session:
+            organization = session.scalar(
+                select(Organization).where(Organization.slug == arguments.organization_slug)
+            )
+            if organization is None:
+                raise SystemExit(f"Organization '{arguments.organization_slug}' was not found.")
+            report = generate_report(
+                session,
+                settings=settings,
+                organization_id=organization.id,
+                report_type=arguments.type,
+            )
+            session.commit()
+            print(report.id)
+        return
+    if arguments.command == "collect":
+        asyncio.run(_collect_channels(database, priority=arguments.priority))
+        return
+    raise AppError("unknown_cli_command", "Unknown command.")
+
+
+if __name__ == "__main__":
+    main()

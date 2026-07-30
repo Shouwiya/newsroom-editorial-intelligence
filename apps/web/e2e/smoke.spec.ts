@@ -1,0 +1,102 @@
+import { expect, test } from "@playwright/test";
+
+async function signIn(page: import("@playwright/test").Page) {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(process.env.E2E_EMAIL!);
+  await page.getByLabel("Password").fill(process.env.E2E_PASSWORD!);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
+}
+
+test("unauthenticated visitors are directed to the secure login surface", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/login\?next=%2F/);
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByLabel("Email")).toBeVisible();
+  await expect(page.getByLabel("Password")).toBeVisible();
+  await expect(page.getByText(/No default password is displayed/)).toBeVisible();
+});
+
+test("legal placeholders are available without exposing operational data", async ({ page }) => {
+  await page.goto("/legal/privacy");
+  await expect(page.getByRole("heading", { name: "Privacy notice" })).toBeVisible();
+  await expect(page.getByText("Not an approved privacy notice")).toBeVisible();
+  await expect(page.getByText(/analytics/i)).toBeVisible();
+});
+
+test("login return paths cannot navigate to another origin", async ({ page }) => {
+  await page.goto("/login?next=/%5C%5Cevil.com");
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+});
+
+test.describe("authenticated newsroom smoke", () => {
+  test.skip(
+    !process.env.E2E_EMAIL || !process.env.E2E_PASSWORD,
+    "Set E2E_EMAIL and E2E_PASSWORD to exercise the connected editorial flow."
+  );
+
+  test("an authorized user can reach core operational routes", async ({ page }) => {
+    await signIn(page);
+
+    for (const [label, path] of [
+      ["Competitor scoreboard", "/competitors"],
+      ["Video explorer", "/videos"],
+      ["Topic radar", "/topics"],
+      ["Reports", "/reports"],
+      ["Data and system health", "/system/health"]
+    ] as const) {
+      await page.goto(path);
+      await expect(page.getByRole("main")).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1 })).toContainText(label);
+    }
+  });
+
+  test("Video Explorer preserves its view through public-observation detail", async ({
+    page
+  }) => {
+    await signIn(page);
+    await page.goto("/videos?window=48h&sort=-views_gained&limit=25");
+
+    await expect(
+      page.getByRole("heading", { name: "Video explorer", level: 1 })
+    ).toBeVisible();
+    await expect(page.getByText("Data last collected:", { exact: false })).toBeVisible();
+    await expect(page.getByRole("button", { name: /More filters/ })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: /^Current views/ })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: /^Views gained/ })).toBeVisible();
+
+    await page.getByRole("button", { name: /How to use Video Explorer/ }).click();
+    await expect(
+      page.locator(".video-explorer-guide__body ol > li")
+    ).toHaveCount(5);
+
+    const listUrl = page.url();
+    await page.locator(".data-table--video-explorer tbody .video-cell").first().click();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText(
+      "Video explorer"
+    );
+    await expect(page.getByText("Current lifetime views", { exact: true })).toBeVisible();
+    const calculationNotice = page.locator(".video-detail-calculation-notice");
+    await expect(calculationNotice).toBeVisible();
+    await expect(calculationNotice).toContainText("Not a YouTube-provided metric.");
+    await expect(
+      page.getByRole("heading", { name: "Raw observation charts" })
+    ).toBeVisible();
+
+    await page.goBack();
+    await expect(page).toHaveURL(listUrl);
+    await expect(page.getByRole("combobox", { name: "Published within" })).toHaveValue(
+      "48h"
+    );
+
+    await page.locator(".data-table--video-explorer tbody .video-cell").first().click();
+    await page.getByRole("link", { name: "Back to Video Explorer results" }).click();
+    await expect(page).toHaveURL(listUrl);
+    await expect(page.getByRole("combobox", { name: "Sort by" })).toHaveValue(
+      "-views_gained"
+    );
+  });
+});

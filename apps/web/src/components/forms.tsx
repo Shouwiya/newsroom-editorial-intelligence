@@ -1,0 +1,662 @@
+"use client";
+
+import { Check, Link2, LoaderCircle, Send, X } from "lucide-react";
+import { useActionState, type ReactNode } from "react";
+import { useFormStatus } from "react-dom";
+import type { MutationState } from "@/app/_mutations";
+import type { AppSettings } from "@/lib/types";
+import { Notice, StateTag } from "@/components/ui";
+
+const initialMutationState: MutationState = { status: "idle", message: "" };
+
+type MutationAction = (
+  state: MutationState,
+  formData: FormData
+) => Promise<MutationState>;
+
+function SubmitButton({
+  children,
+  tone = "primary"
+}: {
+  children: ReactNode;
+  tone?: "primary" | "secondary" | "danger" | "quiet";
+}) {
+  const { pending } = useFormStatus();
+  return (
+    <button
+      className={`button${tone === "primary" ? "" : ` button--${tone}`}`}
+      type="submit"
+      disabled={pending}
+    >
+      {pending ? <LoaderCircle className="spin" aria-hidden="true" /> : null}
+      {children}
+    </button>
+  );
+}
+
+export function MutationForm({
+  action,
+  fields,
+  label,
+  tone = "secondary",
+  icon
+}: {
+  action: MutationAction;
+  fields: Record<string, string>;
+  label: string;
+  tone?: "primary" | "secondary" | "danger" | "quiet";
+  icon?: "check" | "reject" | "send";
+}) {
+  const [state, formAction] = useActionState(action, initialMutationState);
+  return (
+    <form className="mutation-form" action={formAction}>
+      {Object.entries(fields).map(([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
+      <SubmitButton tone={tone}>
+        {icon === "check" ? <Check aria-hidden="true" /> : null}
+        {icon === "reject" ? <X aria-hidden="true" /> : null}
+        {icon === "send" ? <Send aria-hidden="true" /> : null}
+        {label}
+      </SubmitButton>
+      {state.status !== "idle" ? (
+        <span
+          className={`form-status form-status--${state.status}`}
+          role={state.status === "error" ? "alert" : "status"}
+        >
+          {state.message}
+          {state.correlationId ? ` Reference ${state.correlationId}.` : ""}
+        </span>
+      ) : null}
+    </form>
+  );
+}
+
+export function EditorialNoteForm({
+  action,
+  videoId
+}: {
+  action: MutationAction;
+  videoId: string;
+}) {
+  const [state, formAction] = useActionState(action, initialMutationState);
+  return (
+    <form className="editorial-note-form" action={formAction}>
+      <input type="hidden" name="video_id" value={videoId} />
+      <label className="field-wide">
+        <span>Editorial note</span>
+        <textarea
+          name="note"
+          aria-label="Editorial note"
+          rows={4}
+          minLength={1}
+          maxLength={10_000}
+          placeholder="Record human context, a review question, or a follow-up action."
+          required
+        />
+        <small>
+          Notes are manual editorial context. They do not change collected or
+          derived metrics.
+        </small>
+      </label>
+      <label>
+        <span>Deadline (optional)</span>
+        <input
+          name="deadline"
+          type="date"
+          aria-label="Deadline (optional)"
+        />
+        <small>The selected date ends at 23:59 UTC.</small>
+      </label>
+      <div className="form-footer">
+        <SubmitButton>Add note</SubmitButton>
+        {state.status !== "idle" ? (
+          <span
+            className={`form-status form-status--${state.status}`}
+            role={state.status === "error" ? "alert" : "status"}
+          >
+            {state.message}
+            {state.correlationId ? ` Reference ${state.correlationId}.` : ""}
+          </span>
+        ) : null}
+      </div>
+    </form>
+  );
+}
+
+export function SettingsForm({
+  action,
+  settings
+}: {
+  action: MutationAction;
+  settings: AppSettings;
+}) {
+  const [state, formAction] = useActionState(action, initialMutationState);
+  const configuredReportFrequency = settings.report_frequency ?? "daily";
+  const reportFrequency = [
+    "daily",
+    "48_hour",
+    "daily_and_48_hour"
+  ].includes(configuredReportFrequency)
+    ? configuredReportFrequency
+    : "daily";
+  return (
+    <form className="settings-form" action={formAction}>
+      <fieldset>
+        <legend>Organization and reporting</legend>
+        <div className="field-grid">
+          <label>
+            <span>Organization name</span>
+            <input
+              defaultValue={settings.organization_name ?? ""}
+              autoComplete="organization"
+              readOnly
+            />
+            <small>Organization renaming is managed during administrative provisioning.</small>
+          </label>
+          <label>
+            <span>Report branding</span>
+            <input defaultValue={settings.branding_name ?? ""} readOnly />
+            <small>Brand assets are managed in deployment configuration.</small>
+          </label>
+          <label>
+            <span>Timezone</span>
+            <select name="timezone" defaultValue={settings.timezone ?? "Asia/Karachi"}>
+              <option value="Asia/Karachi">Asia/Karachi (PKT)</option>
+              <option value="UTC">UTC</option>
+            </select>
+          </label>
+          <label>
+            <span>Daily report time</span>
+            <input
+              name="reporting_time"
+              type="time"
+              defaultValue={settings.reporting_time ?? "08:00"}
+            />
+          </label>
+          <label>
+            <span>Report frequency</span>
+            <select
+              name="report_frequency"
+              defaultValue={reportFrequency}
+            >
+              <option value="daily">Daily</option>
+              <option value="48_hour">48-hour report</option>
+              <option value="daily_and_48_hour">Daily and 48-hour reports</option>
+            </select>
+          </label>
+          <label>
+            <span>Alert sensitivity</span>
+            <select name="alert_sensitivity" defaultValue={settings.alert_sensitivity ?? "standard"}>
+              <option value="low">Low</option>
+              <option value="standard">Standard</option>
+              <option value="high">High</option>
+            </select>
+          </label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Intelligence provider</legend>
+        <label className="field-wide">
+          <span>Language and summary provider</span>
+          <select defaultValue={settings.ml_provider ?? "disabled"} disabled>
+            <option value="disabled">Disabled — deterministic analysis only</option>
+            <option value="local">Local provider</option>
+            <option value="hosted">Configured hosted provider</option>
+          </select>
+          <small>Language generation summarizes structured evidence; it does not independently invent recommendations.</small>
+        </label>
+      </fieldset>
+      <div className="form-footer">
+        <SubmitButton>Save settings</SubmitButton>
+        {state.status !== "idle" ? (
+          <p className={`form-status form-status--${state.status}`} role={state.status === "error" ? "alert" : "status"}>
+            {state.message}
+          </p>
+        ) : null}
+      </div>
+    </form>
+  );
+}
+
+export function ChangePasswordForm({
+  action
+}: {
+  action: MutationAction;
+}) {
+  const [state, formAction] = useActionState(action, initialMutationState);
+  return (
+    <form className="settings-form" action={formAction}>
+      <div className="field-grid">
+        <label>
+          <span>Current password</span>
+          <input
+            name="current_password"
+            type="password"
+            autoComplete="current-password"
+            minLength={1}
+            maxLength={1024}
+            required
+          />
+        </label>
+        <label>
+          <span>New password</span>
+          <input
+            name="new_password"
+            type="password"
+            autoComplete="new-password"
+            minLength={12}
+            maxLength={1024}
+            required
+          />
+          <small>Use at least 12 characters and do not reuse the current password.</small>
+        </label>
+        <label>
+          <span>Confirm new password</span>
+          <input
+            name="confirm_password"
+            type="password"
+            autoComplete="new-password"
+            minLength={12}
+            maxLength={1024}
+            required
+          />
+        </label>
+      </div>
+      <div className="form-footer">
+        <SubmitButton>Change password</SubmitButton>
+        {state.status !== "idle" ? (
+          <p
+            className={`form-status form-status--${state.status}`}
+            role={state.status === "error" ? "alert" : "status"}
+          >
+            {state.message}
+            {state.correlationId ? ` Reference ${state.correlationId}.` : ""}
+          </p>
+        ) : null}
+      </div>
+    </form>
+  );
+}
+
+export function AssignmentForm({
+  action,
+  recommendationId,
+  currentAssignee
+}: {
+  action: MutationAction;
+  recommendationId: string;
+  currentAssignee?: string | null;
+}) {
+  const [state, formAction] = useActionState(action, initialMutationState);
+  return (
+    <form className="assignment-form" action={formAction}>
+      <input type="hidden" name="id" value={recommendationId} />
+      <input type="hidden" name="action" value="assign" />
+      <label>
+        <span className="sr-only">Assign recommendation</span>
+        <input
+          name="user_id"
+          defaultValue={currentAssignee ?? ""}
+          placeholder="Owner user ID"
+          required
+        />
+      </label>
+      <SubmitButton tone="quiet">Assign</SubmitButton>
+      {state.status !== "idle" ? (
+        <span className={`form-status form-status--${state.status}`} role={state.status === "error" ? "alert" : "status"}>
+          {state.message}
+        </span>
+      ) : null}
+    </form>
+  );
+}
+
+export function PublishedVideoLinkForm({
+  action,
+  recommendationId
+}: {
+  action: MutationAction;
+  recommendationId: string;
+}) {
+  const [state, formAction] = useActionState(action, initialMutationState);
+  return (
+    <form className="published-link-form" action={formAction}>
+      <input type="hidden" name="id" value={recommendationId} />
+      <div className="published-link-form__fields">
+        <label>
+          <span>Published video ID</span>
+          <input
+            name="video_id"
+            minLength={3}
+            maxLength={128}
+            placeholder="Collected GNN video ID"
+            autoComplete="off"
+            required
+          />
+          <small>Use the internal ID shown in Video explorer, not a YouTube URL.</small>
+        </label>
+        <label>
+          <span>Adopted elements (optional)</span>
+          <textarea
+            name="adopted_elements"
+            rows={2}
+            placeholder={"Title direction\nThumbnail direction"}
+          />
+          <small>One implemented element per line; maximum 20.</small>
+        </label>
+      </div>
+      <div className="published-link-form__footer">
+        <SubmitButton tone="secondary">
+          <Link2 aria-hidden="true" />
+          Link published video
+        </SubmitButton>
+        {state.status !== "idle" ? (
+          <span
+            className={`form-status form-status--${state.status}`}
+            role={state.status === "error" ? "alert" : "status"}
+          >
+            {state.message}
+            {state.correlationId ? ` Reference ${state.correlationId}.` : ""}
+          </span>
+        ) : null}
+      </div>
+    </form>
+  );
+}
+
+export function RecommendationLabForm({ action }: { action: MutationAction }) {
+  const [state, formAction] = useActionState(action, initialMutationState);
+  return (
+    <form className="recommendation-lab-form" action={formAction}>
+      <div className="field-grid">
+        <label>
+          <span>Topic</span>
+          <input name="topic" placeholder="Select or enter a monitored topic" required />
+        </label>
+        <label>
+          <span>Preferred format</span>
+          <select name="preferred_format" defaultValue="">
+            <option value="">Compare formats</option>
+            <option value="breaking_update">Breaking update</option>
+            <option value="explainer">Explainer</option>
+            <option value="short">Short</option>
+            <option value="standard_video">Standard video</option>
+            <option value="livestream">Livestream</option>
+          </select>
+        </label>
+      </div>
+      <label className="field-wide">
+        <span>Verified facts</span>
+        <textarea
+          name="verified_facts"
+          rows={5}
+          placeholder="Enter only facts the editor has verified. Suggested titles will be constrained to this text."
+          required
+        />
+      </label>
+      <label className="field-wide">
+        <span>Editorial angle</span>
+        <textarea
+          name="editorial_angle"
+          rows={3}
+          placeholder="Describe the distinct audience need, consequence, or explanatory angle."
+          required
+        />
+      </label>
+      <div className="form-footer">
+        <SubmitButton>Build evidence-backed directions</SubmitButton>
+        {state.status !== "idle" ? (
+          <p className={`form-status form-status--${state.status}`} role={state.status === "error" ? "alert" : "status"}>
+            {state.message}
+          </p>
+        ) : null}
+      </div>
+    </form>
+  );
+}
+
+export function ReportDeliveryForm({
+  action,
+  reportId,
+  currentRecipients = []
+}: {
+  action: MutationAction;
+  reportId: string;
+  currentRecipients?: string[];
+}) {
+  const [state, formAction] = useActionState(action, initialMutationState);
+  return (
+    <form className="report-delivery-form" action={formAction}>
+      <input type="hidden" name="report_id" value={reportId} />
+      <label className="field-wide">
+        <span>Recipient email addresses</span>
+        <textarea
+          name="recipients"
+          rows={3}
+          maxLength={16_000}
+          defaultValue={currentRecipients.join("\n")}
+          placeholder={"editor@gnn.example\nnewsroom@gnn.example"}
+          required
+        />
+        <small>
+          Enter one address per line or separate addresses with commas. Maximum 50
+          recipients.
+        </small>
+      </label>
+      <div className="form-footer">
+        <SubmitButton>
+          <Send aria-hidden="true" />
+          Deliver report
+        </SubmitButton>
+        {state.status !== "idle" ? (
+          <p
+            className={`form-status form-status--${state.status}`}
+            role={state.status === "error" ? "alert" : "status"}
+          >
+            {state.message}
+            {state.correlationId ? ` Reference ${state.correlationId}.` : ""}
+          </p>
+        ) : null}
+      </div>
+    </form>
+  );
+}
+
+export function ComplianceForm({
+  action,
+  publicRetentionDays = 30,
+  accepted = false,
+  runtimePolicyAuthorized = false,
+  reviewReference
+}: {
+  action: MutationAction;
+  publicRetentionDays?: number;
+  accepted?: boolean;
+  runtimePolicyAuthorized?: boolean;
+  reviewReference?: string | null;
+}) {
+  const [state, formAction] = useActionState(action, initialMutationState);
+  return (
+    <form className="settings-form" action={formAction}>
+      <fieldset>
+        <legend>Retention boundaries</legend>
+        <div className="field-grid">
+          <label>
+            <span>Public metadata retention</span>
+            <select name="metadata_retention_days" defaultValue="30">
+              <option value="30">30 days — maximum default</option>
+              <option value="14">14 days</option>
+              <option value="7">7 days</option>
+            </select>
+            <small>Non-statistical metadata is refreshed or removed within the configured policy window.</small>
+          </label>
+          <label>
+            <span>Public non-authorized data retention</span>
+            <select name="public_retention_days" defaultValue={String(publicRetentionDays)}>
+              <option value="30">30 days — default</option>
+              <option value="14">14 days</option>
+              <option value="7">7 days</option>
+            </select>
+            <small>Applies to public, non-authorized data unless a reviewed policy basis permits otherwise.</small>
+          </label>
+          <label>
+            <span>Owned authorized analytics retention</span>
+            <select name="owned_retention_days" defaultValue="30">
+              <option value="30">30 days</option>
+              <option value="90">90 days</option>
+              <option value="365">365 days</option>
+            </select>
+            <small>This setting is separate and only applies after valid GNN authorization.</small>
+          </label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Policy review record</legend>
+        <label className="field-wide">
+          <span>Review reference</span>
+          <input
+            name="compliance_review_reference"
+            defaultValue={reviewReference ?? ""}
+            placeholder="Internal ticket, counsel memo, or dated review reference"
+            maxLength={500}
+            required={runtimePolicyAuthorized}
+          />
+          <small>
+            Record the reviewed policy or counsel reference. This organization record
+            is not legal advice and does not replace platform authorization.
+          </small>
+        </label>
+        {runtimePolicyAuthorized ? (
+          <>
+            <input
+              type="hidden"
+              name="compliance_acceptance_control"
+              value="present"
+            />
+            <label className="check-field">
+              <input
+                type="checkbox"
+                name="compliance_accepted"
+                value="true"
+                defaultChecked={accepted}
+              />
+              <span>
+                Record organization acceptance of the reviewed policy amendment
+                <small>
+                  Checking records acceptance for this organization; unchecking
+                  revokes that acceptance. This administrative record is not legal
+                  advice.
+                </small>
+              </span>
+            </label>
+          </>
+        ) : (
+          <Notice tone="neutral" title="Runtime policy gate is read-only">
+            <StateTag state={accepted ? "acceptance_recorded" : "not_accepted"} />{" "}
+            This deployment has not enabled the runtime policy authorization gate,
+            so organization acceptance cannot be changed here and live derived
+            intelligence remains disabled.
+          </Notice>
+        )}
+      </fieldset>
+      <div className="form-footer">
+        <SubmitButton>Save compliance settings</SubmitButton>
+        {state.status !== "idle" ? (
+          <p className={`form-status form-status--${state.status}`} role={state.status === "error" ? "alert" : "status"}>
+            {state.message}
+          </p>
+        ) : null}
+      </div>
+    </form>
+  );
+}
+
+export function ChannelAddForm({ action }: { action: MutationAction }) {
+  const [state, formAction] = useActionState(action, initialMutationState);
+  return (
+    <form className="channel-add-form" action={formAction}>
+      <label className="field-wide">
+        <span>YouTube channel ID</span>
+        <input
+          name="youtube_channel_id"
+          placeholder="UC…"
+          required
+        />
+      </label>
+      <label>
+        <span>Display name</span>
+        <input name="name" placeholder="Channel name" required />
+      </label>
+      <label>
+        <span>Handle</span>
+        <input name="handle" placeholder="@channel" />
+      </label>
+      <label>
+        <span>Channel scope</span>
+        <select name="kind" defaultValue="competitor">
+          <option value="competitor">Public competitor</option>
+          <option value="owned">GNN public channel</option>
+        </select>
+        <small>Owned marks GNN’s public channel; it does not authorize private analytics.</small>
+      </label>
+      <label>
+        <span>Priority</span>
+        <select name="priority" defaultValue="standard">
+          <option value="high">High — frequent monitoring</option>
+          <option value="standard">Standard monitoring</option>
+          <option value="low">Low priority</option>
+        </select>
+      </label>
+      <SubmitButton>Add monitored channel</SubmitButton>
+      {state.status !== "idle" ? (
+        <p className={`form-status form-status--${state.status}`} role={state.status === "error" ? "alert" : "status"}>
+          {state.message}
+        </p>
+      ) : null}
+    </form>
+  );
+}
+
+export function ChannelPriorityForm({
+  action,
+  channelId,
+  priority
+}: {
+  action: MutationAction;
+  channelId: string;
+  priority?: string | null;
+}) {
+  const [state, formAction] = useActionState(action, initialMutationState);
+  return (
+    <form className="channel-priority-form" action={formAction}>
+      <input type="hidden" name="channel_id" value={channelId} />
+      <label>
+        <span className="sr-only">Monitoring priority</span>
+        <select
+          name="priority"
+          defaultValue={
+            priority && ["high", "standard", "low"].includes(priority)
+              ? priority
+              : "standard"
+          }
+          aria-label="Monitoring priority"
+        >
+          <option value="high">High priority</option>
+          <option value="standard">Standard priority</option>
+          <option value="low">Low priority</option>
+        </select>
+      </label>
+      <SubmitButton tone="quiet">Save priority</SubmitButton>
+      {state.status !== "idle" ? (
+        <span
+          className={`form-status form-status--${state.status}`}
+          role={state.status === "error" ? "alert" : "status"}
+        >
+          {state.message}
+          {state.correlationId ? ` Reference ${state.correlationId}.` : ""}
+        </span>
+      ) : null}
+    </form>
+  );
+}

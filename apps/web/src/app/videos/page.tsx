@@ -1,0 +1,725 @@
+import type { Metadata } from "next";
+import { Download, Info } from "lucide-react";
+import {
+  VideoExplorerControls,
+  VideoExplorerGuide,
+  type ActiveVideoFilter
+} from "@/components/video-explorer-controls";
+import { VideoExplorerPagination } from "@/components/video-explorer-pagination";
+import { VideoExplorerTable } from "@/components/video-explorer-table";
+import { apiGet, collectionFromPayload, type ApiResult } from "@/lib/api";
+import { getSearchValue } from "@/lib/format";
+import type {
+  ApiCollection,
+  AppSettings,
+  ChannelSummary,
+  Video
+} from "@/lib/types";
+import {
+  DERIVED_SORT_FIELDS,
+  VIDEO_SORTS,
+  normalizeVideoSort,
+  publishedWindowSentence,
+  videoExplorerHref,
+  videoSortLabel,
+  videoWindowLabel,
+  type VideoSort
+} from "@/lib/video-explorer";
+import {
+  ActionLink,
+  DataScope,
+  PageHeader,
+  ResourceBoundary,
+  Section
+} from "@/components/ui";
+
+export const metadata: Metadata = { title: "Video explorer" };
+
+type SearchParams = Record<string, string | string[] | undefined>;
+type VideoResult = ApiResult<ApiCollection<Video> | Video[]>;
+type SortCapabilities = NonNullable<ApiCollection<Video>["sort_capabilities"]>;
+
+interface LoadedVideoResults {
+  combined: VideoResult | null;
+  standard: VideoResult | null;
+  livestream: VideoResult | null;
+  shorts: VideoResult | null;
+}
+
+const CURSOR_KEYS = [
+  "cursor",
+  "standard_cursor",
+  "livestream_cursor",
+  "short_cursor"
+];
+
+function selectedChannelIds(params: SearchParams): string[] {
+  const raw = params.channels;
+  const values = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  return [
+    ...new Set(
+      values
+        .flatMap((value) => value.split(","))
+        .map((value) => value.trim())
+        .filter(Boolean)
+    )
+  ];
+}
+
+function pageSize(params: SearchParams): 25 | 50 | 100 {
+  const value = Number(getSearchValue(params, "limit"));
+  return value === 25 || value === 100 ? value : 50;
+}
+
+function dateInputValue(value: string): string {
+  return /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : "";
+}
+
+function formatSummary(
+  format: string,
+  compare: boolean,
+  includesShorts = false
+): string {
+  if (compare) {
+    return includesShorts
+      ? "Standard, livestreams, and Shorts compared"
+      : "Standard and livestreams compared";
+  }
+  const labels: Record<string, string> = {
+    standard: "Standard only",
+    livestream: "Livestreams only",
+    short: "Shorts only",
+    premiere: "Premieres only"
+  };
+  return labels[format] ?? "All formats";
+}
+
+function channelSummary(ids: string[], channels: ChannelSummary[]): string {
+  if (!ids.length) return "All channels";
+  const names = ids.map(
+    (id) => channels.find((channel) => String(channel.id) === id)?.name ?? id
+  );
+  if (names.length <= 2) return names.join(" and ");
+  return `${names.length} channels`;
+}
+
+function activeFilterLinks(
+  params: SearchParams,
+  {
+    search,
+    window,
+    publishedFrom,
+    publishedTo,
+    selectedChannels,
+    channels,
+    format,
+    compareFormats,
+    limit,
+    topic,
+    sort
+  }: {
+    search: string;
+    window: string;
+    publishedFrom: string;
+    publishedTo: string;
+    selectedChannels: string[];
+    channels: ChannelSummary[];
+    format: string;
+    compareFormats: boolean;
+    limit: number;
+    topic: string;
+    sort: VideoSort;
+  }
+): ActiveVideoFilter[] {
+  const filters: ActiveVideoFilter[] = [];
+  const remove = (updates: Record<string, string | null>) =>
+    videoExplorerHref(params, updates, CURSOR_KEYS);
+  if (search) {
+    filters.push({
+      key: "search",
+      label: `Search: “${search}”`,
+      href: remove({ q: null })
+    });
+  }
+  if (window) {
+    filters.push({
+      key: "window",
+      label:
+        window === "custom"
+          ? `Published: ${videoWindowLabel(window, publishedFrom, publishedTo)}`
+          : `Published: ${videoWindowLabel(window)}`,
+      href: remove({
+        window: null,
+        published_from: null,
+        published_to: null
+      })
+    });
+  }
+  if (selectedChannels.length) {
+    filters.push({
+      key: "channels",
+      label: `Channels: ${channelSummary(selectedChannels, channels)}`,
+      href: remove({ channels: null })
+    });
+  }
+  if (format) {
+    filters.push({
+      key: "format",
+      label: `Format: ${formatSummary(format, false)}`,
+      href: remove({ format: null })
+    });
+  }
+  if (compareFormats) {
+    filters.push({
+      key: "compare",
+      label: "Comparing formats",
+      href: remove({ compare: null })
+    });
+  }
+  if (limit !== 50) {
+    filters.push({
+      key: "limit",
+      label: `${limit} rows per page`,
+      href: remove({ limit: null })
+    });
+  }
+  if (topic) {
+    filters.push({
+      key: "topic",
+      label: `Topic: ${topic}`,
+      href: remove({ topic: null })
+    });
+  }
+  if (sort !== "-published_at") {
+    filters.push({
+      key: "sort",
+      label: `Sort: ${videoSortLabel(sort)}`,
+      href: remove({ sort: null })
+    });
+  }
+  return filters;
+}
+
+function queryString(query: Record<string, string>): string {
+  return new URLSearchParams(query).toString();
+}
+
+function relativeTimestamp(value: string | null | undefined): string {
+  if (!value) return "time unavailable";
+  const timestamp = new Date(value).getTime();
+  if (!Number.isFinite(timestamp)) return "time unavailable";
+  const elapsedSeconds = Math.round((timestamp - Date.now()) / 1000);
+  const absoluteSeconds = Math.abs(elapsedSeconds);
+  if (absoluteSeconds < 60) return "less than a minute ago";
+  const units: Array<[Intl.RelativeTimeFormatUnit, number]> = [
+    ["year", 31_536_000],
+    ["month", 2_592_000],
+    ["day", 86_400],
+    ["hour", 3_600],
+    ["minute", 60]
+  ];
+  const [unit, seconds] =
+    units.find(([, candidate]) => absoluteSeconds >= candidate) ??
+    units[units.length - 1]!;
+  return new Intl.RelativeTimeFormat("en", { numeric: "auto" }).format(
+    Math.round(elapsedSeconds / seconds),
+    unit
+  );
+}
+
+function formatPktTimestamp(value: string): string | null {
+  const parsed = new Date(value);
+  if (!Number.isFinite(parsed.getTime())) return null;
+  return `${new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Karachi",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: true
+  }).format(parsed)} PKT`;
+}
+
+function successfulResults(results: LoadedVideoResults): VideoResult[] {
+  return [
+    results.combined,
+    results.standard,
+    results.livestream,
+    results.shorts
+  ].filter((result): result is VideoResult => result?.ok === true);
+}
+
+function sortCapabilitiesFrom(
+  results: LoadedVideoResults
+): SortCapabilities | null {
+  for (const result of successfulResults(results)) {
+    if (!result.ok) continue;
+    const capabilities = collectionFromPayload(result.data).sort_capabilities;
+    if (capabilities && Object.keys(capabilities).length) return capabilities;
+  }
+  return null;
+}
+
+function derivedAvailability(
+  capabilities: SortCapabilities | null,
+  settingsFallback: boolean
+): boolean {
+  if (!capabilities) return settingsFallback;
+  const relevant = Object.entries(capabilities).filter(([sort]) =>
+    DERIVED_SORT_FIELDS.has(sort.replace(/^-/, ""))
+  );
+  return relevant.length > 0 && relevant.every(([, value]) => value.available === true);
+}
+
+function requestedSortAvailable(
+  capabilities: SortCapabilities | null,
+  sort: VideoSort,
+  settingsFallback: boolean
+): boolean {
+  if (!capabilities) return settingsFallback;
+  return capabilities[sort]?.available === true;
+}
+
+function includesConflict(results: LoadedVideoResults): boolean {
+  return [
+    results.combined,
+    results.standard,
+    results.livestream,
+    results.shorts
+  ].some((result) => result?.ok === false && result.status === 409);
+}
+
+export default async function VideosPage({
+  searchParams
+}: {
+  searchParams: Promise<SearchParams>;
+}) {
+  const params = await searchParams;
+  const [settingsResult, channelsResult] = await Promise.all([
+    apiGet<AppSettings>("/settings"),
+    apiGet<ApiCollection<ChannelSummary> | ChannelSummary[]>("/channels", {
+      limit: 200
+    })
+  ]);
+  const channels = channelsResult.ok
+    ? collectionFromPayload(channelsResult.data).items
+    : [];
+  const settingsDerivedFallback =
+    settingsResult.ok &&
+    settingsResult.data.compliance?.runtime_policy_authorized === true &&
+    settingsResult.data.compliance?.advanced_derived_metrics_enabled === true;
+
+  const selectedChannels = selectedChannelIds(params);
+  const window = getSearchValue(params, "window");
+  const publishedFrom = getSearchValue(params, "published_from");
+  const publishedTo = getSearchValue(params, "published_to");
+  const format = getSearchValue(params, "format");
+  const compareFormats = getSearchValue(params, "compare") === "1";
+  const limit = pageSize(params);
+  const requestedSort = normalizeVideoSort(getSearchValue(params, "sort"), true);
+  const requestedDerived = DERIVED_SORT_FIELDS.has(
+    requestedSort.replace(/^-/, "")
+  );
+  let sort: VideoSort = requestedDerived ? "-published_at" : requestedSort;
+
+  const filterQueryWithoutSort: Record<string, string> = {};
+  const search = getSearchValue(params, "q");
+  const topic = getSearchValue(params, "topic");
+  if (search) filterQueryWithoutSort.q = search;
+  if (topic) filterQueryWithoutSort.topic = topic;
+  if (selectedChannels.length) {
+    filterQueryWithoutSort.channels = selectedChannels.join(",");
+  }
+  if (window) filterQueryWithoutSort.window = window;
+  if (window === "custom" && publishedFrom) {
+    filterQueryWithoutSort.published_from = publishedFrom;
+  }
+  if (window === "custom" && publishedTo) {
+    filterQueryWithoutSort.published_to = publishedTo;
+  }
+
+  const loadVideos = async (
+    activeSort: VideoSort,
+    includeCursors: boolean
+  ): Promise<LoadedVideoResults> => {
+    const baseQuery = {
+      ...filterQueryWithoutSort,
+      sort: activeSort,
+      limit: String(limit)
+    };
+    if (compareFormats) {
+      const [standard, livestream, shorts] = await Promise.all([
+        apiGet<ApiCollection<Video> | Video[]>("/videos", {
+          ...baseQuery,
+          format: "standard",
+          ...(includeCursors
+            ? { cursor: getSearchValue(params, "standard_cursor") }
+            : {})
+        }),
+        apiGet<ApiCollection<Video> | Video[]>("/videos", {
+          ...baseQuery,
+          format: "livestream",
+          ...(includeCursors
+            ? { cursor: getSearchValue(params, "livestream_cursor") }
+            : {})
+        }),
+        apiGet<ApiCollection<Video> | Video[]>("/videos", {
+          ...baseQuery,
+          format: "short",
+          ...(includeCursors
+            ? { cursor: getSearchValue(params, "short_cursor") }
+            : {})
+        })
+      ]);
+      return { combined: null, standard, livestream, shorts };
+    }
+    const combined = await apiGet<ApiCollection<Video> | Video[]>("/videos", {
+      ...baseQuery,
+      ...(format ? { format } : {}),
+      ...(includeCursors ? { cursor: getSearchValue(params, "cursor") } : {})
+    });
+    return { combined, standard: null, livestream: null, shorts: null };
+  };
+
+  let loadedResults = await loadVideos(sort, !requestedDerived);
+  let capabilities = sortCapabilitiesFrom(loadedResults);
+  let derivedEnabled = derivedAvailability(
+    capabilities,
+    settingsDerivedFallback
+  );
+  if (
+    requestedDerived &&
+    successfulResults(loadedResults).length > 0 &&
+    requestedSortAvailable(
+      capabilities,
+      requestedSort,
+      settingsDerivedFallback
+    )
+  ) {
+    const requestedResults = await loadVideos(requestedSort, true);
+    if (!includesConflict(requestedResults)) {
+      loadedResults = requestedResults;
+      sort = requestedSort;
+      capabilities = sortCapabilitiesFrom(loadedResults);
+      derivedEnabled = derivedAvailability(
+        capabilities,
+        settingsDerivedFallback
+      );
+    } else {
+      derivedEnabled = false;
+    }
+  }
+
+  const {
+    combined: combinedResult,
+    standard: standardResult,
+    livestream: livestreamResult,
+    shorts: shortsResult
+  } = loadedResults;
+  const filterQuery: Record<string, string> = {
+    ...filterQueryWithoutSort,
+    sort
+  };
+  const activeFilters = activeFilterLinks(params, {
+    search,
+    window,
+    publishedFrom,
+    publishedTo,
+    selectedChannels,
+    channels,
+    format,
+    compareFormats,
+    limit,
+    topic,
+    sort
+  });
+  const moreFilterCount =
+    Number(window === "custom") +
+    Number(Boolean(format)) +
+    Number(compareFormats) +
+    Number(limit !== 50) +
+    Number(Boolean(topic));
+  const sortLinks = Object.fromEntries(
+    VIDEO_SORTS.map(({ value }) => [
+      value,
+      videoExplorerHref(params, { sort: value }, CURSOR_KEYS)
+    ])
+  ) as Partial<Record<VideoSort, string>>;
+  const currentExplorerUrl = videoExplorerHref(params, {});
+
+  const activeWindow = videoWindowLabel(window, publishedFrom, publishedTo);
+  const activeChannels = channelSummary(selectedChannels, channels);
+  const hasComparedShorts =
+    shortsResult?.ok === true &&
+    (collectionFromPayload(shortsResult.data).total ??
+      collectionFromPayload(shortsResult.data).items.length) > 0;
+  const activeFormat = formatSummary(format, compareFormats, hasComparedShorts);
+  const exportQuery = {
+    ...filterQuery,
+    ...(format && !compareFormats ? { format } : {})
+  };
+  const resultCount = compareFormats
+    ? [standardResult, livestreamResult, shortsResult].reduce<number>(
+        (total, result) =>
+          total +
+          (result?.ok
+            ? (collectionFromPayload(result.data).total ??
+              collectionFromPayload(result.data).items.length)
+            : 0),
+        0
+      )
+    : combinedResult?.ok
+      ? (collectionFromPayload(combinedResult.data).total ??
+        collectionFromPayload(combinedResult.data).items.length)
+      : 0;
+
+  return (
+    <>
+      <PageHeader
+        eyebrow="Evidence explorer"
+        title="Video explorer"
+        description="Inspect public snapshots without conflating lifetime totals with changes during the selected publication window."
+        meta={<DataScope scope="public" />}
+        actions={
+          <ActionLink href={`/api/videos/export.csv?${queryString(exportQuery)}`} secondary>
+            <Download aria-hidden="true" />
+            Export filtered rows
+          </ActionLink>
+        }
+      />
+      <Section
+        title="Monitored uploads"
+        description="Filters, sorting, and pagination run on the service and remain in the URL."
+      >
+        <CollectionStatusLine results={loadedResults} />
+        <VideoExplorerControls
+          key={[
+            search,
+            window,
+            publishedFrom,
+            publishedTo,
+            selectedChannels.join(","),
+            format,
+            compareFormats ? "compare" : "combined",
+            sort,
+            limit,
+            topic
+          ].join("|")}
+          search={search}
+          window={window}
+          publishedFrom={dateInputValue(publishedFrom)}
+          publishedTo={dateInputValue(publishedTo)}
+          channels={channels}
+          selectedChannels={selectedChannels}
+          format={compareFormats ? "" : format}
+          compareFormats={compareFormats}
+          sort={sort}
+          limit={limit}
+          topic={topic || undefined}
+          derivedEnabled={derivedEnabled}
+          activeFilters={activeFilters}
+          moreFilterCount={moreFilterCount}
+        />
+        <VideoExplorerGuide />
+
+        <div className="video-window-summary" role="status">
+          <strong>{publishedWindowSentence(window, publishedFrom, publishedTo)}</strong>
+          <span>
+            Current views are lifetime totals from the latest public snapshot, not views
+            gained during this publication window.
+          </span>
+        </div>
+
+        <div className="video-results-summary" role="status">
+          <span>
+            {resultCount} videos · {activeWindow} · {activeChannels} · {activeFormat} · Sorted by{" "}
+            {videoSortLabel(sort).toLocaleLowerCase()}
+          </span>
+        </div>
+
+        {compareFormats &&
+        standardResult &&
+        livestreamResult &&
+        shortsResult ? (
+          <div className="format-comparison">
+            <FormatResultSection
+              title="Standard"
+              result={standardResult}
+              params={params}
+              cursorParam="standard_cursor"
+              sort={sort}
+              sortLinks={sortLinks}
+              derivedEnabled={derivedEnabled}
+              returnTo={currentExplorerUrl}
+              hasActiveFilters={activeFilters.length > 0}
+            />
+            <FormatResultSection
+              title="Livestream"
+              result={livestreamResult}
+              params={params}
+              cursorParam="livestream_cursor"
+              sort={sort}
+              sortLinks={sortLinks}
+              derivedEnabled={derivedEnabled}
+              returnTo={currentExplorerUrl}
+              hasActiveFilters={activeFilters.length > 0}
+            />
+            {shortsResult.ok && hasComparedShorts ? (
+              <FormatResultSection
+                title="Shorts"
+                result={shortsResult}
+                params={params}
+                cursorParam="short_cursor"
+                sort={sort}
+                sortLinks={sortLinks}
+                derivedEnabled={derivedEnabled}
+                returnTo={currentExplorerUrl}
+                hasActiveFilters={activeFilters.length > 0}
+              />
+            ) : null}
+          </div>
+        ) : combinedResult ? (
+          <ResourceBoundary result={combinedResult}>
+            {(payload) => {
+              const collection = collectionFromPayload(payload);
+              return (
+                <>
+                  <VideoExplorerPagination
+                    collection={collection}
+                    params={params}
+                  />
+                  <VideoExplorerTable
+                    videos={collection.items}
+                    sort={sort}
+                    sortLinks={sortLinks}
+                    derivedEnabled={derivedEnabled}
+                    returnTo={currentExplorerUrl}
+                    hasActiveFilters={activeFilters.length > 0}
+                  />
+                  <VideoExplorerPagination
+                    collection={collection}
+                    params={params}
+                  />
+                </>
+              );
+            }}
+          </ResourceBoundary>
+        ) : null}
+      </Section>
+    </>
+  );
+}
+
+function CollectionStatusLine({
+  results
+}: {
+  results: LoadedVideoResults;
+}) {
+  const result = successfulResults(results)[0];
+  if (!result?.ok) return null;
+  const collection = collectionFromPayload(result.data);
+  const status = collection.collection_status;
+  const collectedAt =
+    status?.database_collected_at ?? collection.data_last_collected ?? null;
+  if (!status && !collectedAt) return null;
+  const state = status?.state ?? "unknown";
+  const statusDetail =
+    status?.status_tooltip ??
+    status?.message ??
+    "This status describes the latest successful public-data collection stored by the service.";
+  return (
+    <div
+      className={`video-collection-status video-collection-status--${state}`}
+      role="status"
+    >
+      <span className="video-collection-status__dot" aria-hidden="true" />
+      <strong>{status?.label ?? "Collection status"}</strong>
+      <span>
+        Data last collected:{" "}
+        {collectedAt && formatPktTimestamp(collectedAt) ? (
+          <>
+            <time dateTime={collectedAt} title={new Date(collectedAt).toISOString()}>
+              {formatPktTimestamp(collectedAt)}
+            </time>{" "}
+            · {relativeTimestamp(collectedAt)}
+          </>
+        ) : (
+          "time unavailable"
+        )}
+      </span>
+      {status?.message ? <span>{status.message}</span> : null}
+      <details className="video-collection-status__details">
+        <summary role="button">
+          <Info aria-hidden="true" />
+          Status details
+        </summary>
+        <p>{statusDetail}</p>
+      </details>
+      <a href={status?.health_path ?? "/system/health"}>System Health</a>
+    </div>
+  );
+}
+
+function FormatResultSection({
+  title,
+  result,
+  params,
+  cursorParam,
+  sort,
+  sortLinks,
+  derivedEnabled,
+  returnTo,
+  hasActiveFilters
+}: {
+  title: string;
+  result: VideoResult;
+  params: SearchParams;
+  cursorParam: string;
+  sort: VideoSort;
+  sortLinks: Partial<Record<VideoSort, string>>;
+  derivedEnabled: boolean;
+  returnTo: string;
+  hasActiveFilters: boolean;
+}) {
+  return (
+    <section className="format-result-section" aria-labelledby={`${cursorParam}-title`}>
+      <ResourceBoundary result={result}>
+        {(payload) => {
+          const collection = collectionFromPayload(payload);
+          const count = collection.total ?? collection.items.length;
+          return (
+            <>
+              <header className="format-result-section__header">
+                <h3 id={`${cursorParam}-title`}>{title}</h3>
+                <span>{count} videos</span>
+              </header>
+              <VideoExplorerPagination
+                collection={collection}
+                params={params}
+                cursorParam={cursorParam}
+                label={`${title} videos`}
+              />
+              <VideoExplorerTable
+                videos={collection.items}
+                emptyTitle={`No ${title.toLocaleLowerCase()} videos match this view`}
+                sort={sort}
+                sortLinks={sortLinks}
+                derivedEnabled={derivedEnabled}
+                returnTo={returnTo}
+                hasActiveFilters={hasActiveFilters}
+              />
+              <VideoExplorerPagination
+                collection={collection}
+                params={params}
+                cursorParam={cursorParam}
+                label={`${title} videos`}
+              />
+            </>
+          );
+        }}
+      </ResourceBoundary>
+    </section>
+  );
+}

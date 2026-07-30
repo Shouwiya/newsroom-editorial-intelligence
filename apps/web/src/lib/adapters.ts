@@ -1,0 +1,820 @@
+import type {
+  Alert,
+  AnalysisFinding,
+  ChannelDetail,
+  Development,
+  EditorialNote,
+  Freshness,
+  Opportunity,
+  Provenance,
+  Recommendation,
+  ReportDetail,
+  ServiceHealth,
+  SystemStatus,
+  TodayDashboard,
+  Topic,
+  TrendPoint,
+  VideoDetail
+} from "@/lib/types";
+
+type RecordValue = Record<string, unknown>;
+
+function record(value: unknown): RecordValue {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as RecordValue)
+    : {};
+}
+
+function text(value: unknown): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function number(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function boolean(value: unknown): boolean | undefined {
+  return typeof value === "boolean" ? value : undefined;
+}
+
+function list(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function display(value: unknown): string {
+  const source = text(value) ?? "unknown";
+  return source.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function detail(value: unknown): string | undefined {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (Array.isArray(value)) return value.map(detail).filter(Boolean).join(", ") || undefined;
+  if (value && typeof value === "object") {
+    return Object.entries(value)
+      .map(([key, item]) => `${display(key)}: ${detail(item) ?? "not supplied"}`)
+      .join("; ");
+  }
+  return undefined;
+}
+
+function freshness(value: unknown, fallback?: RecordValue): Freshness {
+  const source = record(value);
+  const rawState =
+    text(source.state) ??
+    text(source.status) ??
+    text(fallback?.freshness_status) ??
+    "unknown";
+  const states: Record<string, Freshness["state"]> = {
+    fresh: "fresh",
+    delayed: "delayed",
+    degraded: "delayed",
+    stale: "stale",
+    never_collected: "unknown",
+    unknown: "unknown"
+  };
+  return {
+    state: states[rawState] ?? "unknown",
+    observed_at:
+      text(source.observed_at) ??
+      text(source.last_updated) ??
+      text(fallback?.last_successfully_refreshed_at) ??
+      text(fallback?.last_successfully_refreshed) ??
+      null,
+    age_seconds: number(source.age_seconds) ?? null,
+    coverage_percent: number(source.coverage_percent) ?? null,
+    message: text(source.message) ?? null
+  };
+}
+
+function provenance(value: unknown, fallback?: RecordValue): Provenance {
+  const source = record(value);
+  return {
+    source:
+      text(source.source) ??
+      text(fallback?.provenance) ??
+      "Source metadata unavailable",
+    observation_window: text(source.observation_window) ?? null,
+    last_updated:
+      text(source.last_updated) ??
+      text(fallback?.last_metadata_refresh_at) ??
+      text(fallback?.updated_at) ??
+      null,
+    sample_size: number(source.sample_size) ?? null,
+    confidence: text(source.confidence) ?? number(source.confidence) ?? null,
+    limitation: text(source.limitation) ?? null,
+    definition: text(source.definition) ?? null,
+    model_version: text(source.model_version) ?? null,
+    estimated: boolean(source.estimated)
+  };
+}
+
+function thumbnail(value: unknown): string | undefined {
+  if (typeof value === "string") return value;
+  const source = record(value);
+  for (const key of ["maxres", "standard", "high", "medium", "default"]) {
+    const candidate = source[key];
+    if (typeof candidate === "string") return candidate;
+    const url = text(record(candidate).url);
+    if (url) return url;
+  }
+  return text(source.url);
+}
+
+function adaptCollection(
+  payload: unknown,
+  adaptItem: (item: unknown) => unknown
+): unknown {
+  if (Array.isArray(payload)) return payload.map(adaptItem);
+  const source = record(payload);
+  if (Array.isArray(source.items)) {
+    return { ...source, items: source.items.map(adaptItem) };
+  }
+  return payload;
+}
+
+function adaptChannel(value: unknown): ChannelDetail {
+  const source = record(value);
+  const rawBestVideo = record(source.best_video);
+  const adaptedBestVideo = Object.keys(rawBestVideo).length
+    ? adaptVideo({
+        ...rawBestVideo,
+        synthetic: boolean(rawBestVideo.synthetic) ?? boolean(source.synthetic)
+      })
+    : null;
+  const rawFreshness = source.freshness ?? {
+    state: source.freshness_status,
+    observed_at: source.last_successfully_refreshed_at
+  };
+  return {
+    ...source,
+    id: (text(source.id) ?? number(source.id) ?? text(source.channel_id) ?? "unknown") as string,
+    youtube_channel_id: text(source.youtube_channel_id) ?? null,
+    name: text(source.name) ?? text(source.channel_name) ?? "Unnamed monitored channel",
+    handle: text(source.handle) ?? null,
+    thumbnail_url: text(source.thumbnail_url) ?? null,
+    is_owned: boolean(source.is_owned) ?? text(source.kind) === "owned",
+    priority_tier: text(source.priority_tier) ?? text(source.priority) ?? null,
+    active: boolean(source.active) ?? boolean(source.is_active),
+    upload_count: number(source.upload_count) ?? number(source.video_count) ?? null,
+    latest_sampled_views: number(source.latest_sampled_views) ?? null,
+    report_period_views:
+      number(source.report_period_views) ?? number(source.observed_views) ?? null,
+    median_relative_performance: number(source.median_relative_performance) ?? null,
+    largest_acceleration: number(source.largest_acceleration) ?? null,
+    strongest_topic: text(source.strongest_topic) ?? null,
+    cadence: text(source.cadence) ?? null,
+    period_change: number(source.period_change) ?? null,
+    momentum: text(source.momentum) ?? null,
+    freshness: freshness(rawFreshness, source),
+    best_video: adaptedBestVideo
+      ? {
+          id: adaptedBestVideo.id,
+          title: adaptedBestVideo.title,
+          thumbnail_url: adaptedBestVideo.thumbnail_url
+        }
+      : null,
+    description: text(source.description) ?? null,
+    youtube_url: text(source.youtube_url) ?? null,
+    subscriber_count: number(source.subscriber_count) ?? null,
+    total_view_count: number(source.total_view_count) ?? null,
+    total_video_count: number(source.total_video_count) ?? number(source.video_count) ?? null,
+    first_seen: text(source.first_seen) ?? text(source.created_at) ?? null,
+    last_successfully_refreshed:
+      text(source.last_successfully_refreshed) ??
+      text(source.last_successfully_refreshed_at) ??
+      null,
+    performance_timeline: list(source.performance_timeline).map(adaptTrend),
+    recurring_topics: list(source.recurring_topics).map(adaptTopic),
+    title_patterns: list(source.title_patterns) as ChannelDetail["title_patterns"],
+    thumbnail_patterns: list(source.thumbnail_patterns) as ChannelDetail["thumbnail_patterns"],
+    strong_publication_windows: list(
+      source.strong_publication_windows
+    ) as ChannelDetail["strong_publication_windows"],
+    recent_winners: list(source.recent_winners).map(adaptVideo),
+    recent_losers: list(source.recent_losers).map(adaptVideo),
+    limitations: list(source.limitations).flatMap((item) => (text(item) ? [text(item)!] : []))
+  };
+}
+
+function adaptTrend(value: unknown): TrendPoint {
+  const source = record(value);
+  return {
+    timestamp:
+      text(source.timestamp) ?? text(source.observed_at) ?? text(source.calculated_at) ?? "",
+    value:
+      number(source.value) ??
+      number(source.view_count) ??
+      number(source.views) ??
+      null,
+    ...("views" in source || "view_count" in source
+      ? { views: number(source.views) ?? number(source.view_count) ?? null }
+      : {}),
+    ...("likes" in source || "like_count" in source
+      ? { likes: number(source.likes) ?? number(source.like_count) ?? null }
+      : {}),
+    ...("comments" in source || "comment_count" in source
+      ? {
+          comments:
+            number(source.comments) ?? number(source.comment_count) ?? null
+        }
+      : {}),
+    baseline: number(source.baseline) ?? number(source.expected_views) ?? null,
+    lower_bound: number(source.lower_bound) ?? null,
+    upper_bound: number(source.upper_bound) ?? null,
+    estimated: boolean(source.estimated)
+  };
+}
+
+function adaptVideo(value: unknown): VideoDetail {
+  const outer = record(value);
+  const source = Object.keys(record(outer.video)).length ? { ...record(outer.video), metric: outer.metric } : outer;
+  const metric = record(source.metric);
+  const publicObservations = record(source.public_observations);
+  const observationCurrent = record(publicObservations.current);
+  const observationChanges = record(publicObservations.changes);
+  const observationInterval = record(
+    publicObservations.interval ?? source.observation_interval
+  );
+  const sourceCorrections = record(publicObservations.source_corrections);
+  const ageHours = number(metric.video_age_hours);
+  return {
+    ...source,
+    id: (text(source.id) ?? number(source.id) ?? text(source.video_id) ?? "unknown") as string,
+    youtube_video_id: text(source.youtube_video_id) ?? null,
+    title: text(source.title) ?? "Untitled monitored video",
+    description: text(source.description) ?? null,
+    channel_id: (text(source.channel_id) ?? number(source.channel_id) ?? null) as string | null,
+    channel_name:
+      text(source.channel_name) ?? text(record(source.channel).name) ?? "Monitored channel",
+    youtube_url: text(source.youtube_url) ?? null,
+    thumbnail_url:
+      boolean(source.synthetic) === true
+        ? "/demo-thumbnail.svg"
+        : text(source.thumbnail_url) ?? thumbnail(source.thumbnails) ?? null,
+    published_at: text(source.published_at) ?? null,
+    age_seconds:
+      number(source.age_seconds) ?? (ageHours === undefined ? null : ageHours * 3600),
+    views: number(source.views) ?? number(source.view_count) ?? null,
+    likes: number(source.likes) ?? number(source.like_count) ?? null,
+    comments: number(source.comments) ?? number(source.comment_count) ?? null,
+    views_gained:
+      number(source.views_gained) ?? number(observationChanges.views) ?? null,
+    likes_change:
+      number(source.likes_change) ?? number(observationChanges.likes) ?? null,
+    comments_change:
+      number(source.comments_change) ?? number(observationChanges.comments) ?? null,
+    average_views_per_hour:
+      number(source.average_views_per_hour) ??
+      number(publicObservations.average_views_per_hour) ??
+      null,
+    observation_count:
+      number(source.observation_count) ??
+      number(publicObservations.observation_count) ??
+      null,
+    observation_state:
+      text(source.observation_state) ?? text(publicObservations.state) ?? null,
+    first_collected_at: text(source.first_collected_at) ?? null,
+    last_successfully_refreshed_at:
+      text(source.last_successfully_refreshed_at) ?? null,
+    observation_interval: Object.keys(observationInterval).length
+      ? {
+          from: text(observationInterval.from) ?? null,
+          to: text(observationInterval.to) ?? null,
+          hours: number(observationInterval.hours) ?? null
+        }
+      : null,
+    public_observations: Object.keys(publicObservations).length
+      ? {
+          state: text(publicObservations.state) ?? null,
+          message: text(publicObservations.message) ?? null,
+          observation_count: number(publicObservations.observation_count) ?? null,
+          observations_used: number(publicObservations.observations_used) ?? null,
+          current: {
+            views: number(observationCurrent.views) ?? null,
+            likes: number(observationCurrent.likes) ?? null,
+            comments: number(observationCurrent.comments) ?? null
+          },
+          changes: {
+            views: number(observationChanges.views) ?? null,
+            likes: number(observationChanges.likes) ?? null,
+            comments: number(observationChanges.comments) ?? null
+          },
+          average_views_per_hour:
+            number(publicObservations.average_views_per_hour) ?? null,
+          interval: {
+            from: text(observationInterval.from) ?? null,
+            to: text(observationInterval.to) ?? null,
+            hours: number(observationInterval.hours) ?? null
+          },
+          classifications: record(publicObservations.classifications) as Record<
+            string,
+            string | boolean | null
+          >,
+          change_classification: record(
+            publicObservations.change_classification
+          ) as Record<string, string | null>,
+          source: text(publicObservations.source) ?? null,
+          decrease_semantics: text(publicObservations.decrease_semantics) ?? null,
+          calculation_notice: text(publicObservations.calculation_notice) ?? null,
+          source_corrections: {
+            views: boolean(sourceCorrections.views),
+            likes: boolean(sourceCorrections.likes),
+            comments: boolean(sourceCorrections.comments)
+          }
+        }
+      : null,
+    recent_velocity:
+      number(source.recent_velocity) ?? number(metric.recent_view_velocity) ?? null,
+    acceleration:
+      number(source.acceleration) ?? number(metric.view_acceleration) ?? null,
+    relative_performance:
+      number(source.relative_performance) ??
+      number(metric.actual_vs_expected_ratio) ??
+      null,
+    performance_percentile:
+      number(source.performance_percentile) ??
+      number(metric.performance_percentile) ??
+      null,
+    momentum:
+      text(source.momentum) ?? text(metric.momentum_status) ?? "insufficient_data",
+    topic: text(source.topic) ?? null,
+    topic_id: (text(source.topic_id) ?? number(source.topic_id) ?? null) as string | null,
+    duration_seconds: number(source.duration_seconds) ?? null,
+    format: text(source.format) ?? text(source.video_type) ?? null,
+    live_status: text(source.live_status) ?? null,
+    availability_status: text(source.availability_status) ?? null,
+    freshness: freshness(source.freshness, {
+      last_successfully_refreshed_at:
+        source.last_metadata_refresh_at ?? source.updated_at,
+      freshness_status: source.freshness_status
+    }),
+    provenance: provenance(
+      Object.keys(record(source.provenance_detail)).length
+        ? source.provenance_detail
+        : source.provenance,
+      { ...source, provenance: source.raw_provenance }
+    ),
+    timeline: list(source.timeline).map(adaptTrend),
+    comparables: list(source.comparables).map(adaptVideo),
+    title_analysis: list(source.title_analysis).map(adaptFinding),
+    thumbnail_analysis: list(source.thumbnail_analysis).map(adaptFinding),
+    performance_explanation: list(source.performance_explanation).map(adaptFinding),
+    model_explanation: list(source.model_explanation).map(adaptFinding),
+    editorial_notes: list(source.editorial_notes).map(adaptEditorialNote),
+    recommendation_opportunities: list(source.recommendation_opportunities).map(
+      adaptRecommendation
+    ),
+    limitations: list(source.limitations).flatMap((item) => (text(item) ? [text(item)!] : []))
+  };
+}
+
+function adaptEditorialNote(value: unknown): EditorialNote {
+  const source = record(value);
+  const authorSource = record(source.author);
+  const ownerSource = record(source.action_owner);
+  const authorName =
+    text(authorSource.name) ??
+    text(source.author_name) ??
+    (typeof source.author === "string" ? source.author : null) ??
+    "Unknown user";
+  const completedAt = text(source.completed_at) ?? null;
+  return {
+    id: (text(source.id) ?? number(source.id) ?? "unknown") as string,
+    video_id: (text(source.video_id) ?? text(source.object_id) ?? null) as string | null,
+    author: {
+      id: (text(authorSource.id) ?? text(source.author_user_id) ?? "unknown") as string,
+      name: authorName
+    },
+    note: text(source.note) ?? "",
+    mentioned_user_ids: list(source.mentioned_user_ids).flatMap((item) => {
+      const identifier = text(item) ?? number(item);
+      return identifier === undefined ? [] : [identifier];
+    }),
+    action_owner: Object.keys(ownerSource).length
+      ? {
+          id: (text(ownerSource.id) ?? "unknown") as string,
+          name: text(ownerSource.name) ?? "Unknown user"
+        }
+      : null,
+    created_at: text(source.created_at) ?? null,
+    updated_at: text(source.updated_at) ?? null,
+    deadline: text(source.deadline) ?? null,
+    completed_at: completedAt,
+    completion_state:
+      text(source.completion_state) ?? (completedAt ? "completed" : "open")
+  };
+}
+
+function adaptFinding(value: unknown): AnalysisFinding {
+  const source = record(value);
+  return {
+    label: text(source.label) ?? text(source.name) ?? "Analytical finding",
+    finding:
+      text(source.finding) ??
+      text(source.detail) ??
+      text(source.reason) ??
+      detail(source.explanation) ??
+      "No explanatory text supplied.",
+    contribution: number(source.contribution) ?? null,
+    confidence: text(source.confidence) ?? number(source.confidence) ?? null,
+    limitation: text(source.limitation) ?? null
+  };
+}
+
+function adaptTopic(value: unknown): Topic {
+  const source = record(value);
+  return {
+    ...source,
+    id: (text(source.id) ?? number(source.id) ?? text(source.topic_id) ?? "unknown") as string,
+    label:
+      text(source.label) ??
+      text(source.canonical_label) ??
+      text(source.topic) ??
+      "Unlabelled topic",
+    state: text(source.state) ?? null,
+    first_seen: text(source.first_seen) ?? text(source.active_from) ?? null,
+    covering_channels: number(source.covering_channels) ?? null,
+    monitored_attention: number(source.monitored_attention) ?? null,
+    saturation: number(source.saturation) ?? null,
+    top_angle: text(source.top_angle) ?? null,
+    gnn_coverage_status: text(source.gnn_coverage_status) ?? null,
+    available_gap: text(source.available_gap) ?? null,
+    useful_until: text(source.useful_until) ?? text(source.active_until) ?? null,
+    relative_performance: number(source.relative_performance) ?? null,
+    timeline: list(source.timeline).map(adaptTrend),
+    provenance: source.provenance ? provenance(source.provenance, source) : null
+  };
+}
+
+function evidenceItems(value: unknown): Recommendation["evidence"] {
+  if (Array.isArray(value)) {
+    return value.map((item, index) => {
+      const source = record(item);
+      return {
+        label: text(source.label) ?? `Evidence ${index + 1}`,
+        value: text(source.value) ?? number(source.value) ?? null,
+        detail: text(source.detail) ?? detail(item) ?? null,
+        source: text(source.source) ?? null
+      };
+    });
+  }
+  return Object.entries(record(value)).map(([key, item]) => ({
+    label: display(key),
+    detail: detail(item) ?? null,
+    source: "Recommendation evidence payload"
+  }));
+}
+
+function adaptRecommendation(value: unknown): Recommendation {
+  const source = record(value);
+  const action = text(source.suggested_action) ?? text(source.action);
+  return {
+    ...source,
+    id: (text(source.id) ?? number(source.id) ?? text(source.recommendation_id) ?? "unknown") as string,
+    type: text(source.type) ?? text(source.recommendation_type) ?? null,
+    topic: text(source.topic) ?? text(source.topic_id) ?? null,
+    title: text(source.title) ?? action ?? "Recommendation awaiting detail",
+    what_is_happening: text(source.what_is_happening) ?? null,
+    why_it_matters: text(source.why_it_matters) ?? null,
+    suggested_action: action ?? null,
+    suggested_execution: text(source.suggested_execution) ?? null,
+    suggested_titles: list(source.suggested_titles) as Recommendation["suggested_titles"],
+    thumbnail_direction: text(source.thumbnail_direction) ?? null,
+    format_recommendation: text(source.format_recommendation) ?? null,
+    publication_window:
+      text(source.publication_window) ??
+      text(source.suggested_publication_window) ??
+      null,
+    generated_at: text(source.generated_at) ?? null,
+    valid_until: text(source.valid_until) ?? text(source.deadline) ?? null,
+    confidence: text(source.confidence) ?? number(source.confidence) ?? null,
+    expected_range: text(source.expected_range) ?? null,
+    risks: list(source.risks).flatMap((item) => (text(item) ? [text(item)!] : [])),
+    limitations: list(source.limitations).flatMap((item) => (text(item) ? [text(item)!] : [])),
+    evidence: evidenceItems(source.evidence ?? source.evidence_sample),
+    success_measurement: text(source.success_measurement) ?? null,
+    status: text(source.status) ?? null,
+    priority: text(source.priority) ?? null,
+    assigned_user:
+      text(source.assigned_user) ?? text(source.assigned_user_id) ?? null,
+    deadline: text(source.deadline) ?? text(source.valid_until) ?? null,
+    linked_video_id:
+      (text(source.linked_video_id) ?? number(source.linked_video_id) ?? null) as string | null
+  };
+}
+
+function adaptAlert(value: unknown): Alert {
+  const source = record(value);
+  const resolved = text(source.resolved_at);
+  const acknowledged = text(source.acknowledged_at);
+  return {
+    ...source,
+    id: (text(source.id) ?? number(source.id) ?? text(source.alert_id) ?? "unknown") as string,
+    alert_type: text(source.alert_type) ?? text(source.type) ?? null,
+    title: text(source.title) ?? display(source.alert_type ?? source.type ?? "Alert"),
+    severity: text(source.severity) ?? null,
+    trigger: text(source.trigger) ?? text(source.trigger_value) ?? null,
+    evidence: detail(source.evidence) ?? null,
+    comparison: text(record(source.evidence).comparison) ?? null,
+    recommended_action: text(source.recommended_action) ?? null,
+    created_at: text(source.created_at) ?? null,
+    acknowledged_at: acknowledged ?? null,
+    assigned_user:
+      text(source.assigned_user) ?? text(source.assigned_user_id) ?? null,
+    resolved_at: resolved ?? null,
+    status: resolved ? "resolved" : acknowledged ? "acknowledged" : "active",
+    channel_id: (text(source.channel_id) ?? number(source.channel_id) ?? null) as string | null,
+    video_id: (text(source.video_id) ?? number(source.video_id) ?? null) as string | null
+  };
+}
+
+function adaptReport(value: unknown): ReportDetail {
+  const source = record(value);
+  const content = {
+    ...source,
+    ...record(source.raw_content),
+    ...record(source.content)
+  };
+  const methodology = record(content.methodology);
+  const briefing = content.executive_briefing;
+  const synthetic = record(content.synthetic_data);
+  const presentedFreshness = record(source.freshness);
+  const normalizedPresentedFreshness = freshness(presentedFreshness);
+  const dataFreshness = record(source.data_freshness);
+  const neverRefreshed = number(dataFreshness.channels_never_refreshed) ?? 0;
+  return {
+    ...source,
+    id: (text(source.id) ?? number(source.id) ?? "unknown") as string,
+    report_type: text(source.report_type) ?? "report",
+    coverage_start:
+      text(source.coverage_start) ?? text(record(content.coverage_window).start) ?? null,
+    coverage_end:
+      text(source.coverage_end) ?? text(record(content.coverage_window).end) ?? null,
+    generated_at: text(source.generated_at) ?? null,
+    freshness: {
+      state:
+        normalizedPresentedFreshness.state !== "unknown"
+          ? normalizedPresentedFreshness.state
+          : neverRefreshed > 0
+          ? "stale"
+          : text(dataFreshness.oldest_channel_refresh)
+            ? "fresh"
+            : "unknown",
+      observed_at:
+        normalizedPresentedFreshness.observed_at ??
+        text(dataFreshness.oldest_channel_refresh) ??
+        null,
+      message:
+        normalizedPresentedFreshness.message ??
+        (neverRefreshed > 0
+          ? `${neverRefreshed} active channels had never refreshed when this report was generated.`
+          : null)
+    },
+    status: text(source.status) ?? null,
+    delivery_status: text(source.delivery_status) ?? null,
+    version: text(source.version) ?? null,
+    html_url: text(source.html_url) ?? text(source.html_location) ?? null,
+    pdf_url: text(source.pdf_url) ?? text(source.pdf_location) ?? null,
+    csv_url: text(source.csv_url) ?? null,
+    title: text(source.title) ?? `${display(source.report_type)} editorial intelligence`,
+    executive_briefing:
+      typeof briefing === "string"
+        ? [{ id: "coverage-summary", title: "Coverage summary", summary: briefing }]
+        : list(briefing).map(adaptDevelopment),
+    competitor_scoreboard: list(content.competitor_scoreboard).map(adaptChannel),
+    top_videos: list(content.top_videos).map(adaptVideo),
+    winner_findings: list(content.winner_findings).map(adaptFinding),
+    owned_metrics: list(content.owned_metrics) as ReportDetail["owned_metrics"],
+    missed_opportunities: list(content.missed_opportunities).map(adaptOpportunity),
+    saturated_topics: list(content.saturated_topics).map(adaptTopic),
+    recommended_actions: list(content.recommended_actions).map(adaptRecommendation),
+    synthetic_data: {
+      present: boolean(synthetic.present) ?? false,
+      label: text(synthetic.label) ?? null,
+      mixed_with_live: boolean(synthetic.mixed_with_live),
+      warning: text(synthetic.warning) ?? null
+    },
+    methodology: Object.keys(methodology).length
+      ? [
+          {
+            source: "GNN report methodology",
+            definition: text(methodology.views_definition) ?? null,
+            observation_window: "Report coverage window",
+            model_version: text(methodology.version) ?? null,
+            limitation: list(methodology.limitations).map(detail).filter(Boolean).join(" ") || null,
+            confidence: text(synthetic.label) ?? null
+          }
+        ]
+      : [],
+    recipients: list(source.recipients).flatMap((item) => (text(item) ? [text(item)!] : []))
+  };
+}
+
+function adaptDevelopment(value: unknown): Development {
+  const source = record(value);
+  const velocity = number(source.recent_view_velocity);
+  return {
+    id: (text(source.id) ?? number(source.id) ?? text(source.video_id) ?? "unknown") as string,
+    title: text(source.title) ?? "Development awaiting detail",
+    summary:
+      text(source.summary) ??
+      ([
+        text(source.channel_name),
+        text(source.momentum) ? `Momentum: ${display(source.momentum)}` : undefined,
+        velocity === undefined ? undefined : `Recent velocity: ${velocity.toLocaleString("en")}/h`
+      ]
+        .filter(Boolean)
+        .join(" · ") || null),
+    why_it_matters: text(source.why_it_matters) ?? null,
+    action: text(source.action) ?? null,
+    useful_until: text(source.useful_until) ?? null,
+    confidence: text(source.confidence) ?? number(source.confidence) ?? null,
+    limitation: text(source.limitation) ?? null,
+    status: text(source.status) ?? text(source.momentum) ?? null,
+    topic_id: (text(source.topic_id) ?? number(source.topic_id) ?? null) as string | null
+  };
+}
+
+function adaptOpportunity(value: unknown): Opportunity {
+  const source = record(value);
+  return {
+    id: (text(source.id) ?? number(source.id) ?? text(source.topic_id) ?? "unknown") as string,
+    topic_id: (text(source.topic_id) ?? number(source.topic_id) ?? null) as string | null,
+    topic: text(source.topic) ?? text(source.label) ?? "Unlabelled topic",
+    state: text(source.state) ?? null,
+    gap: text(source.gap) ?? text(source.available_gap) ?? null,
+    evidence: detail(source.evidence) ?? null,
+    action: text(source.action) ?? text(source.recommended_action) ?? null,
+    useful_until: text(source.useful_until) ?? null,
+    covering_channels: number(source.covering_channels) ?? null,
+    relative_performance: number(source.relative_performance) ?? null,
+    confidence: text(source.confidence) ?? number(source.confidence) ?? null
+  };
+}
+
+function adaptToday(value: unknown): TodayDashboard {
+  const source = record(value);
+  const window = record(source.report_window ?? source.window);
+  const freshnessSource = record(source.freshness ?? source.data_freshness);
+  const staleChannels = number(freshnessSource.stale_channel_count);
+  return {
+    data_mode: text(source.data_mode) as TodayDashboard["data_mode"],
+    fixture_version: text(source.fixture_version) ?? null,
+    generated_at: text(source.generated_at) ?? text(window.end) ?? null,
+    report_window: {
+      start: text(window.start) ?? null,
+      end: text(window.end) ?? null,
+      label: text(window.label) ?? null,
+      timezone: text(window.timezone) ?? null
+    },
+    freshness: {
+      state:
+        text(freshnessSource.state) === "stale" || (staleChannels ?? 0) > 0
+          ? "stale"
+          : text(window.end)
+            ? "fresh"
+            : "unknown",
+      observed_at: text(freshnessSource.observed_at) ?? text(window.end) ?? null,
+      message:
+        staleChannels === undefined
+          ? text(freshnessSource.message) ?? null
+          : `${staleChannels} monitored channels are stale.`
+    },
+    quota_state: text(source.quota_state) as TodayDashboard["quota_state"],
+    top_developments: list(source.top_developments).map(adaptDevelopment),
+    opportunities: list(source.opportunities).map(adaptOpportunity),
+    recommended_actions: list(source.recommended_actions).map(adaptRecommendation),
+    owned_metrics: list(source.owned_metrics) as TodayDashboard["owned_metrics"],
+    competitor_momentum: list(source.competitor_momentum).map(adaptChannel),
+    topic_saturation: list(source.topic_saturation).map(adaptTopic),
+    alerts: list(source.alerts ?? source.active_alerts).map(adaptAlert),
+    recent_outcomes: list(source.recent_outcomes) as TodayDashboard["recent_outcomes"]
+  };
+}
+
+function adaptSystem(value: unknown): SystemStatus {
+  const source = record(value);
+  const services: ServiceHealth[] = [];
+  for (const name of ["database", "redis", "collector", "reports"]) {
+    const item = record(source[name]);
+    if (Object.keys(item).length) {
+      services.push({
+        name: display(name),
+        status:
+          text(item.status) === "ready" || text(item.status) === "available"
+            ? "healthy"
+            : text(item.status) ?? "unknown",
+        last_success: text(item.last_success) ?? null,
+        heartbeat_at: text(item.observed_at) ?? null,
+        detail: text(item.note) ?? detail(item.details) ?? null
+      });
+    }
+  }
+  for (const [name, rawHeartbeat] of Object.entries(record(source.heartbeats))) {
+    const item = record(rawHeartbeat);
+    services.push({
+      name: display(name),
+      status: text(item.status) ?? "unknown",
+      heartbeat_at: text(item.observed_at) ?? null,
+      detail: detail(item.details) ?? null
+    });
+  }
+  const collector = record(source.collector);
+  const reports = record(source.reports);
+  return {
+    generated_at: text(source.generated_at) ?? text(source.observed_at) ?? null,
+    overall_status:
+      text(source.overall_status) ??
+      (text(source.overall) === "operational" ? "healthy" : text(source.overall)) ??
+      "unknown",
+    services,
+    collector_last_success:
+      text(source.collector_last_success) ?? text(collector.last_success) ?? null,
+    report_last_success:
+      text(source.report_last_success) ?? text(reports.last_success) ?? null,
+    queue_depth: number(source.queue_depth) ?? null,
+    error_rate: number(source.error_rate) ?? null,
+    failed_jobs: number(source.failed_jobs) ?? null,
+    stale_channels:
+      number(source.stale_channels) ?? number(collector.stale_channels) ?? null,
+    backup_status: source.backup_status as SystemStatus["backup_status"],
+    model_status: source.model_status as SystemStatus["model_status"]
+  };
+}
+
+function adaptExplanation(value: unknown): { findings: AnalysisFinding[] } {
+  const source = record(value);
+  if (Array.isArray(value)) return { findings: value.map(adaptFinding) };
+  if (Array.isArray(source.findings)) return { findings: source.findings.map(adaptFinding) };
+  if (source.metric) {
+    const metric = record(source.metric);
+    return {
+      findings: [
+        {
+          label: "Transparent performance baseline",
+          finding:
+            detail(metric.explanation) ??
+            `Momentum: ${display(metric.momentum_status)}. Stored values are available in the raw metric record.`,
+          confidence: text(metric.confidence) ?? null,
+          limitation:
+            "This explanation uses public snapshots and does not include competitor CTR, retention, or watch time."
+        }
+      ]
+    };
+  }
+  if (source.reason) {
+    return {
+      findings: [
+        {
+          label: "Calculation status",
+          finding: text(source.reason) ?? "No calculation is available.",
+          limitation: text(source.provenance)
+            ? `Source scope: ${text(source.provenance)}.`
+            : null
+        }
+      ]
+    };
+  }
+  return { findings: [] };
+}
+
+export function adaptApiPayload(path: string, payload: unknown): unknown {
+  const normalizedPath = `/${path.replace(/^\/+/, "").split("?")[0]}`;
+  if (normalizedPath === "/dashboard/today") return adaptToday(payload);
+  if (/^\/videos\/[^/]+\/timeline$/.test(normalizedPath)) {
+    return list(payload).map(adaptTrend);
+  }
+  if (/^\/videos\/[^/]+\/comparables$/.test(normalizedPath)) {
+    const source = record(payload);
+    return { ...source, items: list(source.items).map(adaptVideo) };
+  }
+  if (/^\/videos\/[^/]+\/explanation$/.test(normalizedPath)) {
+    return adaptExplanation(payload);
+  }
+  if (/^\/videos\/[^/]+\/notes$/.test(normalizedPath)) {
+    return Array.isArray(payload)
+      ? payload.map(adaptEditorialNote)
+      : adaptEditorialNote(payload);
+  }
+  if (/^\/videos\/[^/]+\/notes\/[^/]+$/.test(normalizedPath)) {
+    return adaptEditorialNote(payload);
+  }
+  if (/^\/channels\/[^/]+\/videos$/.test(normalizedPath)) {
+    return adaptCollection(payload, adaptVideo);
+  }
+  if (normalizedPath === "/channels") return adaptCollection(payload, adaptChannel);
+  if (/^\/channels\/[^/]+$/.test(normalizedPath)) return adaptChannel(payload);
+  if (normalizedPath === "/videos") return adaptCollection(payload, adaptVideo);
+  if (/^\/videos\/[^/]+$/.test(normalizedPath)) return adaptVideo(payload);
+  if (normalizedPath === "/topics") return adaptCollection(payload, adaptTopic);
+  if (/^\/topics\/[^/]+$/.test(normalizedPath)) return adaptTopic(payload);
+  if (normalizedPath === "/recommendations") {
+    return adaptCollection(payload, adaptRecommendation);
+  }
+  if (normalizedPath === "/reports") return adaptCollection(payload, adaptReport);
+  if (/^\/reports\/[^/]+$/.test(normalizedPath)) return adaptReport(payload);
+  if (normalizedPath === "/alerts") return adaptCollection(payload, adaptAlert);
+  if (normalizedPath === "/system/status") return adaptSystem(payload);
+  return payload;
+}

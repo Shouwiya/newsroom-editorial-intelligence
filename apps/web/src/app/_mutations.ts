@@ -1,0 +1,506 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { apiMutation } from "@/lib/api";
+
+export interface MutationState {
+  status: "idle" | "success" | "error";
+  message: string;
+  correlationId?: string;
+}
+
+function requiredString(formData: FormData, key: string): string | null {
+  const value = formData.get(key);
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+function exactString(formData: FormData, key: string): string | null {
+  const value = formData.get(key);
+  return typeof value === "string" ? value : null;
+}
+
+function failureMessage(result: Awaited<ReturnType<typeof apiMutation<unknown>>>): MutationState {
+  if (result.ok) return { status: "success", message: "Change saved." };
+  return {
+    status: "error",
+    message: result.error.message,
+    correlationId: result.error.correlationId
+  };
+}
+
+export async function mutateRecommendation(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const id = requiredString(formData, "id");
+  const action = requiredString(formData, "action");
+  if (!id || !action || !["accept", "reject", "assign"].includes(action)) {
+    return { status: "error", message: "The recommendation action is invalid." };
+  }
+  const body =
+    action === "assign"
+      ? { user_id: requiredString(formData, "user_id") }
+      : {};
+  const result = await apiMutation<unknown>(
+    `/recommendations/${encodeURIComponent(id)}/${action}`,
+    "POST",
+    body
+  );
+  if (!result.ok) return failureMessage(result);
+  revalidatePath("/recommendations");
+  revalidatePath("/actions");
+  revalidatePath("/");
+  return {
+    status: "success",
+    message: action === "accept" ? "Recommendation accepted." : action === "reject" ? "Recommendation rejected." : "Assignment updated."
+  };
+}
+
+export async function linkRecommendationVideo(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const id = requiredString(formData, "id");
+  const videoId = requiredString(formData, "video_id");
+  if (!id || !videoId || videoId.length < 3 || videoId.length > 128) {
+    return {
+      status: "error",
+      message: "Enter a valid collected video ID (3–128 characters)."
+    };
+  }
+
+  const adoptedElements = (requiredString(formData, "adopted_elements") ?? "")
+    .split(/\r?\n/)
+    .map((value) => value.trim())
+    .filter(Boolean);
+  if (adoptedElements.length > 20) {
+    return {
+      status: "error",
+      message: "Record no more than 20 adopted elements."
+    };
+  }
+
+  const result = await apiMutation<unknown>(
+    `/recommendations/${encodeURIComponent(id)}/link-video`,
+    "POST",
+    {
+      video_id: videoId,
+      adopted_elements: adoptedElements
+    }
+  );
+  if (!result.ok) return failureMessage(result);
+
+  revalidatePath("/recommendations");
+  revalidatePath("/actions");
+  revalidatePath("/");
+  revalidatePath(`/videos/${encodeURIComponent(videoId)}`);
+  return {
+    status: "success",
+    message: "Published video linked. Outcome measurement is now active."
+  };
+}
+
+export async function mutateAlert(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const id = requiredString(formData, "id");
+  const action = requiredString(formData, "action");
+  if (!id || !action || !["acknowledge", "resolve"].includes(action)) {
+    return { status: "error", message: "The alert action is invalid." };
+  }
+  const result = await apiMutation<unknown>(
+    `/alerts/${encodeURIComponent(id)}/${action}`,
+    "POST",
+    {}
+  );
+  if (!result.ok) return failureMessage(result);
+  revalidatePath("/alerts");
+  revalidatePath("/");
+  return {
+    status: "success",
+    message: action === "acknowledge" ? "Alert acknowledged." : "Alert resolved."
+  };
+}
+
+export async function createEditorialNote(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const videoId = requiredString(formData, "video_id");
+  const note = requiredString(formData, "note");
+  const deadlineDate = requiredString(formData, "deadline");
+  if (!videoId || videoId.length > 128) {
+    return { status: "error", message: "The video selection is invalid." };
+  }
+  if (!note) {
+    return { status: "error", message: "Enter a note before saving." };
+  }
+  if (note.length > 10_000) {
+    return {
+      status: "error",
+      message: "Editorial notes cannot exceed 10,000 characters."
+    };
+  }
+
+  let deadline: string | null = null;
+  if (deadlineDate) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(deadlineDate)) {
+      return { status: "error", message: "Enter a valid deadline date." };
+    }
+    const parsedDeadline = new Date(`${deadlineDate}T23:59:59.999Z`);
+    if (
+      Number.isNaN(parsedDeadline.getTime()) ||
+      parsedDeadline.toISOString().slice(0, 10) !== deadlineDate
+    ) {
+      return { status: "error", message: "Enter a valid deadline date." };
+    }
+    deadline = parsedDeadline.toISOString();
+  }
+
+  const result = await apiMutation<unknown>(
+    `/videos/${encodeURIComponent(videoId)}/notes`,
+    "POST",
+    { note, deadline }
+  );
+  if (!result.ok) return failureMessage(result);
+  revalidatePath(`/videos/${encodeURIComponent(videoId)}`);
+  return { status: "success", message: "Editorial note added." };
+}
+
+export async function updateEditorialNote(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const videoId = requiredString(formData, "video_id");
+  const noteId = requiredString(formData, "note_id");
+  const completedValue = requiredString(formData, "completed");
+  if (
+    !videoId ||
+    videoId.length > 128 ||
+    !noteId ||
+    noteId.length > 128 ||
+    !completedValue ||
+    !["true", "false"].includes(completedValue)
+  ) {
+    return { status: "error", message: "The note update is invalid." };
+  }
+
+  const completed = completedValue === "true";
+  const result = await apiMutation<unknown>(
+    `/videos/${encodeURIComponent(videoId)}/notes/${encodeURIComponent(noteId)}`,
+    "PATCH",
+    { completed }
+  );
+  if (!result.ok) return failureMessage(result);
+  revalidatePath(`/videos/${encodeURIComponent(videoId)}`);
+  return {
+    status: "success",
+    message: completed ? "Note marked complete." : "Note reopened."
+  };
+}
+
+export async function triggerCollection(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const channelId = requiredString(formData, "channel_id");
+  if (!channelId) {
+    return {
+      status: "error",
+      message: "Select a configured channel before starting a manual collection."
+    };
+  }
+  const endpoint = `/channels/${encodeURIComponent(channelId)}/refresh`;
+  const result = await apiMutation<unknown>(endpoint, "POST", {});
+  if (!result.ok) return failureMessage(result);
+  revalidatePath("/system/health");
+  revalidatePath("/competitors");
+  redirect(
+    `/competitors/${encodeURIComponent(channelId)}?mutation=collection-queued`
+  );
+}
+
+export async function generateReport(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const reportType = requiredString(formData, "report_type") ?? "daily";
+  const result = await apiMutation<unknown>("/reports/generate", "POST", {
+    report_type: reportType
+  });
+  if (!result.ok) return failureMessage(result);
+  revalidatePath("/reports");
+  return { status: "success", message: "Report generation completed." };
+}
+
+export async function generateRecommendation(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const topic = requiredString(formData, "topic");
+  const verifiedFacts = requiredString(formData, "verified_facts");
+  const editorialAngle = requiredString(formData, "editorial_angle");
+  if (!topic || !verifiedFacts || !editorialAngle) {
+    return {
+      status: "error",
+      message: "Topic, verified facts, and editorial angle are required."
+    };
+  }
+  const result = await apiMutation<unknown>("/recommendations/generate", "POST", {
+    topic,
+    verified_facts: verifiedFacts
+      .split(/\r?\n/)
+      .map((fact) => fact.trim())
+      .filter(Boolean),
+    editorial_angle: editorialAngle,
+    preferred_format: requiredString(formData, "preferred_format"),
+    requested_outputs: ["title_directions", "thumbnail_brief", "publication_window"]
+  });
+  if (!result.ok) return failureMessage(result);
+  revalidatePath("/recommendations");
+  redirect("/recommendations?mutation=recommendation-generated");
+}
+
+export async function updateSettings(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const reportingTime = requiredString(formData, "reporting_time");
+  const reportFrequency = requiredString(formData, "report_frequency") ?? "daily";
+  if (!["daily", "48_hour", "daily_and_48_hour"].includes(reportFrequency)) {
+    return { status: "error", message: "Select a valid report frequency." };
+  }
+  const [hour, minute] = reportingTime?.split(":").map(Number) ?? [];
+  const body = {
+    timezone: requiredString(formData, "timezone"),
+    alert_sensitivity: requiredString(formData, "alert_sensitivity"),
+    report_frequency: reportFrequency,
+    daily_report_hour: Number.isInteger(hour) ? hour : null,
+    daily_report_minute: Number.isInteger(minute) ? minute : null
+  };
+  const result = await apiMutation<unknown>("/settings", "PATCH", body);
+  if (!result.ok) return failureMessage(result);
+  revalidatePath("/settings");
+  revalidatePath("/");
+  return { status: "success", message: "Settings saved." };
+}
+
+export async function changePassword(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const currentPassword = exactString(formData, "current_password");
+  const newPassword = exactString(formData, "new_password");
+  const confirmation = exactString(formData, "confirm_password");
+  if (!currentPassword) {
+    return { status: "error", message: "Enter your current password." };
+  }
+  if (!newPassword || newPassword.length < 12 || newPassword.length > 1024) {
+    return {
+      status: "error",
+      message: "The new password must contain between 12 and 1,024 characters."
+    };
+  }
+  if (newPassword !== confirmation) {
+    return { status: "error", message: "The new password confirmation does not match." };
+  }
+  if (newPassword === currentPassword) {
+    return {
+      status: "error",
+      message: "Choose a new password that differs from the current password."
+    };
+  }
+
+  const result = await apiMutation<unknown>("/auth/change-password", "POST", {
+    current_password: currentPassword,
+    new_password: newPassword
+  });
+  if (!result.ok) return failureMessage(result);
+
+  const cookieStore = await cookies();
+  cookieStore.delete("gnn_access_token");
+  cookieStore.delete("gnn_csrf_token");
+  redirect("/login?password_changed=true");
+}
+
+export async function addChannel(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const youtubeChannelId = requiredString(formData, "youtube_channel_id");
+  const name = requiredString(formData, "name");
+  const kind = requiredString(formData, "kind") ?? "competitor";
+  if (!youtubeChannelId || !name) {
+    return { status: "error", message: "Channel ID and display name are required." };
+  }
+  if (!["competitor", "owned"].includes(kind)) {
+    return { status: "error", message: "Select a valid channel scope." };
+  }
+  const result = await apiMutation<unknown>("/channels", "POST", {
+    youtube_channel_id: youtubeChannelId,
+    name,
+    handle: requiredString(formData, "handle"),
+    kind,
+    priority: requiredString(formData, "priority") ?? "standard",
+    collection_frequency_minutes: 45,
+    is_active: true
+  });
+  if (!result.ok) return failureMessage(result);
+  revalidatePath("/settings");
+  revalidatePath("/competitors");
+  revalidatePath("/onboarding");
+  return {
+    status: "success",
+    message:
+      kind === "owned"
+        ? "GNN public channel added and queued for resolution."
+        : "Competitor added and queued for resolution."
+  };
+}
+
+export async function updateChannel(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const channelId = requiredString(formData, "channel_id");
+  if (!channelId) {
+    return { status: "error", message: "The channel selection is invalid." };
+  }
+
+  const priority = requiredString(formData, "priority");
+  const activeValue = requiredString(formData, "is_active");
+  const body: { priority?: string; is_active?: boolean } = {};
+
+  if (priority) {
+    if (!["high", "standard", "low"].includes(priority)) {
+      return { status: "error", message: "Select a valid monitoring priority." };
+    }
+    body.priority = priority;
+  }
+  if (activeValue) {
+    if (!["true", "false"].includes(activeValue)) {
+      return { status: "error", message: "The monitoring state is invalid." };
+    }
+    body.is_active = activeValue === "true";
+  }
+  if (Object.keys(body).length === 0) {
+    return { status: "error", message: "Choose a channel setting to update." };
+  }
+
+  const result = await apiMutation<unknown>(
+    `/channels/${encodeURIComponent(channelId)}`,
+    "PATCH",
+    body
+  );
+  if (!result.ok) return failureMessage(result);
+
+  revalidatePath("/settings");
+  revalidatePath("/competitors");
+  revalidatePath("/onboarding");
+  revalidatePath(`/competitors/${encodeURIComponent(channelId)}`);
+  return {
+    status: "success",
+    message:
+      body.is_active === true
+        ? "Channel monitoring resumed."
+        : body.is_active === false
+          ? "Channel monitoring paused."
+          : "Channel priority updated."
+  };
+}
+
+export async function updateCompliance(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const publicRetention = Number(requiredString(formData, "public_retention_days") ?? "30");
+  const ownedRetention = Number(requiredString(formData, "owned_retention_days") ?? "30");
+  const metadataRetention = Number(requiredString(formData, "metadata_retention_days") ?? "30");
+  const reviewReference = requiredString(
+    formData,
+    "compliance_review_reference"
+  );
+  const acceptanceControl =
+    requiredString(formData, "compliance_acceptance_control") === "present";
+  const accepted =
+    acceptanceControl &&
+    requiredString(formData, "compliance_accepted") === "true";
+  if (acceptanceControl && accepted && !reviewReference) {
+    return {
+      status: "error",
+      message: "Record the reviewed policy reference before accepting."
+    };
+  }
+  const body = {
+    public_statistics_retention_days: Number.isFinite(publicRetention)
+      ? publicRetention
+      : 30,
+    metadata_retention_days: Number.isFinite(metadataRetention) ? metadataRetention : 30,
+    owned_statistics_retention_days:
+      Number.isFinite(ownedRetention) && ownedRetention >= 30 ? ownedRetention : null,
+    compliance_review_reference: reviewReference,
+    ...(acceptanceControl ? { compliance: { accepted } } : {})
+  };
+  const result = await apiMutation<unknown>("/settings", "PATCH", body);
+  if (!result.ok) return failureMessage(result);
+  revalidatePath("/settings/compliance");
+  revalidatePath("/settings");
+  return {
+    status: "success",
+    message: acceptanceControl
+      ? accepted
+        ? "Compliance settings saved and organization acceptance recorded. This record is not legal advice."
+        : "Compliance settings saved and organization acceptance revoked."
+      : "Retention and review settings saved. The runtime policy gate remains read-only."
+  };
+}
+
+export async function deliverReport(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const reportId = requiredString(formData, "report_id");
+  const recipients = Array.from(
+    new Set(
+      (requiredString(formData, "recipients") ?? "")
+        .split(/[\n,;]+/)
+        .map((value) => value.trim().toLowerCase())
+        .filter(Boolean)
+    )
+  );
+  const validEmail = /^[^\s@]+@[^\s@]+$/;
+  if (!reportId) {
+    return { status: "error", message: "The report selection is invalid." };
+  }
+  if (
+    recipients.length === 0 ||
+    recipients.length > 50 ||
+    recipients.some(
+      (recipient) => recipient.length > 320 || !validEmail.test(recipient)
+    )
+  ) {
+    return {
+      status: "error",
+      message: "Enter between 1 and 50 valid recipient email addresses."
+    };
+  }
+
+  const result = await apiMutation<unknown>(
+    `/reports/${encodeURIComponent(reportId)}/deliver`,
+    "POST",
+    { recipients }
+  );
+  if (!result.ok) return failureMessage(result);
+
+  revalidatePath(`/reports/${encodeURIComponent(reportId)}`);
+  revalidatePath("/reports");
+  return {
+    status: "success",
+    message: `Report delivered to ${recipients.length} ${
+      recipients.length === 1 ? "recipient" : "recipients"
+    }.`
+  };
+}

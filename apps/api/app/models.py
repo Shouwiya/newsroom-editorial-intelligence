@@ -1,0 +1,761 @@
+from __future__ import annotations
+
+from datetime import UTC, date, datetime
+from typing import Any
+from uuid import uuid4
+
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
+    Date,
+    DateTime,
+    Enum,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db import Base
+from app.enums import (
+    AlertSeverity,
+    AvailabilityStatus,
+    ChannelKind,
+    DeliveryStatus,
+    FreshnessStatus,
+    JobStatus,
+    MomentumStatus,
+    PriorityTier,
+    Provenance,
+    RecommendationStatus,
+    ReportStatus,
+    Role,
+    VideoType,
+)
+
+
+def new_id() -> str:
+    return str(uuid4())
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+def enum_type(enum_class: type[Any], name: str) -> Enum:
+    return Enum(
+        enum_class,
+        name=name,
+        native_enum=False,
+        values_callable=lambda values: [member.value for member in values],
+        validate_strings=True,
+    )
+
+
+class TimestampMixin:
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False, index=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+
+class Organization(TimestampMixin, Base):
+    __tablename__ = "organizations"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    slug: Mapped[str] = mapped_column(String(80), unique=True, nullable=False)
+    timezone: Mapped[str] = mapped_column(String(64), default="Asia/Karachi", nullable=False)
+    reporting_schedule: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    branding: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+
+    users: Mapped[list[User]] = relationship(back_populates="organization")
+    channels: Mapped[list[Channel]] = relationship(back_populates="organization")
+
+
+class User(TimestampMixin, Base):
+    __tablename__ = "users"
+    __table_args__ = (
+        UniqueConstraint("email", name="uq_users_email"),
+        Index("ix_users_email", "email"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    organization_id: Mapped[str] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    email: Mapped[str] = mapped_column(String(320), nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(512), nullable=False)
+    role: Mapped[Role] = mapped_column(
+        enum_type(Role, "user_role"), default=Role.VIEWER, nullable=False
+    )
+    authentication_provider: Mapped[str] = mapped_column(
+        String(40), default="local", nullable=False
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    session_version: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        server_default="0",
+        nullable=False,
+    )
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    organization: Mapped[Organization] = relationship(back_populates="users")
+
+
+class Channel(TimestampMixin, Base):
+    __tablename__ = "channels"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "youtube_channel_id", name="uq_channel_org_youtube"),
+        Index("ix_channels_org_kind_active", "organization_id", "kind", "is_active"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    organization_id: Mapped[str] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    youtube_channel_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    handle: Mapped[str | None] = mapped_column(String(120))
+    thumbnail_url: Mapped[str | None] = mapped_column(String(2048))
+    description: Mapped[str | None] = mapped_column(Text)
+    uploads_playlist_id: Mapped[str | None] = mapped_column(String(128))
+    country: Mapped[str | None] = mapped_column(String(8))
+    default_language: Mapped[str | None] = mapped_column(String(24))
+    kind: Mapped[ChannelKind] = mapped_column(
+        enum_type(ChannelKind, "channel_kind"),
+        default=ChannelKind.COMPETITOR,
+        nullable=False,
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    priority: Mapped[PriorityTier] = mapped_column(
+        enum_type(PriorityTier, "priority_tier"),
+        default=PriorityTier.STANDARD,
+        nullable=False,
+    )
+    collection_frequency_minutes: Mapped[int] = mapped_column(Integer, default=45, nullable=False)
+    first_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    last_successfully_refreshed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    freshness_status: Mapped[FreshnessStatus] = mapped_column(
+        enum_type(FreshnessStatus, "freshness_status"),
+        default=FreshnessStatus.NEVER_COLLECTED,
+        nullable=False,
+    )
+    collector_cursor: Mapped[str | None] = mapped_column(String(512))
+    synthetic: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    provenance: Mapped[Provenance] = mapped_column(
+        enum_type(Provenance, "provenance"),
+        default=Provenance.YOUTUBE_PUBLIC,
+        nullable=False,
+    )
+
+    organization: Mapped[Organization] = relationship(back_populates="channels")
+    videos: Mapped[list[Video]] = relationship(
+        back_populates="channel", cascade="all, delete-orphan"
+    )
+    snapshots: Mapped[list[ChannelStatisticSnapshot]] = relationship(
+        back_populates="channel", cascade="all, delete-orphan"
+    )
+
+
+class ChannelStatisticSnapshot(Base):
+    __tablename__ = "channel_statistic_snapshots"
+    __table_args__ = (
+        UniqueConstraint(
+            "channel_id",
+            "observation_window_start",
+            "source",
+            name="uq_channel_snapshot_window_source",
+        ),
+        Index("ix_channel_snapshots_channel_observed", "channel_id", "observed_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    channel_id: Mapped[str] = mapped_column(
+        ForeignKey("channels.id", ondelete="CASCADE"), nullable=False
+    )
+    observed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
+    observation_window_start: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    subscriber_count: Mapped[int | None] = mapped_column(BigInteger)
+    total_view_count: Mapped[int | None] = mapped_column(BigInteger)
+    total_video_count: Mapped[int | None] = mapped_column(BigInteger)
+    source: Mapped[Provenance] = mapped_column(
+        enum_type(Provenance, "channel_snapshot_provenance"), nullable=False
+    )
+    is_derived: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    collector_version: Mapped[str] = mapped_column(String(32), default="1.0", nullable=False)
+
+    channel: Mapped[Channel] = relationship(back_populates="snapshots")
+
+
+class Video(TimestampMixin, Base):
+    __tablename__ = "videos"
+    __table_args__ = (
+        UniqueConstraint("channel_id", "youtube_video_id", name="uq_video_channel_youtube"),
+        Index("ix_videos_channel_published", "channel_id", "published_at"),
+        Index("ix_videos_availability_published", "availability_status", "published_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    channel_id: Mapped[str] = mapped_column(
+        ForeignKey("channels.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    youtube_video_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(500), nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    tags: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    category_id: Mapped[str | None] = mapped_column(String(32))
+    category_label: Mapped[str | None] = mapped_column(String(120))
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    duration_seconds: Mapped[int | None] = mapped_column(Integer)
+    thumbnails: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    video_type: Mapped[VideoType] = mapped_column(
+        enum_type(VideoType, "video_type"), default=VideoType.STANDARD, nullable=False
+    )
+    live_status: Mapped[str | None] = mapped_column(String(32))
+    language: Mapped[str | None] = mapped_column(String(24))
+    availability_status: Mapped[AvailabilityStatus] = mapped_column(
+        enum_type(AvailabilityStatus, "availability_status"),
+        default=AvailabilityStatus.AVAILABLE,
+        nullable=False,
+    )
+    first_discovered_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    last_metadata_refresh_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    metadata_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    source_audit: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    compliance_refresh_due_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), index=True
+    )
+    synthetic: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    provenance: Mapped[Provenance] = mapped_column(
+        enum_type(Provenance, "video_provenance"), nullable=False
+    )
+
+    channel: Mapped[Channel] = relationship(back_populates="videos")
+    snapshots: Mapped[list[VideoStatisticSnapshot]] = relationship(
+        back_populates="video",
+        cascade="all, delete-orphan",
+        order_by="VideoStatisticSnapshot.observed_at",
+    )
+    derived_metrics: Mapped[list[DerivedVideoMetric]] = relationship(
+        back_populates="video", cascade="all, delete-orphan"
+    )
+    topics: Mapped[list[VideoTopic]] = relationship(
+        back_populates="video", cascade="all, delete-orphan"
+    )
+
+
+class CollectionJob(TimestampMixin, Base):
+    __tablename__ = "collection_jobs"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "idempotency_key", name="uq_job_org_idempotency"),
+        Index("ix_jobs_org_started", "organization_id", "started_at"),
+        Index("ix_jobs_status_created", "status", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    organization_id: Mapped[str] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    channel_id: Mapped[str | None] = mapped_column(ForeignKey("channels.id", ondelete="SET NULL"))
+    job_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(200), nullable=False)
+    status: Mapped[JobStatus] = mapped_column(
+        enum_type(JobStatus, "job_status"), default=JobStatus.PENDING, nullable=False
+    )
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    endpoint_usage: Mapped[dict[str, int]] = mapped_column(JSON, default=dict, nullable=False)
+    quota_consumed: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    records_created: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    records_updated: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    error_summary: Mapped[str | None] = mapped_column(Text)
+    worker: Mapped[str | None] = mapped_column(String(160))
+    correlation_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    result: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+
+
+class VideoStatisticSnapshot(Base):
+    __tablename__ = "video_statistic_snapshots"
+    __table_args__ = (
+        UniqueConstraint(
+            "video_id",
+            "observation_window_start",
+            "source",
+            name="uq_video_snapshot_window_source",
+        ),
+        Index("ix_video_snapshots_video_observed", "video_id", "observed_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    video_id: Mapped[str] = mapped_column(
+        ForeignKey("videos.id", ondelete="CASCADE"), nullable=False
+    )
+    observed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
+    observation_window_start: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    view_count: Mapped[int | None] = mapped_column(BigInteger)
+    like_count: Mapped[int | None] = mapped_column(BigInteger)
+    comment_count: Mapped[int | None] = mapped_column(BigInteger)
+    concurrent_viewer_count: Mapped[int | None] = mapped_column(BigInteger)
+    source: Mapped[Provenance] = mapped_column(
+        enum_type(Provenance, "video_snapshot_provenance"), nullable=False
+    )
+    collection_job_id: Mapped[str | None] = mapped_column(
+        ForeignKey("collection_jobs.id", ondelete="SET NULL"), index=True
+    )
+    validity_status: Mapped[str] = mapped_column(String(32), default="valid", nullable=False)
+    estimated: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    video: Mapped[Video] = relationship(back_populates="snapshots")
+
+
+class DerivedVideoMetric(Base):
+    __tablename__ = "derived_video_metrics"
+    __table_args__ = (
+        UniqueConstraint(
+            "video_id", "calculated_at", "model_version", name="uq_metric_video_version_time"
+        ),
+        Index("ix_derived_metrics_video_calculated", "video_id", "calculated_at"),
+        Index("ix_derived_metrics_momentum", "momentum_status", "calculated_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    video_id: Mapped[str] = mapped_column(
+        ForeignKey("videos.id", ondelete="CASCADE"), nullable=False
+    )
+    calculated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    video_age_hours: Mapped[float] = mapped_column(Float, nullable=False)
+    lifetime_views_per_hour: Mapped[float] = mapped_column(Float, nullable=False)
+    recent_view_velocity: Mapped[float | None] = mapped_column(Float)
+    view_acceleration: Mapped[float | None] = mapped_column(Float)
+    public_engagement_rate: Mapped[float | None] = mapped_column(Float)
+    performance_percentile: Mapped[float | None] = mapped_column(Float)
+    expected_views: Mapped[float | None] = mapped_column(Float)
+    actual_vs_expected_ratio: Mapped[float | None] = mapped_column(Float)
+    outlier_score: Mapped[float | None] = mapped_column(Float)
+    momentum_status: Mapped[MomentumStatus] = mapped_column(
+        enum_type(MomentumStatus, "momentum_status"), nullable=False
+    )
+    confidence: Mapped[str] = mapped_column(String(16), nullable=False)
+    model_version: Mapped[str] = mapped_column(String(40), default="baseline-v1", nullable=False)
+    feature_version: Mapped[str] = mapped_column(String(40), default="public-v1", nullable=False)
+    explanation: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    compliance_classification: Mapped[str] = mapped_column(
+        String(80), default="transparent_calculation", nullable=False
+    )
+
+    video: Mapped[Video] = relationship(back_populates="derived_metrics")
+
+
+class Topic(TimestampMixin, Base):
+    __tablename__ = "topics"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "canonical_label", name="uq_topic_org_label"),
+        Index("ix_topics_org_active", "organization_id", "active_from", "active_until"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    organization_id: Mapped[str] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    canonical_label: Mapped[str] = mapped_column(String(240), nullable=False)
+    alternate_labels: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    parent_topic_id: Mapped[str | None] = mapped_column(
+        ForeignKey("topics.id", ondelete="SET NULL")
+    )
+    named_entities: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    language: Mapped[str] = mapped_column(String(24), default="und", nullable=False)
+    active_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    active_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    videos: Mapped[list[VideoTopic]] = relationship(
+        back_populates="topic", cascade="all, delete-orphan"
+    )
+
+
+class VideoTopic(Base):
+    __tablename__ = "video_topics"
+    __table_args__ = (
+        UniqueConstraint("video_id", "topic_id", name="uq_video_topic"),
+        Index("ix_video_topics_topic_confidence", "topic_id", "confidence"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    video_id: Mapped[str] = mapped_column(
+        ForeignKey("videos.id", ondelete="CASCADE"), nullable=False
+    )
+    topic_id: Mapped[str] = mapped_column(
+        ForeignKey("topics.id", ondelete="CASCADE"), nullable=False
+    )
+    confidence: Mapped[float] = mapped_column(Float, nullable=False)
+    detection_method: Mapped[str] = mapped_column(
+        String(80), default="deterministic_keyword", nullable=False
+    )
+    editorially_confirmed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    tag_origin: Mapped[str] = mapped_column(String(32), default="gnn_derived", nullable=False)
+
+    video: Mapped[Video] = relationship(back_populates="topics")
+    topic: Mapped[Topic] = relationship(back_populates="videos")
+
+
+class ThumbnailAnalysis(Base):
+    __tablename__ = "thumbnail_analyses"
+    __table_args__ = (
+        UniqueConstraint(
+            "video_id", "image_hash", "model_version", name="uq_thumbnail_image_model"
+        ),
+        Index("ix_thumbnail_analyses_video_processed", "video_id", "processed_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    video_id: Mapped[str] = mapped_column(
+        ForeignKey("videos.id", ondelete="CASCADE"), nullable=False
+    )
+    image_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    ocr_text: Mapped[str | None] = mapped_column(Text)
+    ocr_confidence: Mapped[float | None] = mapped_column(Float)
+    word_count: Mapped[int | None] = mapped_column(Integer)
+    layout_features: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    face_count: Mapped[int | None] = mapped_column(Integer)
+    visual_embedding: Mapped[list[float] | None] = mapped_column(JSON)
+    composition_measurements: Mapped[dict[str, Any]] = mapped_column(
+        JSON, default=dict, nullable=False
+    )
+    model_version: Mapped[str] = mapped_column(String(80), nullable=False)
+    processed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    raw_image_retention_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    provenance: Mapped[Provenance] = mapped_column(
+        enum_type(Provenance, "thumbnail_analysis_provenance"),
+        default=Provenance.DERIVED,
+        nullable=False,
+    )
+
+
+class OwnedAnalyticsSnapshot(Base):
+    """Authorized GNN metrics, intentionally separate from public snapshots."""
+
+    __tablename__ = "owned_analytics_snapshots"
+    __table_args__ = (
+        UniqueConstraint(
+            "video_id",
+            "observed_at",
+            "metric_scope",
+            name="uq_owned_analytics_video_observed_scope",
+        ),
+        Index("ix_owned_analytics_video_observed", "video_id", "observed_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    organization_id: Mapped[str] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    video_id: Mapped[str] = mapped_column(
+        ForeignKey("videos.id", ondelete="CASCADE"), nullable=False
+    )
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    metric_scope: Mapped[str] = mapped_column(String(120), nullable=False)
+    impressions: Mapped[int | None] = mapped_column(BigInteger)
+    impression_click_through_rate: Mapped[float | None] = mapped_column(Float)
+    watch_time_minutes: Mapped[float | None] = mapped_column(Float)
+    average_view_duration_seconds: Mapped[float | None] = mapped_column(Float)
+    average_percentage_viewed: Mapped[float | None] = mapped_column(Float)
+    subscribers_gained: Mapped[int | None] = mapped_column(BigInteger)
+    subscribers_lost: Mapped[int | None] = mapped_column(BigInteger)
+    dimensions: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    source: Mapped[Provenance] = mapped_column(
+        enum_type(Provenance, "owned_analytics_provenance"),
+        default=Provenance.GNN_AUTHORIZED,
+        nullable=False,
+    )
+
+
+class ModelVersion(TimestampMixin, Base):
+    __tablename__ = "model_versions"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "name", "version", name="uq_model_name_version"),
+        Index("ix_model_versions_org_active", "organization_id", "is_active"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    organization_id: Mapped[str] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    version: Mapped[str] = mapped_column(String(80), nullable=False)
+    model_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    training_period_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    training_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    feature_version: Mapped[str] = mapped_column(String(80), nullable=False)
+    parameters: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    evaluation_metrics: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    dataset_hash: Mapped[str | None] = mapped_column(String(64))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    status: Mapped[str] = mapped_column(String(40), default="insufficient_data", nullable=False)
+    rollback_model_id: Mapped[str | None] = mapped_column(
+        ForeignKey("model_versions.id", ondelete="SET NULL")
+    )
+
+
+class Recommendation(TimestampMixin, Base):
+    __tablename__ = "recommendations"
+    __table_args__ = (
+        Index(
+            "ix_recommendations_org_status_generated",
+            "organization_id",
+            "status",
+            "generated_at",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    organization_id: Mapped[str] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    target_channel_id: Mapped[str | None] = mapped_column(
+        ForeignKey("channels.id", ondelete="SET NULL")
+    )
+    topic_id: Mapped[str | None] = mapped_column(ForeignKey("topics.id", ondelete="SET NULL"))
+    recommendation_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    generated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    valid_until: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    suggested_action: Mapped[str] = mapped_column(Text, nullable=False)
+    suggested_titles: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, default=list, nullable=False
+    )
+    thumbnail_direction: Mapped[str] = mapped_column(Text, nullable=False)
+    format_recommendation: Mapped[str] = mapped_column(String(80), nullable=False)
+    suggested_publication_window: Mapped[str] = mapped_column(String(200), nullable=False)
+    confidence: Mapped[str] = mapped_column(String(16), nullable=False)
+    expected_range: Mapped[str] = mapped_column(String(200), nullable=False)
+    model_version: Mapped[str] = mapped_column(
+        String(40), default="deterministic-v1", nullable=False
+    )
+    status: Mapped[RecommendationStatus] = mapped_column(
+        enum_type(RecommendationStatus, "recommendation_status"),
+        default=RecommendationStatus.RECOMMENDED,
+        nullable=False,
+    )
+    assigned_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    linked_video_id: Mapped[str | None] = mapped_column(
+        ForeignKey("videos.id", ondelete="SET NULL")
+    )
+    human_notes: Mapped[str | None] = mapped_column(Text)
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    rejected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class RecommendationOutcome(TimestampMixin, Base):
+    __tablename__ = "recommendation_outcomes"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    recommendation_id: Mapped[str] = mapped_column(
+        ForeignKey("recommendations.id", ondelete="CASCADE"), unique=True, nullable=False
+    )
+    published_video_id: Mapped[str | None] = mapped_column(
+        ForeignKey("videos.id", ondelete="SET NULL")
+    )
+    adopted_elements: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    outcomes_by_window: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    expected_vs_actual: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    human_assessment: Mapped[str | None] = mapped_column(Text)
+    learning_notes: Mapped[str | None] = mapped_column(Text)
+
+
+class Report(TimestampMixin, Base):
+    __tablename__ = "reports"
+    __table_args__ = (
+        Index("ix_reports_org_window", "organization_id", "coverage_start", "coverage_end"),
+        Index("ix_reports_org_generated", "organization_id", "generated_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    organization_id: Mapped[str] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    report_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    coverage_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    coverage_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    generated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    html_location: Mapped[str | None] = mapped_column(String(1024))
+    pdf_location: Mapped[str | None] = mapped_column(String(1024))
+    html_content: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    content: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    data_freshness: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    status: Mapped[ReportStatus] = mapped_column(
+        enum_type(ReportStatus, "report_status"),
+        default=ReportStatus.GENERATING,
+        nullable=False,
+    )
+    recipients: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    delivery_status: Mapped[DeliveryStatus] = mapped_column(
+        enum_type(DeliveryStatus, "delivery_status"),
+        default=DeliveryStatus.NOT_REQUESTED,
+        nullable=False,
+    )
+    version: Mapped[str] = mapped_column(String(40), default="report-v1", nullable=False)
+
+
+class Alert(TimestampMixin, Base):
+    __tablename__ = "alerts"
+    __table_args__ = (
+        Index(
+            "ix_alerts_org_fingerprint_created",
+            "organization_id",
+            "fingerprint",
+            "created_at",
+        ),
+        Index("ix_alerts_org_resolved_created", "organization_id", "resolved_at", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    organization_id: Mapped[str] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    alert_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    severity: Mapped[AlertSeverity] = mapped_column(
+        enum_type(AlertSeverity, "alert_severity"), nullable=False
+    )
+    channel_id: Mapped[str | None] = mapped_column(ForeignKey("channels.id", ondelete="SET NULL"))
+    video_id: Mapped[str | None] = mapped_column(ForeignKey("videos.id", ondelete="SET NULL"))
+    trigger_value: Mapped[str] = mapped_column(String(200), nullable=False)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    recommended_action: Mapped[str] = mapped_column(Text, nullable=False)
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    assigned_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AppSetting(TimestampMixin, Base):
+    __tablename__ = "app_settings"
+    __table_args__ = (UniqueConstraint("organization_id", "key", name="uq_setting_org_key"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    organization_id: Mapped[str] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    key: Mapped[str] = mapped_column(String(120), nullable=False)
+    value: Mapped[Any] = mapped_column(JSON, nullable=False)
+    is_sensitive: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    updated_by_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+class QuotaUsage(TimestampMixin, Base):
+    __tablename__ = "quota_usage"
+    __table_args__ = (
+        UniqueConstraint("usage_date", "endpoint", name="uq_quota_date_endpoint"),
+        Index("ix_quota_usage_date", "usage_date"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    usage_date: Mapped[date] = mapped_column(Date, nullable=False)
+    endpoint: Mapped[str] = mapped_column(String(120), nullable=False)
+    units: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    request_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+
+class OAuthCredential(TimestampMixin, Base):
+    __tablename__ = "oauth_credentials"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "provider", name="uq_oauth_org_provider"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    organization_id: Mapped[str] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    provider: Mapped[str] = mapped_column(String(80), nullable=False)
+    encrypted_token_payload: Mapped[str] = mapped_column(Text, nullable=False)
+    scopes: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_refreshed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    authorized_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utcnow,
+        nullable=False,
+    )
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+    __table_args__ = (Index("ix_audit_logs_org_created", "organization_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    organization_id: Mapped[str] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    actor_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    action: Mapped[str] = mapped_column(String(160), nullable=False)
+    object_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    object_id: Mapped[str | None] = mapped_column(String(80))
+    details: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    correlation_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
+class EditorialNote(TimestampMixin, Base):
+    __tablename__ = "editorial_notes"
+    __table_args__ = (Index("ix_editorial_notes_object", "object_type", "object_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    organization_id: Mapped[str] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    object_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    object_id: Mapped[str] = mapped_column(String(80), nullable=False)
+    author_user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    note: Mapped[str] = mapped_column(Text, nullable=False)
+    mentioned_user_ids: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    action_owner_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    deadline: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ServiceHeartbeat(Base):
+    __tablename__ = "service_heartbeats"
+
+    service_name: Mapped[str] = mapped_column(String(80), primary_key=True)
+    observed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    details: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)

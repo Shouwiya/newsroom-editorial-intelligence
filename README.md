@@ -1,0 +1,289 @@
+# GNN Editorial Intelligence
+
+Competitive Video Intelligence and Newsroom Decision System for Gourmet News
+Network (GNN).
+
+This repository implements an evidence-first newsroom workspace: official
+YouTube collection, metric snapshots, comparable-age analysis, quota-aware
+jobs, editorial recommendations, outcome accountability, alerts, and
+scheduled/on-demand daily and 48-hour reports. Public competitor metrics,
+GNN-authorized analytics, derived intelligence, manual inputs, and synthetic
+demo records remain separate and visibly attributed.
+
+The current release has immutable Alembic revisions `20260729_0001`,
+`20260730_0002`, and `20260730_0003`. It includes session-version revocation,
+local-account password change/reset paths, the OAuth
+connect/refresh/revoke/review lifecycle, and a bounded manual owned-channel
+Analytics collection endpoint. Cloud report storage and automated
+owned-analytics scheduling are not implemented.
+
+## Repository layout
+
+```text
+apps/
+  api/       FastAPI, SQLAlchemy, Alembic, Celery, collectors and analysis
+  web/       Next.js/TypeScript newsroom application
+docs/        Product, methodology, compliance, security and operations
+infra/       Reverse proxy and backup services
+scripts/     Cross-service verification helpers
+compose.yaml Single-machine production profile
+```
+
+## Fastest credential-free start
+
+Prerequisites: Docker Desktop with Compose v2 (or Docker Engine on Linux), at
+least 4 GB available RAM, and port 8080 free.
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Edit `.env` and replace all `CHANGE_ME` values. Set
+`POSTGRES_PASSWORD_URLENCODED` to the percent-encoded form of the same password
+used by `POSTGRES_PASSWORD`. For an evaluation environment, leave
+`DEMO_MODE=true`; synthetic fixtures will be clearly labeled and no live
+YouTube call is made.
+
+```powershell
+docker compose up -d --build
+docker compose ps
+docker compose logs --tail 100 api worker scheduler
+```
+
+Open <http://localhost:8080>. The API schema is available at
+<http://localhost:8080/api/docs>. Sign in with
+`BOOTSTRAP_ADMIN_EMAIL`/`BOOTSTRAP_ADMIN_PASSWORD` from `.env`.
+Local users can rotate their password under **Settings → Account password**;
+the change revokes all existing sessions and requires a new sign-in. Operators
+can use the interactive `python -m app.cli reset-password --email ...` command
+for lockout recovery.
+
+Stop the stack without deleting data:
+
+```powershell
+docker compose down
+```
+
+Deleting volumes is destructive and is deliberately not part of the normal
+shutdown command.
+
+## Native development
+
+Prerequisites: Node.js 20.9+, npm 10+, and Python 3.11.
+
+```powershell
+Copy-Item .env.example .env
+npm.cmd install
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -e "apps/api[dev]"
+```
+
+For a zero-service development database, set these values in `.env`:
+
+```dotenv
+DATABASE_URL=sqlite+pysqlite:///./gnn_dev.sqlite3
+REDIS_URL=
+REPORT_STORAGE_PATH=./reports
+```
+
+Initialize and seed the API:
+
+```powershell
+Set-Location apps/api
+..\..\.venv\Scripts\python.exe -m alembic upgrade head
+..\..\.venv\Scripts\python.exe -m app.cli bootstrap
+..\..\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+```
+
+With `DEMO_MODE=true`, `bootstrap` creates the clearly labeled synthetic
+fixtures idempotently. With demo mode disabled, it creates only configured
+bootstrap data and never synthetic records.
+
+In a second terminal:
+
+```powershell
+$env:API_INTERNAL_URL="http://127.0.0.1:8000/api"
+$env:NEXT_PUBLIC_API_BASE_URL="http://127.0.0.1:8000/api"
+$env:NEXT_PUBLIC_DEMO_MODE="true"
+npm.cmd run dev
+```
+
+Open <http://localhost:3000>.
+
+## Connect official YouTube data
+
+1. Enable YouTube Data API v3 in a Google Cloud project.
+2. Restrict a server-side API key to the required API and deployment egress
+   addresses where practical.
+3. Set `YOUTUBE_API_KEY` and `DEMO_MODE=false`.
+4. Add GNN and competitor channels in **Settings → Competitors** using an
+   immutable `UC...` ID, handle, or channel URL.
+5. Run the initial import from onboarding or:
+
+```powershell
+docker compose exec api python -m app.cli collect --priority high
+```
+
+Each collection cycle refreshes channel metadata with `channels.list`, starts
+upload discovery at the newest playlist page, and walks toward a durable
+last-seen-video high-water boundary. It batches `videos.list` for newly
+discovered and age-tier-due videos. Short-lived page tokens are never the
+durable cursor. Routine tracking does not use search and never scrapes
+YouTube. Initial discovery reads at most four playlist pages; incremental
+backlog recovery ramps through 10/20/30/40/50 pages and then fails closed
+without advancing the committed cursor if the old boundary is still absent.
+A renewable per-channel Redis lease prevents overlapping production
+collections and aborts before batch/cursor persistence if ownership is lost.
+
+The first successful official collection replaces a configured handle/URL tail
+with the provider-resolved immutable `UC...` ID. If that ID is already assigned
+to another row in the organization, collection returns
+`duplicate_resolved_channel` and persists neither the batch nor cursor; remove
+the duplicate inventory row before retrying. Complete this canonicalization
+before invoking owned Analytics for a handle-based channel.
+
+Owned analytics additionally requires an OAuth client, exact redirect URI,
+consent configuration, authorized channel account, and the environment values
+documented in `.env.example`. An administrator connects or revokes the
+organization credential from Settings. An Analyst, Editor, or Administrator
+can use **Collect owned analytics now** there for the default 28-day/50-video
+run, or call the API with narrower bounds:
+
+```text
+POST /api/owned-analytics/collect?lookback_days=28&video_limit=50
+POST /api/owned-analytics/collect?channel_id=<internal-channel-uuid>&lookback_days=7&video_limit=20
+```
+
+The authenticated, CSRF-protected request is limited to 28 completed reporting
+days and the 50 most recent locally known videos per active owned channel. It
+stores daily watch time, average view duration, average percentage viewed, and
+subscriber gains/losses with `GNN Authorized YouTube Analytics` provenance.
+This targeted report does not collect impressions or impression CTR. With the
+example configuration, the stored authorization becomes unusable after 28
+days; status reports the deadline, and an administrator must reconnect before
+token refresh or collection can continue.
+
+## API request bounds
+
+The generated OpenAPI schema at `/api/docs` is authoritative. Important
+operator-facing bounds in this release are:
+
+- `/channels`, `/channels/{id}/videos`, and `/videos` default to 50 rows and
+  accept at most 200 per request;
+- channel-list summaries use at most the 20 most recent videos per channel:
+  `upload_count` is the exact stored count, while `latest_sampled_views` is the
+  sampled videos' latest canonical-snapshot sum. Momentum/freshness filters
+  scan at most `min(8 × limit, 400)` candidates, return `total=null` unless the
+  first scan is complete, and disclose the scope in `evaluation_scope`;
+- single-channel detail retains its separate at-most-1,000-video summary and
+  exposes that scope;
+- `/alerts`, `/jobs`, `/recommendations`, `/reports`, and `/topics` default to
+  100 rows and accept at most 500;
+- `/topics/{id}/timeline` and `/topics/{id}/coverage` use an offset cursor,
+  default to 100 rows, and accept at most 500. Topic detail analytics sample at
+  most the 100 most recent policy-visible linked videos while returning
+  complete population/suppression counts;
+- topic lifecycle/coverage/window/attention/relative-performance operations
+  evaluate at most eight times the requested topic-page size and disclose that
+  bounded scope in `evaluation_scope`; computed sorts are page-local and
+  `total` is `null` until the scan is complete;
+- `/videos/export.csv` defaults to 10,000 rows and accepts at most 50,000;
+- `/videos/{id}/comparables` defaults to 10 rows and accepts at most 50;
+- common `q`/`search` text is bounded to 200 characters;
+- manual JSON/CSV import accepts at most 10,000 typed rows, and CSV upload also
+  has a 5 MiB read limit; imported tags are stripped, limited to 100 per row,
+  and each tag must contain 1–100 characters;
+- owned Analytics accepts `lookback_days=1..28` and
+  `video_limit=1..50` per selected owned channel.
+
+The API process rejects every HTTP request body larger than
+`MAX_REQUEST_BODY_BYTES` (10,485,760 bytes by default) before route parsing,
+including chunked bodies without `Content-Length`; malformed or conflicting
+`Content-Length` is rejected. The included Caddy `/api/*` route independently
+enforces a matching `10MiB` ceiling. Keep both limits aligned when replacing
+the edge proxy.
+
+`GET /api/users` and the per-video timeline, editorial-note, and owned-Analytics
+history endpoints remain unpaginated in this release; see
+[known limitations](docs/known-limitations.md) when planning production
+capacity.
+
+## Quality gates
+
+Run the complete local suite:
+
+```powershell
+.\scripts\verify.ps1
+```
+
+Or run services independently:
+
+```powershell
+python -m ruff format --check apps/api
+python -m ruff check apps/api
+python -m mypy --config-file apps/api/pyproject.toml apps/api/app
+python -m pytest apps/api/tests
+npm.cmd run lint
+npm.cmd run typecheck
+npm.cmd run test
+npm.cmd run build
+```
+
+Validate a production Compose render:
+
+```powershell
+docker compose config --quiet
+```
+
+`verify.ps1` also performs a clean SQLite migration/drift check and browser
+smoke tests. Use `-SkipE2E` or `-SkipComposeValidation` only when the omitted
+gate is recorded and run separately before release.
+
+## Single-machine production
+
+After setting strong secrets, `SESSION_COOKIE_SECURE=true`, live provider
+credentials, backup location, SMTP (if delivery is required), and production
+retention/policy acceptance:
+
+```powershell
+docker compose --profile production up -d --build
+docker compose exec api alembic current
+docker compose ps
+```
+
+`alembic current` must report `20260730_0003 (head)`. Production startup also
+rejects SQLite, missing Redis or report storage, demo mode, insecure cookies,
+placeholder/short secrets, wildcard/non-HTTPS CORS, and partial OAuth
+configuration.
+
+Only the reverse proxy port should be published. Terminate TLS and administer
+the machine through a private network such as Tailscale; do not expose
+PostgreSQL, Redis, Docker, or administration ports publicly.
+
+See [local deployment](docs/local-deployment.md),
+[backup and restore](docs/backup-and-restore.md), and the
+[operator runbook](docs/operator-runbook.md) before production use.
+
+## Important limitations
+
+- Competitor impressions, CTR, watch time, retention, revenue, audience
+  demographics, and traffic sources are not public.
+- Historical velocity cannot be reconstructed before snapshot collection
+  begins.
+- Predictive models remain inactive until enough genuine, chronologically
+  collected data beats the deterministic baselines.
+- Live collection, the owned Analytics path, and email delivery still require
+  client credentials and target-environment smoke tests.
+- Reports are stored only on the configured local filesystem. No S3/object
+  storage adapter is included.
+- The repository's Compose configuration can be rendered, but the stack was
+  not runtime-verified in the current handoff environment because its Docker
+  daemon was unavailable.
+- The included Privacy Policy and Terms copy is placeholder material and
+  requires counsel approval before public use.
+- `DEMO_MODE` is synthetic evaluation data and is not editorial evidence.
+
+The full boundary is documented in
+[known limitations](docs/known-limitations.md) and
+[compliance](docs/compliance.md).

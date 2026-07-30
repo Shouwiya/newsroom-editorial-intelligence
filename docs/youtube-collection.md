@@ -1,0 +1,195 @@
+# YouTube collection
+
+## Collection policy
+
+Automated YouTube collection uses the official YouTube Data API. The collector
+does not browse or parse YouTube pages, use account cookies, rotate identities,
+shard quota between projects, download audiovisual content, or obtain captions
+through unofficial means.
+
+The collection boundary supports:
+
+- `YouTubeOfficialProvider` for public channel and video data.
+- A dedicated organization-scoped owned Analytics service, advertised by
+  `YouTubeOwnedAnalyticsProvider`, for separately authorized GNN data.
+- `ManualImportProvider` for a controlled CSV/JSON contingency.
+- `DemoProvider` for explicitly synthetic pilot data.
+
+Public/manual business services consume typed provider results rather than
+Google client or HTTP response objects. Owned analytics uses its own service so
+OAuth credentials and owned-channel/video constraints are enforced inside the
+organization-scoped database transaction.
+
+## Live credential gate
+
+Public collection requires a Google Cloud project with YouTube Data API v3
+enabled and a restricted server-side API key. Configure it in `.env`; never put
+the key in a `NEXT_PUBLIC_*` variable or browser bundle. Until the key is
+present and live mode is explicitly selected, official collection is
+`not_configured`, not healthy.
+
+Owned analytics additionally requires an OAuth web client, approved redirect
+URIs, enabled YouTube Analytics API, least-privilege scopes, and authorization
+by the GNN channel owner. OAuth tokens are encrypted at rest and are not part of
+the public collector. Connect/status/callback/refresh/revoke/disconnect are
+implemented. Collection remains an explicit manual trigger rather than a
+scheduled job. The status response exposes the authorization-review deadline;
+after the configured 1–30 day interval (28 days in `.env.example`), token
+refresh and owned collection fail closed until an administrator reconnects.
+
+## Official endpoint sequence
+
+For a configured channel:
+
+1. On every collection cycle, resolve/refresh it with `channels.list`,
+   requesting only required fields from `snippet`, `contentDetails`, and
+   `statistics`.
+2. Refresh channel metadata and
+   `contentDetails.relatedPlaylists.uploads`, and replace a configured
+   handle/URL tail with the provider-resolved immutable `UC...` ID. If another
+   row in the organization already owns that ID, return
+   `duplicate_resolved_channel` before batch/cursor persistence.
+3. Discover uploads with `playlistItems.list`, `maxResults=50`, the uploads
+   playlist ID, pagination, and narrow `fields`.
+4. Walk newest-first until the persisted last-seen-video high-water boundary is
+   reached. The initial backfill is bounded to four playlist pages. Incremental
+   traversal begins with ten pages; if the old boundary is not reached, a
+   durable pending cursor preserves the old boundary and candidate new
+   high-water mark. Later cycles restart at the newest page and expand the scan
+   by ten pages at a time, up to 50 pages (2,500 playlist IDs). If the boundary
+   is still absent and another page exists at that cap, collection returns
+   `youtube_upload_backlog_too_large` without advancing the committed cursor.
+   Provider page tokens exist only during one request and are never persisted
+   as the durable cursor.
+5. Fetch discovered video IDs in batches of at most 50 through `videos.list`,
+   using the required portions of `snippet`, `contentDetails`, `statistics`,
+   `status`, and `liveStreamingDetails`.
+6. Upsert stable metadata by canonical YouTube video ID and append a statistic
+   snapshot.
+7. Append channel statistics from the same cycle's `channels.list` response.
+
+`search.list` is not used by routine channel tracking.
+
+Counts hidden by YouTube are stored as `null`, not zero. Shorts, premiere, and
+live classifications are recorded only when the response supports them;
+otherwise the type is `unknown`.
+
+## Idempotency and consistency
+
+Scheduled work uses a stable task-derived idempotency key across retries. API
+callers can supply a key; without one, the API creates a unique key for that
+manual run. A database job record is created before provider work. A
+per-organization/channel Redis lease prevents overlap in production and renews
+every third of `COLLECTION_LOCK_TTL_SECONDS` (1,800 seconds by default). Each
+renewal records the job heartbeat and lease duration. Lock-service failure
+before acquisition returns `collection_lock_unavailable`; overlap returns
+`collection_in_progress`; renewal or ownership loss cancels provider work and
+returns `collection_lock_lost` before batch/cursor persistence. Database
+uniqueness remains the final correctness boundary.
+
+- Videos are unique by channel and YouTube video ID; channel ownership supplies
+  the organization boundary.
+- Snapshots are unique by video, source, and configured observation bucket.
+- Repeating a successful job does not create duplicate videos or snapshots.
+- Metadata changes are applied only after validation and retain a safe audit
+  representation or hash.
+- A failed refresh records the error and leaves the previous valid metadata and
+  snapshots intact.
+- Collection cursors/high-water marks advance only after the corresponding
+  page and database transaction succeed.
+- Deleted, private, or unavailable responses change availability state; they
+  do not erase historical statistics.
+
+Provider requests use at most three attempts with short exponential backoff and
+jitter. The current provider does not parse `Retry-After` and may retry some
+non-transient HTTP errors inside that bound; each attempt consumes the
+application quota ledger. Final provider failures return a safe generic error
+and leave the job/correlation record visible.
+
+## Snapshot schedule
+
+Upload discovery follows the channel's configured collection frequency. Known
+public videos are independently selected for refresh by age. Deployment
+environment variables define the current defaults:
+
+| Video age | Refresh interval |
+|---|---:|
+| 0–6 hours | `NEW_VIDEO_REFRESH_MINUTES=20` |
+| 6–24 hours | `VIDEO_REFRESH_6_24_MINUTES=90` |
+| 24–48 hours | `VIDEO_REFRESH_24_48_MINUTES=210` |
+| 2–7 days | `VIDEO_REFRESH_2_7D_MINUTES=540` |
+| Older | `OLDER_VIDEO_REFRESH_MINUTES=1440` |
+
+At most `MAX_REFRESH_VIDEOS_PER_CYCLE=500` age-tier-due videos are selected for
+one channel cycle. Upload discovery defaults to 45 minutes. Snapshot times are
+UTC; reports convert to the organization timezone. The system never creates an
+artificial one-hour sample, and the current calculation path does not
+interpolate missing observations. The snapshot schema retains an `estimated`
+flag so any future defensible estimate can remain explicit.
+
+## Owned Analytics manual collection
+
+After an administrator connects the organization-owned account, an Analyst,
+Editor, or Administrator can use **Collect owned analytics now** in Settings
+for the default bounds, or submit an authenticated, CSRF-protected request:
+
+```text
+POST /api/owned-analytics/collect
+POST /api/owned-analytics/collect?channel_id=<internal-channel-uuid>&lookback_days=7&video_limit=20
+```
+
+`lookback_days` is 1–28 and defaults to 28. `video_limit` is 1–50 and defaults
+to 50 for each selected active owned channel. The end date is the most recently
+completed day in YouTube Analytics' `America/Los_Angeles` reporting timezone.
+Only videos already known locally for that owned channel are requested.
+
+The query stores daily estimated watch minutes, average view duration, average
+percentage viewed, subscribers gained, and subscribers lost using metric scope
+`video_daily_activity_v1` and `GNN Authorized YouTube Analytics` provenance.
+It validates that returned video IDs remain inside the requested owned scope
+and upserts the same day/video bucket idempotently. Thumbnail impressions and
+impression CTR remain `null`: the targeted report does not collect them.
+If status is `authorization_review_required`, reconnect the organization
+account before retrying; repeated collection calls do not extend the review
+deadline.
+
+## Manual and demo data
+
+CSV imports validate an allowlisted MIME declaration, a 5 MiB maximum, UTF-8,
+column schema, timestamps, integer ranges, and a 10,000-row maximum. JSON
+imports use the same typed row schema and row maximum. In both formats, tags
+are stripped, limited to 100 per row, and constrained to 1–100 characters
+each. Service-level
+organization/provenance rules prevent manual input from silently reclassifying
+or overwriting canonical official observations.
+
+Demo seeding is allowed only when `DEMO_MODE=true`:
+
+```powershell
+docker compose exec api python -m app.cli seed-demo
+```
+
+The interface must label the resulting organization and records as synthetic.
+Do not enable demo seeding in a live organization.
+
+## Operations
+
+Run a high-priority collection through the supported CLI:
+
+```powershell
+docker compose exec api python -m app.cli collect --priority high
+docker compose logs --since 30m api worker scheduler
+```
+
+Administrators may also enqueue a refresh from the channel page. An enqueue
+response means accepted, not completed; verify the collection job, record
+counts, quota cost, cursor, and last-success timestamp.
+
+Owned Analytics collection is synchronous and manual whether triggered from
+Settings or the API; inspect the returned channel/row/create/update counts and
+audit record. It is not triggered by `python -m app.cli collect`.
+
+Provider-mocked pagination, retry, quota exhaustion, deletion, idempotency, and
+failed-write tests are release requirements and must not need Google
+credentials. A live smoke test is a separate activation step and should use a
+small, explicitly selected channel before enabling schedules.
