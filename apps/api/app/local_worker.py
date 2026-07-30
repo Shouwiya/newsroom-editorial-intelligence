@@ -30,6 +30,7 @@ from app.services.scheduler import run_scheduler_cycle, scheduler_owner_token
 
 ProviderFactory = Callable[[Session, Settings, CollectionJob, Channel, str], Provider]
 RETRYABLE_COLLECTION_CODES = {
+    "collection_in_progress",
     "collection_lock_unavailable",
     "job_deferred_for_quota",
     "youtube_circuit_open",

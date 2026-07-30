@@ -180,9 +180,10 @@ PostgreSQL, Redis, and backup telemetry are recent.
 
 The migration chain is immutable: `20260729_0001` creates the original schema,
 `20260730_0002` widens large counters and makes sign-in email globally unique,
-and `20260730_0003` adds session revocation, OAuth authorization-review time,
-and bounded alert-cooldown indexing. The preceding `alembic current` command
-must report `20260730_0003 (head)`.
+`20260730_0003` adds session revocation, OAuth authorization-review time, and
+bounded alert-cooldown indexing, and `20260730_0004` adds durable collection
+scheduling, quota request logs, database leases, and circuit-breaker state. The
+preceding `alembic current` command must report `20260730_0004 (head)`.
 
 ## Automatic restart
 
@@ -260,7 +261,9 @@ restart, scheduler, or backup behavior.
    unless that exact down-migration was tested. In particular, revision
    `20260730_0003` cannot restore permanent alert-fingerprint uniqueness after
    cooldown-era duplicate fingerprints exist until those rows are reviewed and
-   consolidated.
+   consolidated. Downgrading `20260730_0004` also removes scheduler leases and
+   detailed quota-request history, so rehearse that downgrade only on a restored
+   staging copy.
 
 See `backup-and-restore.md` before production and `troubleshooting.md` for
 incident commands.

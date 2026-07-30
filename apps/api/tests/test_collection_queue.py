@@ -16,6 +16,7 @@ def test_live_api_collection_is_persisted_and_dispatched_without_provider_io(
 ) -> None:
     harness.settings.redis_url = "redis://queue.example.test/0"
     harness.settings.youtube_api_key = "unused-until-worker"
+    harness.settings.youtube_daily_quota = 1_000
     dispatched: list[str] = []
     monkeypatch.setattr(
         job_queue,
@@ -27,8 +28,8 @@ def test_live_api_collection_is_persisted_and_dispatched_without_provider_io(
         create_user(
             session,
             organization,
-            email="queue-analyst@example.test",
-            role=Role.ANALYST,
+            email="queue-editor@example.test",
+            role=Role.EDITOR,
         )
         channel = Channel(
             organization_id=organization.id,
@@ -40,7 +41,7 @@ def test_live_api_collection_is_persisted_and_dispatched_without_provider_io(
         session.commit()
         channel_id = channel.id
 
-    csrf = login(harness.client, "queue-analyst@example.test")
+    csrf = login(harness.client, "queue-editor@example.test")
     response = harness.client.post(
         "/api/jobs/collect",
         json={

@@ -78,11 +78,11 @@ otherwise the type is `unknown`.
 
 Scheduled work uses a stable task-derived idempotency key across retries. API
 callers can supply a key; without one, the API creates a unique key for that
-manual run. A database job record is created before provider work. A
-per-organization/channel Redis lease prevents overlap in production and renews
-every third of `COLLECTION_LOCK_TTL_SECONDS` (1,800 seconds by default). Each
-renewal records the job heartbeat and lease duration. Lock-service failure
-before acquisition returns `collection_lock_unavailable`; overlap returns
+manual run. A database job record is created before provider work. A recoverable,
+per-organization/channel database lease prevents overlap across local workers
+and production Celery workers and renews every third of
+`COLLECTION_LOCK_TTL_SECONDS` (1,800 seconds by default). Each renewal records
+the job heartbeat and lease duration. Overlap returns
 `collection_in_progress`; renewal or ownership loss cancels provider work and
 returns `collection_lock_lost` before batch/cursor persistence. Database
 uniqueness remains the final correctness boundary.
@@ -100,32 +100,35 @@ uniqueness remains the final correctness boundary.
 - Deleted, private, or unavailable responses change availability state; they
   do not erase historical statistics.
 
-Provider requests use at most three attempts with short exponential backoff and
-jitter. The current provider does not parse `Retry-After` and may retry some
-non-transient HTTP errors inside that bound; each attempt consumes the
-application quota ledger. Final provider failures return a safe generic error
-and leave the job/correlation record visible.
+Provider requests use bounded exponential backoff with jitter and honor a valid
+`Retry-After` value within the configured maximum delay. Temporary transport
+and 5xx failures may be retried; quota exhaustion, authorization failures, and
+other permanent rejections fail without repeated provider calls. Every attempt
+is reserved in the application quota ledger before network I/O. Persistent
+quota, authorization, and provider circuit breakers pause subsequent calls and
+leave the job/correlation record visible.
 
 ## Snapshot schedule
 
-Upload discovery follows the channel's configured collection frequency. Known
-public videos are independently selected for refresh by age. Deployment
-environment variables define the current defaults:
+The centralized scheduler checks each monitored uploads playlist every
+`DISCOVERY_INTERVAL_MINUTES=10` and refreshes channel totals every
+`CHANNEL_STATISTICS_REFRESH_MINUTES=60`. Known public videos are independently
+selected by age:
 
 | Video age | Refresh interval |
 |---|---:|
-| 0–6 hours | `NEW_VIDEO_REFRESH_MINUTES=20` |
-| 6–24 hours | `VIDEO_REFRESH_6_24_MINUTES=90` |
-| 24–48 hours | `VIDEO_REFRESH_24_48_MINUTES=210` |
-| 2–7 days | `VIDEO_REFRESH_2_7D_MINUTES=540` |
-| Older | `OLDER_VIDEO_REFRESH_MINUTES=1440` |
+| 0–6 hours | `NEW_VIDEO_REFRESH_MINUTES=15` |
+| 6–24 hours | `VIDEO_REFRESH_6_24_MINUTES=30` |
+| 1–3 days | `VIDEO_REFRESH_1_3D_MINUTES=120` |
+| 3–14 days | `VIDEO_REFRESH_3_14D_MINUTES=360` |
+| Older than 14 days | `OLDER_VIDEO_REFRESH_MINUTES=1440` |
 
 At most `MAX_REFRESH_VIDEOS_PER_CYCLE=500` age-tier-due videos are selected for
-one channel cycle. Upload discovery defaults to 45 minutes. Snapshot times are
-UTC; reports convert to the organization timezone. The system never creates an
-artificial one-hour sample, and the current calculation path does not
-interpolate missing observations. The snapshot schema retains an `estimated`
-flag so any future defensible estimate can remain explicit.
+one channel cycle and IDs are fetched in official API batches of at most 50.
+New uploads are persisted with their first available public-statistics
+observation and then enter the youngest refresh tier. Snapshot times are UTC;
+reports convert to the organization timezone. The system never creates an
+artificial one-hour sample and does not interpolate missing observations.
 
 ## Scheduler ownership and recovery
 
@@ -192,7 +195,10 @@ docker compose exec api python -m app.cli collect --priority high
 docker compose logs --since 30m api worker scheduler
 ```
 
-Administrators may also enqueue a refresh from the channel page. An enqueue
+Editors and administrators may request a quota-aware refresh from the channel
+page. Requests are enforced server-side: one organization-wide request every
+30 minutes by default, no more than two per user per hour or ten per day, and
+only one active manual job. Repeated clicks join the existing job. An enqueue
 response means accepted, not completed; verify the collection job, record
 counts, quota cost, cursor, and last-success timestamp.
 

@@ -23,9 +23,8 @@ def test_quota_usage_thresholds_and_exhaustion(harness: AppHarness) -> None:
         assert deferred.value.code == "job_deferred_for_quota"
 
         quota.consume("videos.list")
-        quota.consume("playlistItems.list")
         with pytest.raises(QuotaExceededError):
-            quota.consume("channels.list")
+            quota.consume("playlistItems.list")
 
 
 def test_search_uses_separate_call_bucket_not_hundred_units(

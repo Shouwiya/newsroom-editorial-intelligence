@@ -14,13 +14,14 @@ from app import worker
 from app.config import Settings
 from app.enums import JobStatus, Provenance
 from app.errors import AppError
-from app.models import Channel, CollectionJob, Organization, Report
+from app.models import Channel, CollectionJob, OperationalLease, Organization, Report
 from app.providers.base import CollectionBatch
 from app.providers.youtube import MAX_BACKLOG_PAGES, YouTubeOfficialProvider
 from app.request_limits import RequestBodyLimitMiddleware
 from app.schemas import ManualImportRow
 from app.services import collection, reports
 from app.services.collection import CollectionLockHandle, collect_channel
+from app.services.leases import acquire_lease
 from app.services.quota import QuotaService
 from app.services.reports import deliver_report
 
@@ -213,49 +214,10 @@ def test_smtp_starttls_uses_a_verified_default_ssl_context(
     assert observed_contexts == [tls_context]
 
 
-class _FakeLock:
-    def __init__(self, *, extension_succeeds: bool) -> None:
-        self.extension_succeeds = extension_succeeds
-        self.acquired = False
-        self.released = False
-        self.extensions: list[tuple[int, bool]] = []
-
-    def acquire(self, *, blocking: bool) -> bool:
-        assert blocking is False
-        self.acquired = True
-        return True
-
-    def owned(self) -> bool:
-        return self.acquired and not self.released
-
-    def extend(self, ttl_seconds: int, *, replace_ttl: bool) -> bool:
-        self.extensions.append((ttl_seconds, replace_ttl))
-        return self.extension_succeeds
-
-    def release(self) -> None:
-        self.released = True
-
-
-class _FakeRedis:
-    def __init__(self, lock: _FakeLock) -> None:
-        self._lock = lock
-        self.closed = False
-        self.requested_timeout: int | None = None
-
-    def lock(self, _name: str, *, timeout: int, **_kwargs: object) -> _FakeLock:
-        self.requested_timeout = timeout
-        return self._lock
-
-    def close(self) -> None:
-        self.closed = True
-
-
-def test_collection_lock_renewal_extends_lease_and_updates_job_heartbeat(
+def test_collection_lock_renewal_extends_database_lease_and_updates_job_heartbeat(
     harness: AppHarness,
 ) -> None:
-    fake_lock = _FakeLock(extension_succeeds=True)
-    fake_lock.acquire(blocking=False)
-    fake_redis = _FakeRedis(fake_lock)
+    now = datetime.now(UTC)
     with harness.session() as session:
         organization = create_organization(session, slug="renew-lock-org")
         job = CollectionJob(
@@ -263,25 +225,39 @@ def test_collection_lock_renewal_extends_lease_and_updates_job_heartbeat(
             job_type="collect_channel",
             idempotency_key="renew-lock-job",
             status=JobStatus.RUNNING,
-            started_at=datetime.now(UTC),
+            started_at=now,
             attempts=1,
             correlation_id="renew-lock-correlation",
         )
         session.add(job)
+        session.flush()
+        handle = CollectionLockHandle(
+            lock_key=f"collection-channel:{organization.id}:channel-test",
+            owner_token="renew-lock-owner",
+            ttl_seconds=1_800,
+        )
+        assert acquire_lease(
+            session,
+            lock_key=handle.lock_key,
+            owner_token=handle.owner_token,
+            ttl=timedelta(seconds=handle.ttl_seconds),
+            now=now,
+            details={"job_id": job.id},
+        )
         session.commit()
 
         renewed = collection._renew_channel_lock(  # noqa: SLF001
-            CollectionLockHandle(
-                client=fake_redis,  # type: ignore[arg-type]
-                lock=fake_lock,  # type: ignore[arg-type]
-                ttl_seconds=1_800,
-            ),
+            handle,
             session=session,
             job_id=job.id,
         )
 
+        lease = session.get(OperationalLease, handle.lock_key)
+        session.refresh(job)
         assert renewed is True
-        assert fake_lock.extensions == [(1_800, True)]
+        assert lease is not None
+        assert lease.owner_token == handle.owner_token
+        assert lease.expires_at > lease.heartbeat_at
         assert job.result["collection_lock_lease_seconds"] == 1_800
         assert datetime.fromisoformat(job.result["heartbeat_at"]).tzinfo is not None
 
@@ -314,16 +290,23 @@ def test_lost_collection_lease_cancels_provider_and_preserves_cursor(
     harness: AppHarness,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    fake_lock = _FakeLock(extension_succeeds=False)
-    fake_redis = _FakeRedis(fake_lock)
-    monkeypatch.setattr(
-        collection.Redis,
-        "from_url",
-        lambda *_args, **_kwargs: fake_redis,
-    )
-    harness.settings.redis_url = "redis://lock.test/0"
     harness.settings.collection_lock_ttl_seconds = 3
     provider = _SlowProvider()
+    handle = CollectionLockHandle(
+        lock_key="collection-channel:lost-lock-org:channel",
+        owner_token="lost-lock-owner",
+        ttl_seconds=3,
+    )
+    monkeypatch.setattr(
+        collection,
+        "_acquire_channel_lock",
+        lambda *_args, **_kwargs: handle,
+    )
+    monkeypatch.setattr(
+        collection,
+        "_renew_channel_lock",
+        lambda *_args, **_kwargs: False,
+    )
     with harness.session() as session:
         organization = create_organization(session, slug="lost-lock-org")
         channel = Channel(
@@ -354,8 +337,6 @@ def test_lost_collection_lease_cancels_provider_and_preserves_cursor(
         assert provider.cancelled is True
         assert channel.collector_cursor == "video:committed"
         assert job.status == JobStatus.FAILED
-        assert fake_lock.released is True
-        assert fake_redis.closed is True
 
 
 def test_stale_reaper_preserves_running_job_with_recent_lease_heartbeat(

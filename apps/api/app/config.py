@@ -163,6 +163,7 @@ class Settings(BaseSettings):
     freshness_stale_multiplier: float = Field(default=2.0, gt=1.0, le=20.0)
     max_refresh_videos_per_cycle: int = Field(default=500, ge=50, le=2_000)
     scheduler_poll_seconds: int = Field(default=30, ge=1, le=300)
+    scheduler_lease_ttl_seconds: int = Field(default=120, ge=30, le=600)
     local_worker_batch_size: int = Field(default=10, ge=1, le=100)
     manual_refresh_cooldown_minutes: int = Field(default=30, ge=1, le=1440)
     manual_refresh_hourly_limit: int = Field(default=2, ge=1, le=100)

@@ -333,27 +333,27 @@ class QuotaService:
             else "standard"
         )
         projected = status.used_units + estimated_cost
-        if status.emergency_stop_active or projected > status.emergency_limit_units:
-            if status.emergency_stop_active:
-                CircuitBreakerService(
-                    self.session, self.settings
-                ).record_failure(
-                    "quota",
-                    reason="daily emergency stop reached",
-                    now=observed,
-                    retry_at=status.reset_at,
-                    details={
-                        "used_units": status.used_units,
-                        "emergency_limit_units": status.emergency_limit_units,
-                    },
-                )
+        if status.emergency_stop_active:
+            CircuitBreakerService(self.session, self.settings).record_failure(
+                "quota",
+                reason="daily emergency stop reached",
+                now=observed,
+                retry_at=status.reset_at,
+                details={
+                    "used_units": status.used_units,
+                    "emergency_limit_units": status.emergency_limit_units,
+                },
+            )
             raise QuotaExceededError(
-                remaining=max(
-                    0, status.emergency_limit_units - status.used_units
-                ),
+                remaining=0,
                 estimated_cost=estimated_cost,
                 reset_at=status.reset_at,
             )
+
+        # Ordinary work stops at the usable budget so the protected reserve is
+        # preserved for discovery, bounded retries, and administrator emergency
+        # work. Report this as a deferral even when the same request would also
+        # cross the hard-stop projection; that keeps reserve behavior explicit.
         if (
             effective_class not in RESERVE_QUOTA_CLASSES
             and projected > status.usable_budget
@@ -368,6 +368,15 @@ class QuotaService:
                     "reserved_units": status.reserve_units,
                     "reset_at": status.reset_at.isoformat(),
                 },
+            )
+
+        if projected > status.emergency_limit_units:
+            raise QuotaExceededError(
+                remaining=max(
+                    0, status.emergency_limit_units - status.used_units
+                ),
+                estimated_cost=estimated_cost,
+                reset_at=status.reset_at,
             )
 
     def reserve_request(

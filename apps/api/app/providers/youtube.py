@@ -172,7 +172,7 @@ class YouTubeOfficialProvider:
             return min(self.backoff_max_seconds, header_delay)
         exponential = self.backoff_base_seconds * (2 ** (attempt - 1))
         jitter = random.random() * min(1.0, self.backoff_base_seconds)
-        return min(self.backoff_max_seconds, exponential + jitter)
+        return float(min(self.backoff_max_seconds, exponential + jitter))
 
     async def _get(
         self,

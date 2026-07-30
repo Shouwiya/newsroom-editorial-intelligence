@@ -6,7 +6,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import func, select
 
-from app.enums import AvailabilityStatus, Provenance, Role
+from app.enums import AvailabilityStatus, JobStatus, Provenance, Role
+from app.local_worker import run_local_worker_cycle
 from app.models import (
     Channel,
     CollectionJob,
@@ -436,11 +437,11 @@ def test_public_refresh_scheduler_uses_video_age_tiers(
 ) -> None:
     now = datetime(2026, 7, 29, 12, tzinfo=UTC)
     cases = [
-        ("new-due", 2, 21),
-        ("same-day-not-due", 10, 80),
-        ("day-two-due", 30, 211),
-        ("week-not-due", 72, 500),
-        ("older-due", 24 * 10, 1_500),
+        ("new-due", 2, 16),
+        ("same-day-not-due", 10, 20),
+        ("day-two-due", 30, 121),
+        ("week-not-due", 72, 300),
+        ("older-due", 24 * 15, 1_441),
     ]
     with harness.session() as session:
         organization = create_organization(session, slug="refresh-tiers")
@@ -599,9 +600,19 @@ def test_demo_onboarding_channels_remain_explicitly_synthetic(
         json={},
         headers={"X-CSRF-Token": csrf},
     )
-    assert refreshed.status_code == 200, refreshed.text
-    assert refreshed.json()["status"] == "succeeded"
+    assert refreshed.status_code == 202, refreshed.text
+    job_id = refreshed.json()["id"]
+    worker_result = run_local_worker_cycle(
+        harness.database,
+        settings=harness.settings,
+        owner_token="test-demo-onboarding-worker",
+        max_jobs=1,
+    )
+    assert worker_result["succeeded"] == 1
     with harness.session() as session:
+        completed_job = session.get(CollectionJob, job_id)
+        assert completed_job is not None
+        assert completed_job.status == JobStatus.SUCCEEDED
         videos = session.scalars(select(Video).where(Video.channel_id == channel["id"])).all()
         assert videos
         assert all(video.synthetic for video in videos)

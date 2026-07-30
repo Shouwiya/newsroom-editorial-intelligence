@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.enums import JobStatus, Role
+from app.enums import JobStatus, Provenance, Role
 from app.errors import AppError
 from app.metrics import ensure_utc
 from app.models import AuditLog, Channel, CollectionJob, User
@@ -105,6 +105,31 @@ def manual_refresh_capability(
                 "available_at": available_at.isoformat(),
                 "active_job_id": None,
             }
+    hourly_count, daily_count = _manual_request_counts(
+        session,
+        settings=settings,
+        actor=actor,
+        now=observed_at,
+    )
+    if hourly_count >= settings.manual_refresh_hourly_limit:
+        return {
+            "permitted": False,
+            "state": "rate_limited",
+            "message": "Hourly manual-refresh limit reached.",
+            "available_at": (observed_at + timedelta(hours=1)).isoformat(),
+            "active_job_id": None,
+        }
+    if daily_count >= settings.manual_refresh_daily_limit:
+        quota_service = QuotaService(session, settings)
+        reset_at = quota_service.reset_at(quota_service.quota_date(observed_at))
+        return {
+            "permitted": False,
+            "state": "rate_limited",
+            "message": "Daily manual-refresh limit reached.",
+            "available_at": reset_at.isoformat(),
+            "active_job_id": None,
+        }
+
     quota = QuotaService(session, settings).status(observed_at)
     if quota.emergency_stop_active or any(
         breaker.active for breaker in quota.circuit_breakers
@@ -143,6 +168,44 @@ def manual_refresh_capability(
         "available_at": None,
         "active_job_id": None,
     }
+
+
+def _manual_request_counts(
+    session: Session,
+    *,
+    settings: Settings,
+    actor: User,
+    now: datetime,
+) -> tuple[int, int]:
+    """Count accepted manual jobs for the current user and quota day."""
+    observed_at = ensure_utc(now)
+    hour_started_at = observed_at - timedelta(hours=1)
+    quota = QuotaService(session, settings)
+    day_started_at = quota.period_started_at(quota.quota_date(observed_at))
+    common_filters = (
+        CollectionJob.organization_id == actor.organization_id,
+        CollectionJob.request_origin == "manual",
+        CollectionJob.requested_by_user_id == actor.id,
+    )
+    hourly_count = int(
+        session.scalar(
+            select(func.count(CollectionJob.id)).where(
+                *common_filters,
+                CollectionJob.created_at >= hour_started_at,
+            )
+        )
+        or 0
+    )
+    daily_count = int(
+        session.scalar(
+            select(func.count(CollectionJob.id)).where(
+                *common_filters,
+                CollectionJob.created_at >= day_started_at,
+            )
+        )
+        or 0
+    )
+    return hourly_count, daily_count
 
 
 def _audit(
@@ -228,8 +291,18 @@ def _estimated_cost(
     *,
     settings: Settings,
     channel: Channel,
+    provider_name: str,
     now: datetime,
 ) -> tuple[int, list[str]]:
+    # Demo and manual providers never call the public YouTube Data API. Keeping
+    # them outside the quota budget is important for onboarding and tests, and
+    # prevents synthetic work from blocking real collection.
+    if (
+        provider_name != "youtube_official"
+        or channel.provenance != Provenance.YOUTUBE_PUBLIC
+    ):
+        return 0, []
+
     refresh_video_ids = due_public_video_refresh_ids(
         session,
         settings=settings,
@@ -297,6 +370,7 @@ def request_manual_refresh(
         session,
         settings=settings,
         channel=channel,
+        provider_name=provider_name,
         now=observed_at,
     )
 
@@ -387,17 +461,11 @@ def request_manual_refresh(
                 details={"available_at": available_at.isoformat()},
             )
 
-    hour_started_at = observed_at - timedelta(hours=1)
-    hourly_count = int(
-        session.scalar(
-            select(func.count(CollectionJob.id)).where(
-                CollectionJob.organization_id == actor.organization_id,
-                CollectionJob.request_origin == "manual",
-                CollectionJob.requested_by_user_id == actor.id,
-                CollectionJob.created_at >= hour_started_at,
-            )
-        )
-        or 0
+    hourly_count, daily_count = _manual_request_counts(
+        session,
+        settings=settings,
+        actor=actor,
+        now=observed_at,
     )
     if hourly_count >= settings.manual_refresh_hourly_limit:
         _reject(
@@ -416,19 +484,6 @@ def request_manual_refresh(
         )
 
     quota = QuotaService(session, settings)
-    quota_date = quota.quota_date(observed_at)
-    day_started_at = quota.period_started_at(quota_date)
-    daily_count = int(
-        session.scalar(
-            select(func.count(CollectionJob.id)).where(
-                CollectionJob.organization_id == actor.organization_id,
-                CollectionJob.request_origin == "manual",
-                CollectionJob.requested_by_user_id == actor.id,
-                CollectionJob.created_at >= day_started_at,
-            )
-        )
-        or 0
-    )
     if daily_count >= settings.manual_refresh_daily_limit:
         _reject(
             session,
@@ -445,32 +500,33 @@ def request_manual_refresh(
             reason="per_user_daily_limit",
         )
 
-    try:
-        quota.ensure_job_allowed(
-            estimated_cost,
-            effective_priority,
-            quota_class,
-            now=observed_at,
-        )
-    except AppError as exc:
-        outcome = (
-            "delayed" if exc.code == "job_deferred_for_quota" else "rejected"
-        )
-        _reject(
-            session,
-            actor=actor,
-            correlation_id=correlation_id,
-            channel=channel,
-            outcome=outcome,
-            estimated_quota_cost=estimated_cost,
-            requested_priority=requested_priority,
-            effective_priority=effective_priority,
-            code=exc.code,
-            message=exc.message,
-            status_code=exc.status_code,
-            reason="quota_protection",
-            details=dict(exc.details or {}),
-        )
+    if provider_name == "youtube_official":
+        try:
+            quota.ensure_job_allowed(
+                estimated_cost,
+                effective_priority,
+                quota_class,
+                now=observed_at,
+            )
+        except AppError as exc:
+            outcome = (
+                "delayed" if exc.code == "job_deferred_for_quota" else "rejected"
+            )
+            _reject(
+                session,
+                actor=actor,
+                correlation_id=correlation_id,
+                channel=channel,
+                outcome=outcome,
+                estimated_quota_cost=estimated_cost,
+                requested_priority=requested_priority,
+                effective_priority=effective_priority,
+                code=exc.code,
+                message=exc.message,
+                status_code=exc.status_code,
+                reason="quota_protection",
+                details=dict(exc.details or {}),
+            )
 
     request_token = uuid4().hex
     job = enqueue_collection_job(

@@ -98,8 +98,9 @@ celery -A app.worker.celery_app beat --loglevel=INFO
 Beat plans durable database jobs; only workers execute the YouTube provider.
 The schedule also includes reports, worker heartbeats, and public-snapshot
 retention. Collection jobs use database idempotency keys and recoverable leases.
-Low-priority work is deferred as the quota budget approaches its critical
-threshold.
+Standard work is deferred at the configured usable budget so the protected
+reserve remains available for discovery, bounded retries, and administrator
+emergencies. No request may pass the hard emergency stop.
 
 ## PostgreSQL
 
