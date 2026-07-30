@@ -21,7 +21,14 @@ from app.models import (
 from app.presentation import freshness
 from app.services.manual_refresh import manual_refresh_capability
 from app.services.quota import QuotaService
-from app.services.scheduler import due_collection_for_channel
+from app.services.scheduler import (
+    AUTOMATIC_REFRESH_INTERVAL_MINUTES,
+    AUTOMATIC_REFRESH_TIMEZONE,
+    automatic_refresh_enabled,
+    due_collection_for_channel,
+    next_scheduler_slot,
+    scheduler_interval_seconds,
+)
 
 
 def database_ready(session: Session) -> bool:
@@ -110,6 +117,10 @@ def collection_status(
             .order_by(Channel.id)
         ).all()
     )
+    scheduled_refresh_enabled = automatic_refresh_enabled(
+        session,
+        organization_id=actor.organization_id,
+    )
     due_items = [
         due
         for channel in channels
@@ -122,7 +133,7 @@ def collection_status(
             )
         )
         is not None
-    ]
+    ] if scheduled_refresh_enabled else []
     due_videos = sum(len(item.refresh_video_ids) for item in due_items)
     active_job = session.scalar(
         select(CollectionJob)
@@ -159,33 +170,11 @@ def collection_status(
         successful_times.append(ensure_utc(last_success.finished_at))
     data_last_refreshed_at = max(successful_times) if successful_times else None
 
-    next_candidates: list[datetime] = []
-    for channel in channels:
-        discovery_basis = (
-            channel.last_uploads_discovered_at
-            or channel.last_successfully_refreshed_at
-        )
-        statistics_basis = (
-            channel.last_channel_statistics_refreshed_at
-            or channel.last_successfully_refreshed_at
-        )
-        next_candidates.append(
-            observed_at
-            if discovery_basis is None
-            else ensure_utc(discovery_basis)
-            + timedelta(minutes=settings.discovery_interval_minutes)
-        )
-        next_candidates.append(
-            observed_at
-            if statistics_basis is None
-            else ensure_utc(statistics_basis)
-            + timedelta(minutes=settings.channel_statistics_refresh_minutes)
-        )
-    if due_videos:
-        next_candidates.append(observed_at)
-    next_planned = min(next_candidates) if next_candidates else None
-    if next_planned is not None and next_planned < observed_at:
-        next_planned = observed_at
+    next_planned = (
+        next_scheduler_slot(observed_at, settings)
+        if channels and scheduled_refresh_enabled
+        else None
+    )
 
     scheduler_heartbeat = session.get(ServiceHeartbeat, "scheduler")
     scheduler_heartbeat_at = (
@@ -196,7 +185,7 @@ def collection_status(
     scheduler_active = (
         scheduler_heartbeat_at is not None
         and observed_at - scheduler_heartbeat_at
-        <= timedelta(seconds=max(180, settings.scheduler_poll_seconds * 3))
+        <= timedelta(seconds=max(180, scheduler_interval_seconds(settings) + 180))
         and scheduler_heartbeat is not None
         and scheduler_heartbeat.status == "healthy"
     )
@@ -205,7 +194,14 @@ def collection_status(
         (breaker for breaker in quota.circuit_breakers if breaker.active),
         None,
     )
-    if quota.emergency_stop_active or active_breaker is not None:
+    if not scheduled_refresh_enabled and active_job is None:
+        state = "paused"
+        label = "Automatic refresh paused"
+        message = (
+            "Scheduled channel collection is turned off in Settings. "
+            "Manual refresh remains available."
+        )
+    elif quota.emergency_stop_active or active_breaker is not None:
         state = "unavailable"
         label = "Collection unavailable"
         message = (
@@ -261,6 +257,9 @@ def collection_status(
         "state": state,
         "label": label,
         "message": message,
+        "automatic_refresh_enabled": scheduled_refresh_enabled,
+        "automatic_refresh_interval_minutes": AUTOMATIC_REFRESH_INTERVAL_MINUTES,
+        "automatic_refresh_timezone": AUTOMATIC_REFRESH_TIMEZONE,
         "manual_refresh": manual_refresh_capability(
             session,
             settings=settings,
@@ -359,7 +358,11 @@ def system_status(
         for channel in active_channels
     )
     heartbeats = session.scalars(select(ServiceHeartbeat)).all()
-    heartbeat_limits = {"api": 120, "worker": 180, "scheduler": 180}
+    heartbeat_limits = {
+        "api": 120,
+        "worker": 180,
+        "scheduler": scheduler_interval_seconds(settings) + 180,
+    }
     heartbeat_map: dict[str, dict[str, Any]] = {}
     for row in heartbeats:
         age_seconds = max(0, int((now - ensure_utc(row.observed_at)).total_seconds()))

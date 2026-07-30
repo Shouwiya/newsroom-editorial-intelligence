@@ -7,8 +7,12 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "@/components/app-shell";
 
+const { pathnameState } = vi.hoisted(() => ({
+  pathnameState: { value: "/" }
+}));
+
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/"
+  usePathname: () => pathnameState.value
 }));
 
 const originalMatchMedia = window.matchMedia;
@@ -31,6 +35,7 @@ function useMobileViewport() {
 }
 
 afterEach(() => {
+  pathnameState.value = "/";
   vi.restoreAllMocks();
   if (originalMatchMedia) {
     Object.defineProperty(window, "matchMedia", {
@@ -73,5 +78,41 @@ describe("AppShell mobile navigation", () => {
       expect(rail).toHaveAttribute("inert");
       expect(trigger).toHaveFocus();
     });
+  });
+});
+
+describe("AppShell footer navigation", () => {
+  it("selects Compliance without leaving Settings selected", () => {
+    pathnameState.value = "/settings/compliance";
+    render(
+      <AppShell>
+        <p>Compliance content</p>
+      </AppShell>
+    );
+
+    expect(screen.getByRole("link", { name: "Compliance" })).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
+    expect(screen.getByRole("link", { name: "Settings" })).not.toHaveAttribute(
+      "aria-current"
+    );
+  });
+
+  it("selects Settings only on the exact settings route", () => {
+    pathnameState.value = "/settings";
+    render(
+      <AppShell>
+        <p>Settings content</p>
+      </AppShell>
+    );
+
+    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
+    expect(screen.getByRole("link", { name: "Compliance" })).not.toHaveAttribute(
+      "aria-current"
+    );
   });
 });

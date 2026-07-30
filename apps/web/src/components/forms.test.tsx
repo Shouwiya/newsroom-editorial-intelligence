@@ -121,6 +121,31 @@ describe("administrative settings forms", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("exposes the Karachi-aligned automatic refresh toggle", () => {
+    const { container } = render(
+      <SettingsForm
+        action={mutationAction}
+        settings={{
+          automatic_channel_refresh_enabled: true,
+          automatic_channel_refresh_interval_minutes: 15,
+          automatic_channel_refresh_timezone: "Asia/Karachi"
+        }}
+      />
+    );
+
+    const toggle = screen.getByRole("checkbox", {
+      name: /Refresh monitored channels automatically every 15 minutes/i
+    });
+    expect(toggle).toBeChecked();
+    expect(toggle).toHaveAttribute("name", "automatic_channel_refresh_enabled");
+    expect(
+      container.querySelector(
+        'input[name="automatic_channel_refresh_control"][value="present"]'
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByText(/:00, :15, :30, and :45/)).toBeInTheDocument();
+  });
+
   it("enables organization acceptance and revocation only behind the runtime gate", () => {
     const { container } = render(
       <ComplianceForm

@@ -274,12 +274,20 @@ export async function updateSettings(
     return { status: "error", message: "Select a valid report frequency." };
   }
   const [hour, minute] = reportingTime?.split(":").map(Number) ?? [];
+  const automaticRefreshControl =
+    requiredString(formData, "automatic_channel_refresh_control") === "present";
   const body = {
     timezone: requiredString(formData, "timezone"),
     alert_sensitivity: requiredString(formData, "alert_sensitivity"),
     report_frequency: reportFrequency,
     daily_report_hour: Number.isInteger(hour) ? hour : null,
-    daily_report_minute: Number.isInteger(minute) ? minute : null
+    daily_report_minute: Number.isInteger(minute) ? minute : null,
+    ...(automaticRefreshControl
+      ? {
+          automatic_channel_refresh_enabled:
+            requiredString(formData, "automatic_channel_refresh_enabled") === "true"
+        }
+      : {})
   };
   const result = await apiMutation<unknown>("/settings", "PATCH", body);
   if (!result.ok) return failureMessage(result);
@@ -345,7 +353,7 @@ export async function addChannel(
     handle: requiredString(formData, "handle"),
     kind,
     priority: requiredString(formData, "priority") ?? "standard",
-    collection_frequency_minutes: 45,
+    collection_frequency_minutes: 15,
     is_active: true
   });
   if (!result.ok) return failureMessage(result);
@@ -409,6 +417,33 @@ export async function updateChannel(
         : body.is_active === false
           ? "Channel monitoring paused."
           : "Channel priority updated."
+  };
+}
+
+export async function deleteChannel(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const channelId = requiredString(formData, "channel_id");
+  const youtubeChannelId = requiredString(formData, "youtube_channel_id");
+  const channelName = requiredString(formData, "channel_name") ?? "Competitor";
+  if (!channelId || !youtubeChannelId) {
+    return { status: "error", message: "The competitor selection is invalid." };
+  }
+
+  const result = await apiMutation<unknown>(
+    `/channels/${encodeURIComponent(channelId)}?confirm=${encodeURIComponent(youtubeChannelId)}`,
+    "DELETE"
+  );
+  if (!result.ok) return failureMessage(result);
+
+  revalidatePath("/settings");
+  revalidatePath("/competitors");
+  revalidatePath("/videos");
+  revalidatePath("/system/health");
+  return {
+    status: "success",
+    message: `${channelName} deleted.`
   };
 }
 

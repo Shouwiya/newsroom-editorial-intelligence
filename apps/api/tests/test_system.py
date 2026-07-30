@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from app.config import Settings
 from app.enums import JobStatus, Provenance, Role
@@ -220,3 +221,61 @@ def test_system_status_is_administrator_only_and_tenant_scoped(
     status = response.json()
     assert status["stale_channels"] == 0
     assert status["failed_jobs"] == 0
+
+
+def test_automatic_channel_refresh_setting_controls_scheduler_visibility(
+    harness: AppHarness,
+) -> None:
+    with harness.session() as session:
+        organization = create_organization(session, slug="automatic-refresh-setting")
+        create_user(
+            session,
+            organization,
+            email="automatic-refresh-admin@example.test",
+            role=Role.ADMINISTRATOR,
+        )
+        session.add(
+            Channel(
+                organization_id=organization.id,
+                youtube_channel_id="UC_AUTOMATIC_REFRESH_SETTING",
+                name="Automatic refresh setting",
+                collection_frequency_minutes=15,
+                provenance=Provenance.YOUTUBE_PUBLIC,
+            )
+        )
+        session.commit()
+
+    csrf = login(harness.client, "automatic-refresh-admin@example.test")
+    disabled = harness.client.patch(
+        "/api/settings",
+        json={"automatic_channel_refresh_enabled": False},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert disabled.status_code == 200, disabled.text
+
+    settings_response = harness.client.get("/api/settings")
+    assert settings_response.status_code == 200
+    payload = settings_response.json()
+    assert payload["automatic_channel_refresh_enabled"] is False
+    assert payload["automatic_channel_refresh_interval_minutes"] == 15
+    assert payload["automatic_channel_refresh_timezone"] == "Asia/Karachi"
+
+    collection_response = harness.client.get("/api/system/collection-status")
+    assert collection_response.status_code == 200
+    collection = collection_response.json()
+    assert collection["state"] == "paused"
+    assert collection["automatic_refresh_enabled"] is False
+    assert collection["next_planned_refresh_at"] is None
+
+    enabled = harness.client.patch(
+        "/api/settings",
+        json={"automatic_channel_refresh_enabled": True},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert enabled.status_code == 200, enabled.text
+
+    resumed = harness.client.get("/api/system/collection-status").json()
+    assert resumed["automatic_refresh_enabled"] is True
+    assert resumed["next_planned_refresh_at"] is not None
+    next_planned = datetime.fromisoformat(resumed["next_planned_refresh_at"])
+    assert next_planned.astimezone(ZoneInfo("Asia/Karachi")).minute in {0, 15, 30, 45}

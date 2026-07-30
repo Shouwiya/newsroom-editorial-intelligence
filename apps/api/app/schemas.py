@@ -112,7 +112,7 @@ class ChannelCreate(StrictModel):
     handle: str | None = Field(default=None, max_length=120)
     kind: ChannelKind = ChannelKind.COMPETITOR
     priority: PriorityTier = PriorityTier.STANDARD
-    collection_frequency_minutes: int = Field(default=45, ge=15, le=1440)
+    collection_frequency_minutes: int = Field(default=15, ge=15, le=1440)
     is_active: bool = True
     channel_reference: str | None = Field(default=None, min_length=2, max_length=500)
     competitor: bool | None = None
@@ -541,6 +541,7 @@ class ComplianceSettingsUpdate(StrictModel):
 
 class SettingsUpdate(StrictModel):
     organization_name: str | None = Field(default=None, min_length=1, max_length=160)
+    automatic_channel_refresh_enabled: bool | None = None
     timezone: str | None = Field(default=None, min_length=2, max_length=64)
     daily_report_hour: int | None = Field(default=None, ge=0, le=23)
     daily_report_minute: int | None = Field(default=None, ge=0, le=59)

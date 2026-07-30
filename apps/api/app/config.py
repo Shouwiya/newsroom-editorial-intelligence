@@ -152,13 +152,13 @@ class Settings(BaseSettings):
             "GNN_QUOTA_RESET_MINUTE",
         ),
     )
-    discovery_interval_minutes: int = Field(default=10, ge=1, le=1440)
+    discovery_interval_minutes: int = Field(default=15, ge=1, le=1440)
     new_video_refresh_minutes: int = Field(default=15, ge=1, le=360)
     video_refresh_6_24_minutes: int = Field(default=30, ge=1, le=720)
     video_refresh_1_3d_minutes: int = Field(default=120, ge=1, le=2_880)
     video_refresh_3_14d_minutes: int = Field(default=360, ge=1, le=10_080)
     older_video_refresh_minutes: int = Field(default=1440, ge=360, le=10_080)
-    channel_statistics_refresh_minutes: int = Field(default=60, ge=1, le=1440)
+    channel_statistics_refresh_minutes: int = Field(default=15, ge=1, le=1440)
     freshness_delayed_multiplier: float = Field(default=1.25, ge=1.0, le=10.0)
     freshness_stale_multiplier: float = Field(default=2.0, gt=1.0, le=20.0)
     max_refresh_videos_per_cycle: int = Field(default=500, ge=50, le=2_000)

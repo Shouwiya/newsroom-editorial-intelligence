@@ -39,17 +39,27 @@ export function MutationForm({
   fields,
   label,
   tone = "secondary",
-  icon
+  icon,
+  confirmMessage
 }: {
   action: MutationAction;
   fields: Record<string, string>;
   label: string;
   tone?: "primary" | "secondary" | "danger" | "quiet";
   icon?: "check" | "reject" | "send";
+  confirmMessage?: string;
 }) {
   const [state, formAction] = useActionState(action, initialMutationState);
   return (
-    <form className="mutation-form" action={formAction}>
+    <form
+      className="mutation-form"
+      action={formAction}
+      onSubmit={(event) => {
+        if (confirmMessage && !window.confirm(confirmMessage)) {
+          event.preventDefault();
+        }
+      }}
+    >
       {Object.entries(fields).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
@@ -194,6 +204,50 @@ export function SettingsForm({
             </select>
           </label>
         </div>
+      </fieldset>
+      <fieldset>
+        <legend>Automatic channel collection</legend>
+        <input
+          type="hidden"
+          name="automatic_channel_refresh_control"
+          value="present"
+        />
+        <label className="check-field">
+          <input
+            type="checkbox"
+            name="automatic_channel_refresh_enabled"
+            value="true"
+            defaultChecked={settings.automatic_channel_refresh_enabled !== false}
+          />
+          <span>
+            Refresh monitored channels automatically every 15 minutes
+            <small>
+              Runs in the background on Karachi quarter-hour boundaries: :00,
+              :15, :30, and :45. Turning this off stops new scheduled collection
+              jobs; manual refresh remains available.
+            </small>
+          </span>
+        </label>
+        <Notice
+          tone="neutral"
+          title={
+            settings.automatic_channel_refresh_enabled === false
+              ? "Automatic collection is off"
+              : "Automatic collection is on"
+          }
+        >
+          <StateTag
+            state={
+              settings.automatic_channel_refresh_enabled === false
+                ? "paused"
+                : "active"
+            }
+          />{" "}
+          Fixed cadence:{" "}
+          {settings.automatic_channel_refresh_interval_minutes ?? 15} minutes,
+          aligned to{" "}
+          {settings.automatic_channel_refresh_timezone ?? "Asia/Karachi"}.
+        </Notice>
       </fieldset>
       <fieldset>
         <legend>Intelligence provider</legend>

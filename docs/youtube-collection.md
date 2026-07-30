@@ -110,9 +110,11 @@ leave the job/correlation record visible.
 
 ## Snapshot schedule
 
-The centralized scheduler checks each monitored uploads playlist every
-`DISCOVERY_INTERVAL_MINUTES=10` and refreshes channel totals every
-`CHANNEL_STATISTICS_REFRESH_MINUTES=60`. Known public videos are independently
+When automatic channel collection is enabled for an organization, the
+centralized scheduler plans upload discovery and channel-total refreshes every
+15 minutes on `Asia/Karachi` quarter-hour boundaries (`:00`, `:15`, `:30`, and
+`:45`). The Settings toggle stops new scheduled jobs for that organization;
+manual refresh remains available. Known public videos are independently
 selected by age:
 
 | Video age | Refresh interval |
@@ -134,7 +136,8 @@ artificial one-hour sample and does not interpolate missing observations.
 
 Scheduler ownership is centralized. Dashboard and API web processes never
 start collection schedulers. In production, run exactly one Celery beat
-instance alongside one or more Celery workers. Beat only plans durable
+instance alongside one or more Celery workers. Beat plans on Karachi
+quarter-hours and only creates durable
 database jobs; workers claim those jobs and make the YouTube provider calls.
 
 Because planned work is stored in the database, queued jobs survive process

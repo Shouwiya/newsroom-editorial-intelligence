@@ -86,7 +86,9 @@ python -m app.local_worker --with-scheduler
 ```
 
 Do not run that flag in more than one local process. API and dashboard web
-processes never start a scheduler.
+processes never start a scheduler. The default planner is aligned to Karachi
+quarter-hours (`:00`, `:15`, `:30`, and `:45`); each organization can pause new
+automatic jobs from Settings without disabling manual refresh.
 
 Production uses Redis-backed Celery workers and exactly one Celery beat process:
 

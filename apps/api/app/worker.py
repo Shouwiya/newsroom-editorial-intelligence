@@ -62,7 +62,7 @@ celery_app.conf.update(
     beat_schedule={
         "discover-and-refresh-active-channels": {
             "task": "gnn.collect_active_channels",
-            "schedule": settings.scheduler_poll_seconds,
+            "schedule": crontab(minute="*/15"),
         },
         "generate-daily-intelligence-report": {
             "task": "gnn.generate_daily_reports",

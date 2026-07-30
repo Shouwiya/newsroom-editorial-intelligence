@@ -142,7 +142,7 @@ class Channel(TimestampMixin, Base):
         default=PriorityTier.STANDARD,
         nullable=False,
     )
-    collection_frequency_minutes: Mapped[int] = mapped_column(Integer, default=45, nullable=False)
+    collection_frequency_minutes: Mapped[int] = mapped_column(Integer, default=15, nullable=False)
     first_seen_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )

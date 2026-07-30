@@ -4,6 +4,7 @@ import math
 import socket
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 from uuid import uuid4
 
 from sqlalchemy import select
@@ -13,13 +14,16 @@ from app.config import Settings
 from app.db import Database
 from app.enums import JobStatus, Provenance
 from app.metrics import ensure_utc
-from app.models import Channel, CollectionJob, ServiceHeartbeat
+from app.models import AppSetting, Channel, CollectionJob, ServiceHeartbeat
 from app.providers.youtube import playlist_page_budget
 from app.services.collection import due_public_video_refresh_ids
 from app.services.job_queue import enqueue_collection_job
 from app.services.leases import acquire_lease, release_lease
 
 SCHEDULER_LEASE_KEY = "scheduler:youtube-public-collection"
+AUTOMATIC_REFRESH_SETTING_KEY = "automatic_channel_refresh_enabled"
+AUTOMATIC_REFRESH_INTERVAL_MINUTES = 15
+AUTOMATIC_REFRESH_TIMEZONE = "Asia/Karachi"
 ACTIVE_JOB_STATUSES = {
     JobStatus.PENDING,
     JobStatus.RUNNING,
@@ -55,53 +59,92 @@ def scheduler_owner_token(prefix: str = "scheduler") -> str:
     return f"{prefix}:{socket.gethostname()}:{uuid4().hex}"[:160]
 
 
-def _configured_minutes(
-    settings: Settings,
-    *names: str,
-    default: int,
-) -> int:
-    for name in names:
-        value = getattr(settings, name, None)
-        if isinstance(value, int) and value > 0:
-            return value
-    return default
-
-
 def scheduler_interval_seconds(settings: Settings) -> int:
-    discovery_minutes = _configured_minutes(
-        settings,
-        "discovery_interval_minutes",
-        default=10,
-    )
-    youngest_video_minutes = _configured_minutes(
-        settings,
-        "new_video_refresh_minutes",
-        "video_refresh_under_6h_minutes",
-        default=15,
-    )
-    return max(60, min(discovery_minutes, youngest_video_minutes) * 60)
+    del settings
+    return AUTOMATIC_REFRESH_INTERVAL_MINUTES * 60
 
 
 def scheduler_slot(now: datetime, settings: Settings) -> datetime:
+    del settings
     observed_at = ensure_utc(now)
-    interval = scheduler_interval_seconds(settings)
-    timestamp = int(observed_at.timestamp())
-    return datetime.fromtimestamp(timestamp - (timestamp % interval), tz=UTC)
+    local_now = observed_at.astimezone(ZoneInfo(AUTOMATIC_REFRESH_TIMEZONE))
+    slot_minute = (
+        local_now.minute // AUTOMATIC_REFRESH_INTERVAL_MINUTES
+    ) * AUTOMATIC_REFRESH_INTERVAL_MINUTES
+    local_slot = local_now.replace(
+        minute=slot_minute,
+        second=0,
+        microsecond=0,
+    )
+    return local_slot.astimezone(UTC)
+
+
+def next_scheduler_slot(now: datetime, settings: Settings) -> datetime:
+    current_slot = scheduler_slot(now, settings)
+    return current_slot + timedelta(minutes=AUTOMATIC_REFRESH_INTERVAL_MINUTES)
+
+
+def seconds_until_next_scheduler_slot(now: datetime, settings: Settings) -> float:
+    observed_at = ensure_utc(now)
+    return max(0.0, (next_scheduler_slot(observed_at, settings) - observed_at).total_seconds())
+
+
+def record_scheduler_waiting_heartbeat(
+    database: Database,
+    *,
+    settings: Settings,
+    owner_token: str,
+    now: datetime | None = None,
+) -> None:
+    """Record scheduler ownership without planning before the next aligned slot."""
+    observed_at = ensure_utc(now or datetime.now(UTC))
+    with database.session() as session:
+        heartbeat = session.get(ServiceHeartbeat, "scheduler")
+        if heartbeat is None:
+            heartbeat = ServiceHeartbeat(
+                service_name="scheduler",
+                observed_at=observed_at,
+                status="healthy",
+                details={},
+            )
+            session.add(heartbeat)
+        heartbeat.observed_at = observed_at
+        heartbeat.status = "healthy"
+        heartbeat.details = {
+            "schedule": "karachi-quarter-hour-planner",
+            "interval_minutes": AUTOMATIC_REFRESH_INTERVAL_MINUTES,
+            "timezone": AUTOMATIC_REFRESH_TIMEZONE,
+            "owner_token": owner_token[:160],
+            "state": "waiting",
+            "next_slot": next_scheduler_slot(observed_at, settings).isoformat(),
+        }
+        session.commit()
+
+
+def automatic_refresh_enabled(
+    session: Session,
+    *,
+    organization_id: str,
+) -> bool:
+    row = session.scalar(
+        select(AppSetting).where(
+            AppSetting.organization_id == organization_id,
+            AppSetting.key == AUTOMATIC_REFRESH_SETTING_KEY,
+        )
+    )
+    return row is None or row.value is not False
 
 
 def scheduled_idempotency_key(*, channel_id: str, slot: datetime) -> str:
     return f"scheduled:youtube:{channel_id}:{ensure_utc(slot).strftime('%Y%m%dT%H%M%SZ')}"
 
 
-def _due_since(
+def _due_for_slot(
     last_completed_at: datetime | None,
     *,
-    interval_minutes: int,
-    now: datetime,
+    slot: datetime,
 ) -> bool:
-    return last_completed_at is None or (
-        ensure_utc(now) - ensure_utc(last_completed_at) >= timedelta(minutes=interval_minutes)
-    )
+    return last_completed_at is None or ensure_utc(last_completed_at) < ensure_utc(slot)
 
 
 def _estimated_quota_cost(
@@ -128,17 +171,7 @@ def due_collection_for_channel(
     now: datetime,
 ) -> DueCollection | None:
     observed_at = ensure_utc(now)
-    discovery_interval = _configured_minutes(
-        settings,
-        "discovery_interval_minutes",
-        default=10,
-    )
-    channel_statistics_interval = _configured_minutes(
-        settings,
-        "channel_statistics_refresh_minutes",
-        "channel_totals_refresh_minutes",
-        default=60,
-    )
+    slot = scheduler_slot(observed_at, settings)
     discovery_basis = channel.last_uploads_discovered_at
     channel_statistics_basis = channel.last_channel_statistics_refreshed_at
     # New timestamp columns intentionally fall back to the last successful
@@ -148,15 +181,10 @@ def due_collection_for_channel(
     if channel_statistics_basis is None:
         channel_statistics_basis = channel.last_successfully_refreshed_at
 
-    discover_uploads = _due_since(
-        discovery_basis,
-        interval_minutes=discovery_interval,
-        now=observed_at,
-    )
-    refresh_channel_statistics = _due_since(
+    discover_uploads = _due_for_slot(discovery_basis, slot=slot)
+    refresh_channel_statistics = _due_for_slot(
         channel_statistics_basis,
-        interval_minutes=channel_statistics_interval,
-        now=observed_at,
+        slot=slot,
     )
     refresh_video_ids = (
         due_public_video_refresh_ids(
@@ -216,7 +244,7 @@ def plan_due_collection_jobs(
     slot: datetime,
 ) -> tuple[int, int, int, int, int]:
     """Persist due work only; this planner never constructs or calls a provider."""
-    candidates = list(
+    configured_channels = list(
         session.scalars(
             select(Channel)
             .where(
@@ -230,6 +258,25 @@ def plan_due_collection_jobs(
             .order_by(Channel.id)
         ).all()
     )
+    organization_ids = {channel.organization_id for channel in configured_channels}
+    refresh_rows = (
+        session.scalars(
+            select(AppSetting).where(
+                AppSetting.key == AUTOMATIC_REFRESH_SETTING_KEY,
+                AppSetting.organization_id.in_(organization_ids),
+            )
+        ).all()
+        if organization_ids
+        else []
+    )
+    disabled_organizations = {
+        row.organization_id for row in refresh_rows if row.value is False
+    }
+    candidates = [
+        channel
+        for channel in configured_channels
+        if channel.organization_id not in disabled_organizations
+    ]
     due_items = [
         due
         for channel in candidates
@@ -354,7 +401,9 @@ def run_scheduler_cycle(
             heartbeat.observed_at = observed_at
             heartbeat.status = "healthy" if failed == 0 else "degraded"
             heartbeat.details = {
-                "schedule": "centralized-database-planner",
+                "schedule": "karachi-quarter-hour-planner",
+                "interval_minutes": AUTOMATIC_REFRESH_INTERVAL_MINUTES,
+                "timezone": AUTOMATIC_REFRESH_TIMEZONE,
                 "owner_token": owner,
                 "slot": slot.isoformat(),
                 "due": due,

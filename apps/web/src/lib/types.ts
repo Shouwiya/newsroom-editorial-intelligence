@@ -434,6 +434,9 @@ export interface CollectionStatus {
   state: string;
   label: string;
   message: string;
+  automatic_refresh_enabled: boolean;
+  automatic_refresh_interval_minutes: number;
+  automatic_refresh_timezone: string;
   manual_refresh: ManualRefreshCapability;
 }
 
@@ -548,6 +551,9 @@ export interface AppSettings {
   organization_name?: string | null;
   timezone?: string | null;
   reporting_time?: string | null;
+  automatic_channel_refresh_enabled?: boolean | null;
+  automatic_channel_refresh_interval_minutes?: number | null;
+  automatic_channel_refresh_timezone?: string | null;
   report_frequency?: string | null;
   alert_sensitivity?: string | null;
   owned_channel_connected?: boolean;

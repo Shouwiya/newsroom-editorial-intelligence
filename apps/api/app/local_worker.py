@@ -26,7 +26,12 @@ from app.providers.youtube import YouTubeOfficialProvider
 from app.services.collection import collect_channel
 from app.services.leases import acquire_lease, release_lease
 from app.services.quota import QuotaClass, QuotaService
-from app.services.scheduler import run_scheduler_cycle, scheduler_owner_token
+from app.services.scheduler import (
+    record_scheduler_waiting_heartbeat,
+    run_scheduler_cycle,
+    scheduler_owner_token,
+    seconds_until_next_scheduler_slot,
+)
 
 ProviderFactory = Callable[[Session, Settings, CollectionJob, Channel, str], Provider]
 RETRYABLE_COLLECTION_CODES = {
@@ -420,7 +425,10 @@ def _parser() -> argparse.ArgumentParser:
         "--scheduler-interval-seconds",
         type=float,
         default=None,
-        help="Seconds between scheduler attempts (default: SCHEDULER_POLL_SECONDS).",
+        help=(
+            "Optional unaligned interval for diagnostics. By default the scheduler "
+            "runs on Karachi quarter-hour boundaries."
+        ),
     )
     parser.add_argument(
         "--max-jobs-per-cycle",
@@ -435,10 +443,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = _parser().parse_args(argv)
     settings = get_settings()
     poll_seconds = float(args.poll_seconds if args.poll_seconds is not None else 2.0)
-    scheduler_interval_seconds = float(
-        args.scheduler_interval_seconds
+    scheduler_interval_override = (
+        float(args.scheduler_interval_seconds)
         if args.scheduler_interval_seconds is not None
-        else settings.scheduler_poll_seconds
+        else None
     )
     max_jobs_per_cycle = int(
         args.max_jobs_per_cycle
@@ -447,7 +455,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     if poll_seconds <= 0:
         raise SystemExit("--poll-seconds must be positive")
-    if scheduler_interval_seconds <= 0:
+    if scheduler_interval_override is not None and scheduler_interval_override <= 0:
         raise SystemExit("--scheduler-interval-seconds must be positive")
     if max_jobs_per_cycle < 1:
         raise SystemExit("--max-jobs-per-cycle must be positive")
@@ -455,6 +463,18 @@ def main(argv: Sequence[str] | None = None) -> None:
     database = Database(settings.database_url)
     owner = local_worker_owner_token()
     next_scheduler_at = 0.0
+    if args.with_scheduler and not args.once and scheduler_interval_override is None:
+        scheduler_now = datetime.now(UTC)
+        next_scheduler_at = time.monotonic() + seconds_until_next_scheduler_slot(
+            scheduler_now,
+            settings,
+        )
+        record_scheduler_waiting_heartbeat(
+            database,
+            settings=settings,
+            owner_token=scheduler_owner_token("local-scheduler"),
+            now=scheduler_now,
+        )
     try:
         while True:
             monotonic_now = time.monotonic()
@@ -467,7 +487,13 @@ def main(argv: Sequence[str] | None = None) -> None:
                 max_jobs=max_jobs_per_cycle,
             )
             if run_scheduler:
-                next_scheduler_at = monotonic_now + scheduler_interval_seconds
+                if scheduler_interval_override is not None:
+                    next_scheduler_at = monotonic_now + scheduler_interval_override
+                else:
+                    next_scheduler_at = time.monotonic() + seconds_until_next_scheduler_slot(
+                        datetime.now(UTC),
+                        settings,
+                    )
             if args.once:
                 print(result)
                 return

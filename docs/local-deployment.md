@@ -24,11 +24,15 @@ python -m app.local_worker --with-scheduler
 ```
 
 Only one such local process should use `--with-scheduler`. Dashboard and API
-web processes never start schedulers. The worker can also run one polling
-cycle with `--once`; `--poll-seconds` controls worker polling and
-`--scheduler-interval-seconds` controls planning cadence. Planned jobs are
-durable database records, so queued work survives a process restart and jobs
-with expired database leases can be recovered.
+web processes never start schedulers. By default, planning runs every 15
+minutes on `Asia/Karachi` quarter-hour boundaries (`:00`, `:15`, `:30`, and
+`:45`). The Settings toggle can pause new scheduled jobs while keeping manual
+refresh available. The worker can also run one polling cycle with `--once`;
+`--poll-seconds` controls worker polling. The optional
+`--scheduler-interval-seconds` override is for diagnostics and intentionally
+bypasses wall-clock alignment. Planned jobs are durable database records, so
+queued work survives a process restart and jobs with expired database leases
+can be recovered.
 
 The production equivalent remains exactly one Celery beat instance plus one or
 more Celery workers. Beat only plans durable database jobs; the workers claim
@@ -261,7 +265,8 @@ restart, scheduler, or backup behavior.
    unless that exact down-migration was tested. In particular, revision
    `20260730_0003` cannot restore permanent alert-fingerprint uniqueness after
    cooldown-era duplicate fingerprints exist until those rows are reviewed and
-   consolidated. Downgrading `20260730_0004` also removes scheduler leases and
+   consolidated. `20260731_0005` aligns existing channel cadence values to 15
+   minutes. Downgrading `20260730_0004` also removes scheduler leases and
    detailed quota-request history, so rehearse that downgrade only on a restored
    staging copy.
 

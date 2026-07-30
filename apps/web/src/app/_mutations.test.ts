@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   changePassword,
   createEditorialNote,
+  deleteChannel,
   deliverReport,
   generateRecommendation,
   generateReport,
@@ -173,6 +174,39 @@ describe("editorial note mutations", () => {
   });
 });
 
+describe("competitor channel mutations", () => {
+  it("deletes a channel using the exact YouTube identifier confirmation", async () => {
+    const form = new FormData();
+    form.set("channel_id", "channel/42");
+    form.set("youtube_channel_id", "UC delete/exact");
+    form.set("channel_name", "Geo News");
+
+    await expect(deleteChannel(idle, form)).resolves.toEqual({
+      status: "success",
+      message: "Geo News deleted."
+    });
+    expect(apiMutationMock).toHaveBeenCalledWith(
+      "/channels/channel%2F42?confirm=UC%20delete%2Fexact",
+      "DELETE"
+    );
+    expect(revalidatePathMock).toHaveBeenCalledWith("/settings");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/competitors");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/videos");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/system/health");
+  });
+
+  it("rejects deletion without both channel identifiers", async () => {
+    const form = new FormData();
+    form.set("channel_id", "channel-42");
+
+    await expect(deleteChannel(idle, form)).resolves.toEqual({
+      status: "error",
+      message: "The competitor selection is invalid."
+    });
+    expect(apiMutationMock).not.toHaveBeenCalled();
+  });
+});
+
 describe("settings mutations", () => {
   it("changes a password, clears the browser session, and requires reauthentication", async () => {
     const form = new FormData();
@@ -231,6 +265,38 @@ describe("settings mutations", () => {
       daily_report_hour: 8,
       daily_report_minute: 30
     });
+  });
+
+  it("saves the automatic quarter-hour refresh toggle", async () => {
+    const enabled = new FormData();
+    enabled.set("timezone", "Asia/Karachi");
+    enabled.set("report_frequency", "daily");
+    enabled.set("automatic_channel_refresh_control", "present");
+    enabled.set("automatic_channel_refresh_enabled", "true");
+
+    await expect(updateSettings(idle, enabled)).resolves.toMatchObject({
+      status: "success"
+    });
+    expect(apiMutationMock).toHaveBeenLastCalledWith("/settings", "PATCH", {
+      timezone: "Asia/Karachi",
+      alert_sensitivity: null,
+      report_frequency: "daily",
+      daily_report_hour: null,
+      daily_report_minute: null,
+      automatic_channel_refresh_enabled: true
+    });
+
+    const disabled = new FormData();
+    disabled.set("timezone", "Asia/Karachi");
+    disabled.set("report_frequency", "daily");
+    disabled.set("automatic_channel_refresh_control", "present");
+
+    await updateSettings(idle, disabled);
+    expect(apiMutationMock).toHaveBeenLastCalledWith(
+      "/settings",
+      "PATCH",
+      expect.objectContaining({ automatic_channel_refresh_enabled: false })
+    );
   });
 
   it("rejects an unsupported report frequency before calling the API", async () => {

@@ -232,13 +232,19 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
 
         <div className="rail-footer">
-          <Link className="nav-link" href="/settings/compliance" onClick={() => setOpen(false)}>
+          <Link
+            className={`nav-link${pathname.startsWith("/settings/compliance") ? " nav-link--current" : ""}`}
+            href="/settings/compliance"
+            aria-current={pathname.startsWith("/settings/compliance") ? "page" : undefined}
+            onClick={() => setOpen(false)}
+          >
             <ShieldCheck aria-hidden="true" />
             <span>Compliance</span>
           </Link>
           <Link
-            className={`nav-link${pathname.startsWith("/settings") ? " nav-link--current" : ""}`}
+            className={`nav-link${pathname === "/settings" ? " nav-link--current" : ""}`}
             href="/settings"
+            aria-current={pathname === "/settings" ? "page" : undefined}
             onClick={() => setOpen(false)}
           >
             <Settings aria-hidden="true" />

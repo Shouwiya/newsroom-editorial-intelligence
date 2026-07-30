@@ -20,6 +20,9 @@ describe("FastAPI response adapters", () => {
       state: "scheduled",
       label: "Refresh scheduled",
       message: "The next automatic collection is planned.",
+      automatic_refresh_enabled: false,
+      automatic_refresh_interval_minutes: 15,
+      automatic_refresh_timezone: "Asia/Karachi",
       manual_refresh: {
         state: "role_restricted",
         message: "Administrator access is required."
@@ -33,6 +36,9 @@ describe("FastAPI response adapters", () => {
       state: "scheduled",
       label: "Refresh scheduled",
       message: "The next automatic collection is planned.",
+      automatic_refresh_enabled: false,
+      automatic_refresh_interval_minutes: 15,
+      automatic_refresh_timezone: "Asia/Karachi",
       manual_refresh: {
         permitted: false,
         state: "role_restricted",

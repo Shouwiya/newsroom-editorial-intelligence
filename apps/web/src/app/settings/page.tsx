@@ -30,6 +30,7 @@ import {
 import {
   addChannel,
   changePassword,
+  deleteChannel,
   updateChannel,
   updateSettings
 } from "@/app/_mutations";
@@ -79,6 +80,13 @@ export default async function SettingsPage() {
                       {
                         label: "Alert sensitivity",
                         value: settings.alert_sensitivity ?? "Standard"
+                      },
+                      {
+                        label: "Automatic channel refresh",
+                        value:
+                          settings.automatic_channel_refresh_enabled === false
+                            ? "Off"
+                            : "Every 15 minutes on Karachi quarter-hours"
                       }
                     ]}
                   />
@@ -218,6 +226,20 @@ function ManagedChannelList({
                 label={channel.active === false ? "Resume" : "Pause"}
                 tone="secondary"
               />
+              {!channel.is_owned && channel.youtube_channel_id ? (
+                <MutationForm
+                  action={deleteChannel}
+                  fields={{
+                    channel_id: String(channel.id),
+                    youtube_channel_id: channel.youtube_channel_id,
+                    channel_name: channel.name
+                  }}
+                  label="Delete"
+                  tone="danger"
+                  icon="reject"
+                  confirmMessage={`Delete ${channel.name} and its stored channel/video data? Historical audit and job records may remain. This cannot be undone.`}
+                />
+              ) : null}
             </div>
           ) : (
             <div className="channel-state-summary">

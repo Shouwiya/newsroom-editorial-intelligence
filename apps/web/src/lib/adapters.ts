@@ -816,6 +816,12 @@ function adaptCollectionStatus(value: unknown): CollectionStatus {
     message:
       text(source.message) ??
       "No current collection scheduling evidence is available.",
+    automatic_refresh_enabled:
+      boolean(source.automatic_refresh_enabled) ?? true,
+    automatic_refresh_interval_minutes:
+      number(source.automatic_refresh_interval_minutes) ?? 15,
+    automatic_refresh_timezone:
+      text(source.automatic_refresh_timezone) ?? "Asia/Karachi",
     manual_refresh: adaptManualRefresh(source.manual_refresh)
   };
 }

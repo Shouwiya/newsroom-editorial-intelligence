@@ -33,6 +33,10 @@ from app.services.oauth import (
     youtube_authorization_status,
 )
 from app.services.quota import QuotaService
+from app.services.scheduler import (
+    AUTOMATIC_REFRESH_INTERVAL_MINUTES,
+    AUTOMATIC_REFRESH_TIMEZONE,
+)
 from app.services.retention import resolve_retention_policy
 from app.services.system import (
     collection_status,
@@ -316,6 +320,14 @@ def get_app_settings(
         ),
         "report_frequency": values.get("report_frequency", "daily"),
         "alert_sensitivity": values.get("alert_sensitivity", "standard"),
+        "automatic_channel_refresh_enabled": values.get(
+            "automatic_channel_refresh_enabled",
+            True,
+        ) is not False,
+        "automatic_channel_refresh_interval_minutes": (
+            AUTOMATIC_REFRESH_INTERVAL_MINUTES
+        ),
+        "automatic_channel_refresh_timezone": AUTOMATIC_REFRESH_TIMEZONE,
         "owned_channel_connected": oauth_connection["usable"],
         "ml_provider": values.get("ml_provider", "deterministic_local"),
         "email_configured": settings.smtp_configured,

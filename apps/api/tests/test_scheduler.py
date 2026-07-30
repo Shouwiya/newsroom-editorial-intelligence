@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app import worker
 from app.enums import JobStatus, PriorityTier, Provenance
-from app.models import Channel, CollectionJob, ServiceHeartbeat
+from app.models import AppSetting, Channel, CollectionJob, ServiceHeartbeat
 from app.services import scheduler
 from app.services.leases import acquire_lease
 
@@ -108,7 +108,7 @@ def test_scheduler_uses_one_lease_and_deterministic_slot_job(
         assert job.result["collection_scope"]["refresh_channel_statistics"] is True
         heartbeat = session.get(ServiceHeartbeat, "scheduler")
         assert heartbeat is not None
-        assert heartbeat.details["schedule"] == "centralized-database-planner"
+        assert heartbeat.details["schedule"] == "karachi-quarter-hour-planner"
         assert heartbeat.details["joined"] == 1
 
 
@@ -188,6 +188,128 @@ def test_one_channel_planning_failure_does_not_block_another(
         job = session.scalar(select(CollectionJob))
         assert job is not None
         assert job.channel_id == healthy_id
+
+
+def test_scheduler_slots_align_to_karachi_quarter_hours(
+    harness: AppHarness,
+) -> None:
+    now = datetime(2026, 7, 30, 19, 13, tzinfo=UTC)
+
+    assert scheduler.scheduler_slot(now, harness.settings) == datetime(
+        2026,
+        7,
+        30,
+        19,
+        0,
+        tzinfo=UTC,
+    )
+    assert scheduler.next_scheduler_slot(now, harness.settings) == datetime(
+        2026,
+        7,
+        30,
+        19,
+        15,
+        tzinfo=UTC,
+    )
+    assert scheduler.seconds_until_next_scheduler_slot(now, harness.settings) == 120
+
+
+def test_waiting_heartbeat_records_the_next_aligned_slot(
+    harness: AppHarness,
+) -> None:
+    now = datetime(2026, 7, 30, 19, 13, tzinfo=UTC)
+
+    scheduler.record_scheduler_waiting_heartbeat(
+        harness.database,
+        settings=harness.settings,
+        owner_token="local-scheduler-test",
+        now=now,
+    )
+
+    with harness.session() as session:
+        heartbeat = session.get(ServiceHeartbeat, "scheduler")
+        assert heartbeat is not None
+        assert heartbeat.status == "healthy"
+        assert heartbeat.details["state"] == "waiting"
+        assert heartbeat.details["timezone"] == "Asia/Karachi"
+        assert heartbeat.details["next_slot"] == "2026-07-30T19:15:00+00:00"
+
+
+def test_channel_becomes_due_at_the_next_quarter_hour_not_at_an_arbitrary_minute(
+    harness: AppHarness,
+) -> None:
+    last_refresh = datetime(2026, 7, 30, 19, 13, tzinfo=UTC)
+    with harness.session() as session:
+        organization = create_organization(session, slug="scheduler-quarter-hour-due")
+        channel = Channel(
+            organization_id=organization.id,
+            youtube_channel_id="UC_QUARTER_HOUR_DUE",
+            name="Quarter-hour due",
+            provenance=Provenance.YOUTUBE_PUBLIC,
+            last_successfully_refreshed_at=last_refresh,
+            last_uploads_discovered_at=last_refresh,
+            last_channel_statistics_refreshed_at=last_refresh,
+        )
+        session.add(channel)
+        session.commit()
+
+        before_boundary = scheduler.due_collection_for_channel(
+            session,
+            settings=harness.settings,
+            channel=channel,
+            now=datetime(2026, 7, 30, 19, 14, 59, tzinfo=UTC),
+        )
+        on_boundary = scheduler.due_collection_for_channel(
+            session,
+            settings=harness.settings,
+            channel=channel,
+            now=datetime(2026, 7, 30, 19, 15, tzinfo=UTC),
+        )
+
+    assert before_boundary is None
+    assert on_boundary is not None
+    assert on_boundary.discover_uploads is True
+    assert on_boundary.refresh_channel_statistics is True
+
+
+def test_scheduler_skips_organizations_with_automatic_refresh_disabled(
+    harness: AppHarness,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = datetime(2026, 7, 30, 19, 15, tzinfo=UTC)
+    with harness.session() as session:
+        organization = create_organization(session, slug="scheduler-disabled")
+        session.add_all(
+            [
+                Channel(
+                    organization_id=organization.id,
+                    youtube_channel_id="UC_SCHEDULER_DISABLED",
+                    name="Scheduler disabled",
+                    provenance=Provenance.YOUTUBE_PUBLIC,
+                ),
+                AppSetting(
+                    organization_id=organization.id,
+                    key=scheduler.AUTOMATIC_REFRESH_SETTING_KEY,
+                    value=False,
+                ),
+            ]
+        )
+        session.commit()
+
+    def unexpected_enqueue(_session: Session, **_kwargs: object) -> CollectionJob:
+        raise AssertionError("disabled automatic refresh must not enqueue work")
+
+    monkeypatch.setattr(scheduler, "enqueue_collection_job", unexpected_enqueue)
+    result = scheduler.run_scheduler_cycle(
+        harness.database,
+        settings=harness.settings,
+        owner_token="scheduler-disabled-owner",
+        now=now,
+    )
+
+    assert result.candidates == 0
+    assert result.due == 0
+    assert result.enqueued == 0
 
 
 def test_celery_scheduler_redispatches_a_stale_durable_job(
