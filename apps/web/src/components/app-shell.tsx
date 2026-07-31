@@ -97,6 +97,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
     if (!mobileNavigation || !open) return;
 
     const navigationElement = navigationRef.current;
@@ -200,6 +204,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         id="primary-navigation"
         aria-label="Primary"
         aria-hidden={mobileNavigation && !open ? true : undefined}
+        aria-modal={mobileNavigation && open ? true : undefined}
+        role={mobileNavigation && open ? "dialog" : undefined}
         inert={mobileNavigation && !open}
       >
         <Link className="brand" href="/" onClick={() => setOpen(false)}>

@@ -51,7 +51,7 @@ afterEach(() => {
 describe("AppShell mobile navigation", () => {
   it("keeps the closed rail inert and restores trigger focus after Escape", async () => {
     useMobileViewport();
-    const { container } = render(
+    const { container, rerender } = render(
       <AppShell>
         <p>Workspace content</p>
       </AppShell>
@@ -69,9 +69,25 @@ describe("AppShell mobile navigation", () => {
     await waitFor(() => {
       expect(rail).not.toHaveAttribute("aria-hidden");
       expect(rail).not.toHaveAttribute("inert");
+      expect(rail).toHaveAttribute("role", "dialog");
+      expect(rail).toHaveAttribute("aria-modal", "true");
       expect(rail?.contains(document.activeElement)).toBe(true);
     });
 
+    pathnameState.value = "/videos";
+    rerender(
+      <AppShell>
+        <p>Video workspace content</p>
+      </AppShell>
+    );
+    await waitFor(() => {
+      expect(rail).toHaveAttribute("aria-hidden", "true");
+      expect(rail).toHaveAttribute("inert");
+      expect(rail).not.toHaveAttribute("role");
+      expect(rail).not.toHaveAttribute("aria-modal");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => {
       expect(rail).toHaveAttribute("aria-hidden", "true");

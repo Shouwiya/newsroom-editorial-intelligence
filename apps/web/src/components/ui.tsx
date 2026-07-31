@@ -444,6 +444,9 @@ export function TableFrame({
 }) {
   return (
     <div className="table-frame">
+      <p className="table-scroll-hint" aria-hidden="true">
+        Swipe horizontally to view more columns
+      </p>
       <div className="table-scroll" tabIndex={0} role="region" aria-label={label}>
         {children}
       </div>
