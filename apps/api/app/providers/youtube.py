@@ -11,11 +11,15 @@ from typing import Any
 
 import httpx
 
-from app.enums import AvailabilityStatus, Provenance, VideoType
+from app.enums import AvailabilityStatus, Provenance
 from app.errors import AppError, CredentialRequiredError
 from app.providers.base import ChannelData, CollectionBatch, VideoData
 from app.services.circuit_breaker import CircuitBreakerService
 from app.services.quota import QuotaRequestContext, QuotaService
+from app.video_classification import (
+    VIDEO_FORMAT_CLASSIFICATION_VERSION,
+    classify_youtube_video,
+)
 
 YOUTUBE_API_BASE = "https://www.googleapis.com/youtube/v3"
 ISO_DURATION = re.compile(r"^PT(?:(?P<hours>\d+)H)?(?:(?P<minutes>\d+)M)?(?:(?P<seconds>\d+)S)?$")
@@ -483,8 +487,8 @@ class YouTubeOfficialProvider:
                         "items(id,etag,snippet(title,description,publishedAt,tags,categoryId,"
                         "defaultLanguage,thumbnails,liveBroadcastContent),"
                         "contentDetails(duration),statistics(viewCount,likeCount,commentCount),"
-                        "liveStreamingDetails(concurrentViewers),status(uploadStatus,"
-                        "privacyStatus))"
+                        "liveStreamingDetails(scheduledStartTime,actualStartTime,actualEndTime,"
+                        "concurrentViewers),status(uploadStatus,privacyStatus))"
                     ),
                 },
                 request_metadata={
@@ -512,7 +516,7 @@ class YouTubeOfficialProvider:
                         duration_seconds=None,
                         availability_status=AvailabilityStatus.UNAVAILABLE,
                         raw_audit={
-                            "collector": "YouTubeOfficialProvider/v1",
+                            "collector": "YouTubeOfficialProvider/v2",
                             "reason": (
                                 "scheduled refresh missing from both videos.list "
                                 "and the observed uploads playlist"
@@ -542,7 +546,7 @@ class YouTubeOfficialProvider:
                         thumbnails=dict(playlist_snippet.get("thumbnails") or {}),
                         availability_status=AvailabilityStatus.UNAVAILABLE,
                         raw_audit={
-                            "collector": "YouTubeOfficialProvider/v1",
+                            "collector": "YouTubeOfficialProvider/v2",
                             "reason": "video missing from videos.list",
                             "playlist_item_etag": playlist_item.get("etag"),
                         },
@@ -553,12 +557,28 @@ class YouTubeOfficialProvider:
             content = item.get("contentDetails", {})
             item_stats = item.get("statistics", {})
             item_status = item.get("status", {})
-            live_status = item_snippet.get("liveBroadcastContent")
+            live_broadcast_content = item_snippet.get("liveBroadcastContent")
             duration = parse_duration_seconds(content.get("duration"))
-            if live_status in {"live", "upcoming"}:
-                video_type = VideoType.LIVESTREAM
-            else:
-                video_type = VideoType.STANDARD
+            tags = [str(tag) for tag in item_snippet.get("tags", [])]
+            thumbnails = dict(item_snippet.get("thumbnails") or {})
+            live_streaming_details = item.get("liveStreamingDetails")
+            if not isinstance(live_streaming_details, dict):
+                live_streaming_details = {}
+            published_at = parse_youtube_datetime(item_snippet["publishedAt"])
+            classification = classify_youtube_video(
+                title=str(item_snippet.get("title") or playlist_snippet.get("title") or ""),
+                description=str(item_snippet.get("description") or ""),
+                tags=tags,
+                duration_seconds=duration,
+                published_at=published_at,
+                thumbnails=thumbnails,
+                live_broadcast_content=(
+                    str(live_broadcast_content)
+                    if isinstance(live_broadcast_content, str)
+                    else None
+                ),
+                live_streaming_details=live_streaming_details,
+            )
             availability_status = (
                 AvailabilityStatus.DELETED
                 if item_status.get("uploadStatus") == "deleted"
@@ -571,7 +591,7 @@ class YouTubeOfficialProvider:
                     youtube_video_id=video_id,
                     title=str(item_snippet.get("title") or playlist_snippet.get("title")),
                     description=str(item_snippet.get("description") or ""),
-                    published_at=parse_youtube_datetime(item_snippet["publishedAt"]),
+                    published_at=published_at,
                     observed_at=now,
                     view_count=(
                         int(item_stats["viewCount"]) if "viewCount" in item_stats else None
@@ -583,15 +603,20 @@ class YouTubeOfficialProvider:
                         int(item_stats["commentCount"]) if "commentCount" in item_stats else None
                     ),
                     duration_seconds=duration,
-                    tags=[str(tag) for tag in item_snippet.get("tags", [])],
+                    tags=tags,
                     category_id=item_snippet.get("categoryId"),
-                    thumbnails=dict(item_snippet.get("thumbnails") or {}),
-                    video_type=video_type,
-                    live_status=live_status,
+                    thumbnails=thumbnails,
+                    video_type=classification.video_type,
+                    live_status=classification.live_status,
+                    concurrent_viewer_count=(
+                        int(live_streaming_details["concurrentViewers"])
+                        if "concurrentViewers" in live_streaming_details
+                        else None
+                    ),
                     language=item_snippet.get("defaultLanguage"),
                     availability_status=availability_status,
                     raw_audit={
-                        "collector": "YouTubeOfficialProvider/v1",
+                        "collector": "YouTubeOfficialProvider/v2",
                         "item_etag": item.get("etag"),
                         "provider_status": {
                             "upload_status": item_status.get("uploadStatus"),
@@ -602,11 +627,28 @@ class YouTubeOfficialProvider:
                             "boundary_found": boundary_found,
                             "bounded_page_limit": page_limit,
                         },
-                        "format_limitation": (
-                            "The Data API does not provide a definitive Shorts flag; "
-                            "non-live uploads remain standard unless a reliable signal "
-                            "is added."
-                        ),
+                        "format_classification": {
+                            "version": VIDEO_FORMAT_CLASSIFICATION_VERSION,
+                            "format": classification.public_format.value,
+                            "video_type": classification.video_type.value,
+                            "live_status": classification.live_status,
+                            "signals": classification.signals,
+                            "limitation": (
+                                "The YouTube Data API does not expose a definitive Shorts "
+                                "flag. Shorts are classified conservatively from explicit "
+                                "Shorts markers or a short-duration portrait combination."
+                            ),
+                        },
+                        "live_streaming_details": {
+                            key: live_streaming_details.get(key)
+                            for key in (
+                                "scheduledStartTime",
+                                "actualStartTime",
+                                "actualEndTime",
+                                "concurrentViewers",
+                            )
+                            if live_streaming_details.get(key) is not None
+                        },
                     },
                 )
             )
@@ -672,6 +714,7 @@ class YouTubeOfficialProvider:
             channel_statistics_refreshed=refresh_channel_statistics,
             endpoint_usage=dict(self.endpoint_usage),
             quota_consumed=self.quota_consumed,
+            collector_version="2.0",
         )
 
 

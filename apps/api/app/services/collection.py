@@ -49,6 +49,10 @@ from app.services.alert_policy import (
 )
 from app.services.leases import acquire_lease, release_lease, renew_lease
 from app.services.quota import QuotaClass, QuotaRequestContext
+from app.video_classification import (
+    VIDEO_FORMAT_CLASSIFICATION_VERSION,
+    classification_version,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -233,6 +237,8 @@ def due_public_video_refresh_ids(
         select(
             Video.youtube_video_id,
             Video.published_at,
+            Video.source_audit,
+            Video.provenance,
             latest_snapshot.c.last_observed_at,
             latest_valid_snapshot.c.last_valid_observed_at,
         )
@@ -259,6 +265,8 @@ def due_public_video_refresh_ids(
     for (
         youtube_video_id,
         published_at,
+        source_audit,
+        provenance,
         last_observed_at,
         last_valid_observed_at,
     ) in rows:
@@ -276,12 +284,18 @@ def due_public_video_refresh_ids(
             interval_minutes = settings.video_refresh_3_14d_minutes
         else:
             interval_minutes = settings.older_video_refresh_minutes
+        classification_stale = (
+            provenance == Provenance.YOUTUBE_PUBLIC
+            and classification_version(source_audit)
+            != VIDEO_FORMAT_CLASSIFICATION_VERSION
+        )
         # An invalid observation must not postpone the next valid-statistics
         # attempt. Use the latest valid snapshot as the scheduling watermark.
-        if last_valid_observed_at is None or (
+        refresh_due = last_valid_observed_at is None or (
             observed_now - ensure_utc(last_valid_observed_at)
             >= timedelta(minutes=interval_minutes)
-        ):
+        )
+        if classification_stale or refresh_due:
             published = ensure_utc(published_at)
             is_new_upload = last_observed_at is None
             is_recent = age_hours < 24
@@ -295,12 +309,14 @@ def due_public_video_refresh_ids(
             )
             priority_rank = (
                 0
-                if is_new_upload
+                if classification_stale
                 else 1
-                if is_recent
+                if is_new_upload
                 else 2
-                if previous_failed
+                if is_recent
                 else 3
+                if previous_failed
+                else 4
             )
             due.append((priority_rank, published, str(youtube_video_id)))
     due.sort(key=lambda item: (item[0], -item[1].timestamp(), item[2]))
@@ -711,7 +727,7 @@ def _apply_batch(
                     view_count=item.view_count,
                     like_count=item.like_count,
                     comment_count=item.comment_count,
-                    concurrent_viewer_count=None,
+                    concurrent_viewer_count=item.concurrent_viewer_count,
                     source=batch.provenance,
                     collection_job_id=job.id,
                     validity_status=(

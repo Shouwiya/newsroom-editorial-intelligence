@@ -141,6 +141,7 @@ def _seed_video_explorer(
                 duration_seconds=duration,
                 thumbnails={},
                 video_type=video_type,
+                live_status="completed" if key == "livestream" else None,
                 metadata_hash=key.ljust(64, "x"),
                 source_audit={},
                 last_metadata_refresh_at=now if key == "oldest" else None,
@@ -380,7 +381,13 @@ def test_current_views_duration_and_freshness_sort_server_side(
     assert export.status_code == 200, export.text
     rows = list(csv.DictReader(StringIO(export.text)))
     newest_row = next(row for row in rows if row["video_id"] == identifiers["newest"])
+    completed_row = next(
+        row for row in rows if row["video_id"] == identifiers["livestream"]
+    )
     assert newest_row["views"] == "100"
+    assert newest_row["format"] == "standard"
+    assert completed_row["format"] == "completed_livestream"
+    assert completed_row["live_status"] == "completed"
 
 
 def test_derived_sorts_use_existing_values_and_keep_nulls_last(
@@ -506,10 +513,18 @@ def test_channel_and_format_filters_support_independent_comparison_queries(
 
     standard = harness.client.get("/api/videos", params={"format": "standard"})
     livestream = harness.client.get("/api/videos", params={"format": "livestream"})
+    completed = harness.client.get(
+        "/api/videos",
+        params={"format": "completed_livestream"},
+    )
+    live_now = harness.client.get("/api/videos", params={"format": "live_now"})
     assert [item["id"] for item in standard.json()["items"]] == [identifiers["newest"]]
     assert [item["id"] for item in livestream.json()["items"]] == [identifiers["livestream"]]
+    assert [item["id"] for item in completed.json()["items"]] == [identifiers["livestream"]]
+    assert live_now.json()["items"] == []
     assert standard.json()["total"] == 1
     assert livestream.json()["total"] == 1
+    assert completed.json()["items"][0]["format"] == "completed_livestream"
 
 
 def test_cursor_pages_have_previous_next_ranges_and_no_duplicates(

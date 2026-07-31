@@ -24,6 +24,7 @@ from app.enums import (
     MomentumStatus,
     Provenance,
     Role,
+    VideoFormat,
     VideoType,
 )
 from app.errors import AppError, NotFoundError
@@ -51,6 +52,7 @@ from app.schemas import (
 )
 from app.security import CurrentUser, require_csrf, require_minimum_role
 from app.services.collection import organization_live_derivation_allowed
+from app.video_classification import public_video_format
 
 router = APIRouter(prefix="/videos", tags=["videos"])
 
@@ -359,7 +361,7 @@ def _video_statement(
     synthetic: bool | None = None,
     q: str | None = None,
     topic: str | None = None,
-    video_format: VideoType | None = None,
+    video_format: VideoFormat | None = None,
     age: VideoAge | None = None,
     window: PublishedWindow | None = None,
     published_from: str | datetime | None = None,
@@ -438,7 +440,25 @@ def _video_statement(
             topic_match = topic_match.where(Video.provenance.in_(SAFE_DERIVED_PROVENANCE))
         statement = statement.where(topic_match)
     if video_format:
-        statement = statement.where(Video.video_type == video_format)
+        if video_format == VideoFormat.LIVESTREAM:
+            statement = statement.where(Video.video_type == VideoType.LIVESTREAM)
+        elif video_format == VideoFormat.UPCOMING_LIVESTREAM:
+            statement = statement.where(
+                Video.video_type == VideoType.LIVESTREAM,
+                Video.live_status == "upcoming",
+            )
+        elif video_format == VideoFormat.LIVE_NOW:
+            statement = statement.where(
+                Video.video_type == VideoType.LIVESTREAM,
+                Video.live_status == "live",
+            )
+        elif video_format == VideoFormat.COMPLETED_LIVESTREAM:
+            statement = statement.where(
+                Video.video_type == VideoType.LIVESTREAM,
+                Video.live_status == "completed",
+            )
+        else:
+            statement = statement.where(Video.video_type == VideoType(video_format.value))
 
     now = effective_as_of
     if age == "0_6h":
@@ -878,7 +898,7 @@ def export_videos_csv(
     channel_id: str | None = None,
     channels: str | None = Query(default=None, max_length=5000),
     topic: str | None = None,
-    format: VideoType | None = None,
+    format: VideoFormat | None = None,
     momentum: MomentumStatus | None = None,
     age: VideoAge | None = None,
     window: PublishedWindow | None = None,
@@ -958,6 +978,8 @@ def export_videos_csv(
             "views",
             "likes",
             "comments",
+            "format",
+            "live_status",
             "availability",
             "provenance",
             "synthetic",
@@ -990,6 +1012,8 @@ def export_videos_csv(
                 latest.view_count if latest else None,
                 latest.like_count if latest else None,
                 latest.comment_count if latest else None,
+                public_video_format(video.video_type, video.live_status).value,
+                video.live_status,
                 video.availability_status.value,
                 video.provenance.value,
                 video.synthetic,
@@ -1012,7 +1036,7 @@ def list_videos(
     channel_id: str | None = None,
     channels: str | None = Query(default=None, max_length=5000),
     topic: str | None = None,
-    format: VideoType | None = None,
+    format: VideoFormat | None = None,
     momentum: MomentumStatus | None = None,
     age: VideoAge | None = None,
     window: PublishedWindow | None = None,

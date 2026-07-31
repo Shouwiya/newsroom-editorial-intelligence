@@ -24,6 +24,7 @@ from app.models import (
     VideoTopic,
 )
 from app.services.collection import organization_live_derivation_allowed
+from app.video_classification import public_video_format
 
 
 def freshness(
@@ -338,7 +339,7 @@ def present_video(
         "topic": topic_row[1] if topic_row else None,
         "topic_id": topic_row[0] if topic_row else None,
         "duration_seconds": video.duration_seconds,
-        "format": video.video_type.value,
+        "format": public_video_format(video.video_type, video.live_status).value,
         "live_status": video.live_status,
         "availability_status": video.availability_status.value,
         "freshness": freshness(

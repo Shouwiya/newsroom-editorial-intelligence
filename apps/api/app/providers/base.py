@@ -34,6 +34,7 @@ class VideoData:
     like_count: int | None
     comment_count: int | None
     duration_seconds: int | None
+    concurrent_viewer_count: int | None = None
     tags: list[str] = field(default_factory=list)
     category_id: str | None = None
     category_label: str | None = None

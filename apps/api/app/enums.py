@@ -30,9 +30,23 @@ class FreshnessStatus(StrEnum):
 
 
 class VideoType(StrEnum):
+    """Stored broad video type used by the normalized database model."""
+
     STANDARD = "standard"
     SHORT = "short"
     LIVESTREAM = "livestream"
+    PREMIERE = "premiere"
+
+
+class VideoFormat(StrEnum):
+    """Public format filter/display value, including livestream lifecycle state."""
+
+    STANDARD = "standard"
+    SHORT = "short"
+    LIVESTREAM = "livestream"
+    UPCOMING_LIVESTREAM = "upcoming_livestream"
+    LIVE_NOW = "live_now"
+    COMPLETED_LIVESTREAM = "completed_livestream"
     PREMIERE = "premiere"
 
 

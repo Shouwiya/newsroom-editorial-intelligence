@@ -87,8 +87,11 @@ function formatSummary(
   }
   const labels: Record<string, string> = {
     standard: "Standard only",
-    livestream: "Livestreams only",
     short: "Shorts only",
+    livestream: "All livestreams",
+    upcoming_livestream: "Upcoming livestreams only",
+    live_now: "Live now only",
+    completed_livestream: "Completed livestreams only",
     premiere: "Premieres only"
   };
   return labels[format] ?? "All formats";

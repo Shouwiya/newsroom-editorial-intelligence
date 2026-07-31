@@ -349,8 +349,11 @@ export function VideoExplorerControls({
                   {([
                     ["", "All"],
                     ["standard", "Standard"],
-                    ["livestream", "Livestream"],
                     ["short", "Shorts"],
+                    ["livestream", "All livestreams"],
+                    ["upcoming_livestream", "Upcoming"],
+                    ["live_now", "Live now"],
+                    ["completed_livestream", "Completed livestreams"],
                     ["premiere", "Premiere"]
                   ] as const).map(([value, label]) => (
                     <label key={label}>

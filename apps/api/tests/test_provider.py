@@ -365,3 +365,104 @@ def test_scheduled_refresh_missing_from_official_endpoints_emits_tombstone(
         assert "both videos.list" in missing.raw_audit["reason"]
 
     asyncio.run(run())
+
+
+def test_official_provider_classifies_completed_livestream_and_preserves_live_details(
+    harness: AppHarness,
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/channels"):
+            return httpx.Response(
+                200,
+                json={
+                    "items": [
+                        {
+                            "id": "UC_LIVE",
+                            "snippet": {"title": "Live Test Channel"},
+                            "contentDetails": {"relatedPlaylists": {"uploads": "UU_LIVE"}},
+                            "statistics": {},
+                        }
+                    ]
+                },
+            )
+        if request.url.path.endswith("/playlistItems"):
+            return httpx.Response(
+                200,
+                json={
+                    "items": [
+                        {
+                            "snippet": {
+                                "title": "Completed bulletin",
+                                "description": "",
+                                "publishedAt": "2026-07-30T14:00:00Z",
+                                "thumbnails": {},
+                            },
+                            "contentDetails": {
+                                "videoId": "completed-live",
+                                "videoPublishedAt": "2026-07-30T14:00:00Z",
+                            },
+                        }
+                    ]
+                },
+            )
+        if request.url.path.endswith("/videos"):
+            fields = request.url.params.get("fields", "")
+            assert "actualStartTime" in fields
+            assert "actualEndTime" in fields
+            assert "scheduledStartTime" in fields
+            return httpx.Response(
+                200,
+                json={
+                    "items": [
+                        {
+                            "id": "completed-live",
+                            "snippet": {
+                                "title": "Completed bulletin",
+                                "description": "",
+                                "publishedAt": "2026-07-30T14:00:00Z",
+                                "liveBroadcastContent": "none",
+                                "thumbnails": {},
+                            },
+                            "contentDetails": {"duration": "PT1H"},
+                            "statistics": {"viewCount": "5000"},
+                            "liveStreamingDetails": {
+                                "scheduledStartTime": "2026-07-30T14:00:00Z",
+                                "actualStartTime": "2026-07-30T14:02:00Z",
+                                "actualEndTime": "2026-07-30T15:01:00Z",
+                            },
+                            "status": {
+                                "uploadStatus": "processed",
+                                "privacyStatus": "public",
+                            },
+                        }
+                    ]
+                },
+            )
+        return httpx.Response(404)
+
+    async def run() -> None:
+        with harness.session() as session:
+            quota = QuotaService(session, harness.settings)
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+                provider = YouTubeOfficialProvider(
+                    api_key="test-key",
+                    quota=quota,
+                    client=client,
+                )
+                batch = await provider.collect(
+                    youtube_channel_id="UC_LIVE",
+                    uploads_playlist_id=None,
+                    cursor=None,
+                )
+
+        video = batch.videos[0]
+        assert video.video_type == VideoType.LIVESTREAM
+        assert video.live_status == "completed"
+        assert video.raw_audit["format_classification"]["format"] == (
+            "completed_livestream"
+        )
+        assert video.raw_audit["live_streaming_details"]["actualEndTime"] == (
+            "2026-07-30T15:01:00Z"
+        )
+
+    asyncio.run(run())

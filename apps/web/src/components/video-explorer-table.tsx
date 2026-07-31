@@ -282,7 +282,7 @@ export function VideoExplorerTable({
                   Format
                   <HeaderInformation
                     label="Format"
-                    text="The stored public format classification, such as standard video, livestream, Short, or premiere."
+                    text="The stored public format classification, including upcoming, live-now, and completed livestream states."
                   />
                 </span>
               </th>

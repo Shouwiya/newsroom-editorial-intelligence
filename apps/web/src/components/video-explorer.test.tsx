@@ -120,13 +120,15 @@ describe("Video Explorer controls", () => {
     ).toBeVisible();
   });
 
-  it("supports standard-only, livestream-only, and compare-formats modes", () => {
+  it("supports standard, live-state, and compare-formats modes", () => {
     renderControls();
     fireEvent.click(screen.getByRole("button", { name: "More filters" }));
     fireEvent.click(screen.getByRole("radio", { name: "Standard" }));
     expect(screen.getByRole("radio", { name: "Standard" })).toBeChecked();
-    fireEvent.click(screen.getByRole("radio", { name: "Livestream" }));
-    expect(screen.getByRole("radio", { name: "Livestream" })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: "All livestreams" }));
+    expect(screen.getByRole("radio", { name: "All livestreams" })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: "Live now" }));
+    expect(screen.getByRole("radio", { name: "Live now" })).toBeChecked();
     fireEvent.click(screen.getByRole("checkbox", { name: "Compare formats" }));
     expect(screen.getByRole("checkbox", { name: "Compare formats" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "All" })).toBeChecked();

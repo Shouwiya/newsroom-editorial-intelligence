@@ -18,6 +18,7 @@ from app.models import (
 from app.presentation import present_video
 from app.providers.base import ChannelData, CollectionBatch, VideoData
 from app.services.collection import collect_channel, due_public_video_refresh_ids
+from app.video_classification import VIDEO_FORMAT_CLASSIFICATION_VERSION
 
 from .conftest import AppHarness, create_organization, create_user, login
 
@@ -460,6 +461,11 @@ def test_public_refresh_scheduler_uses_video_age_tiers(
                 title=video_id,
                 published_at=now - timedelta(hours=age_hours),
                 metadata_hash=video_id.ljust(64, "0"),
+                source_audit={
+                    "format_classification": {
+                        "version": VIDEO_FORMAT_CLASSIFICATION_VERSION
+                    }
+                },
                 provenance=Provenance.YOUTUBE_PUBLIC,
             )
             session.add(video)
@@ -484,6 +490,74 @@ def test_public_refresh_scheduler_uses_video_age_tiers(
         )
 
     assert due_ids == ["new-due", "day-two-due", "older-due"]
+
+
+def test_public_refresh_scheduler_prioritizes_classification_backfill(
+    harness: AppHarness,
+) -> None:
+    now = datetime(2026, 7, 31, 8, tzinfo=UTC)
+    with harness.session() as session:
+        organization = create_organization(session, slug="classification-backfill")
+        channel = Channel(
+            organization_id=organization.id,
+            youtube_channel_id="UC_CLASSIFICATION_BACKFILL",
+            name="Classification backfill",
+            provenance=Provenance.YOUTUBE_PUBLIC,
+        )
+        session.add(channel)
+        session.flush()
+        stale = Video(
+            channel_id=channel.id,
+            youtube_video_id="stale-classification",
+            title="Previously collected video",
+            description="",
+            tags=[],
+            published_at=now - timedelta(days=7),
+            duration_seconds=120,
+            thumbnails={},
+            metadata_hash="a" * 64,
+            source_audit={"collector": "YouTubeOfficialProvider/v1"},
+            provenance=Provenance.YOUTUBE_PUBLIC,
+        )
+        current = Video(
+            channel_id=channel.id,
+            youtube_video_id="current-classification",
+            title="Current classification",
+            description="",
+            tags=[],
+            published_at=now - timedelta(days=7),
+            duration_seconds=120,
+            thumbnails={},
+            metadata_hash="b" * 64,
+            source_audit={
+                "format_classification": {
+                    "version": VIDEO_FORMAT_CLASSIFICATION_VERSION
+                }
+            },
+            provenance=Provenance.YOUTUBE_PUBLIC,
+        )
+        session.add_all([stale, current])
+        session.flush()
+        for video in (stale, current):
+            session.add(
+                VideoStatisticSnapshot(
+                    video_id=video.id,
+                    observed_at=now,
+                    observation_window_start=now.replace(second=0, microsecond=0),
+                    view_count=100,
+                    source=Provenance.YOUTUBE_PUBLIC,
+                )
+            )
+        session.commit()
+
+        due_ids = due_public_video_refresh_ids(
+            session,
+            settings=harness.settings,
+            channel=channel,
+            now=now,
+        )
+
+    assert due_ids == ["stale-classification"]
 
 
 def test_public_refresh_scheduler_does_not_starve_old_catalog_records(
@@ -512,7 +586,11 @@ def test_public_refresh_scheduler_does_not_starve_old_catalog_records(
                 duration_seconds=60,
                 thumbnails={},
                 metadata_hash=f"{index:064x}"[-64:],
-                source_audit={},
+                source_audit={
+                    "format_classification": {
+                        "version": VIDEO_FORMAT_CLASSIFICATION_VERSION
+                    }
+                },
                 provenance=Provenance.YOUTUBE_PUBLIC,
             )
             session.add(video)
@@ -536,7 +614,11 @@ def test_public_refresh_scheduler_does_not_starve_old_catalog_records(
             duration_seconds=60,
             thumbnails={},
             metadata_hash="f" * 64,
-            source_audit={},
+            source_audit={
+                "format_classification": {
+                    "version": VIDEO_FORMAT_CLASSIFICATION_VERSION
+                }
+            },
             provenance=Provenance.YOUTUBE_PUBLIC,
         )
         session.add(oldest)
