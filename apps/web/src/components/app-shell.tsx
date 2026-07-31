@@ -75,7 +75,8 @@ function isCurrent(pathname: string, item: NavItem): boolean {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const [open, setOpen] = useState(false);
+  const [openPathname, setOpenPathname] = useState<string | null>(null);
+  const open = openPathname === pathname;
   const [mobileNavigation, setMobileNavigation] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const navigationRef = useRef<HTMLElement>(null);
@@ -88,7 +89,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
     const syncNavigationMode = () => {
       setMobileNavigation(query.matches);
-      if (!query.matches) setOpen(false);
+      if (!query.matches) setOpenPathname(null);
     };
 
     syncNavigationMode();
@@ -96,9 +97,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => query.removeEventListener("change", syncNavigationMode);
   }, []);
 
-  useEffect(() => {
-    setOpen(false);
-  }, [pathname]);
 
   useEffect(() => {
     if (!mobileNavigation || !open) return;
@@ -118,7 +116,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.preventDefault();
-        setOpen(false);
+        setOpenPathname(null);
         window.setTimeout(() => menuButtonRef.current?.focus(), 0);
         return;
       }
@@ -176,11 +174,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           aria-label={open ? "Close navigation" : "Open navigation"}
           aria-expanded={open}
           aria-controls="primary-navigation"
-          onClick={() => setOpen((value) => !value)}
+          onClick={() =>
+            setOpenPathname((value) => (value === pathname ? null : pathname))
+          }
         >
           {open ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
         </button>
-        <Link className="mobile-brand" href="/" onClick={() => setOpen(false)}>
+        <Link className="mobile-brand" href="/" onClick={() => setOpenPathname(null)}>
           <span className="brand-mark" aria-hidden="true">GNN</span>
           <span>Editorial Intelligence</span>
         </Link>
@@ -192,7 +192,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           type="button"
           aria-label="Close navigation"
           onClick={() => {
-            setOpen(false);
+            setOpenPathname(null);
             window.setTimeout(() => menuButtonRef.current?.focus(), 0);
           }}
         />
@@ -208,7 +208,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         role={mobileNavigation && open ? "dialog" : undefined}
         inert={mobileNavigation && !open}
       >
-        <Link className="brand" href="/" onClick={() => setOpen(false)}>
+        <Link className="brand" href="/" onClick={() => setOpenPathname(null)}>
           <span className="brand-mark" aria-hidden="true">GNN</span>
           <span className="brand-copy">
             <strong>Editorial Intelligence</strong>
@@ -229,7 +229,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     href={item.href}
                     aria-current={current ? "page" : undefined}
                     key={item.href}
-                    onClick={() => setOpen(false)}
+                    onClick={() => setOpenPathname(null)}
                   >
                     <Icon aria-hidden="true" />
                     <span>{item.label}</span>
@@ -246,7 +246,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             className={`nav-link${pathname.startsWith("/settings/compliance") ? " nav-link--current" : ""}`}
             href="/settings/compliance"
             aria-current={pathname.startsWith("/settings/compliance") ? "page" : undefined}
-            onClick={() => setOpen(false)}
+            onClick={() => setOpenPathname(null)}
           >
             <ShieldCheck aria-hidden="true" />
             <span>Compliance</span>
@@ -255,12 +255,12 @@ export function AppShell({ children }: { children: ReactNode }) {
             className={`nav-link${pathname === "/settings" ? " nav-link--current" : ""}`}
             href="/settings"
             aria-current={pathname === "/settings" ? "page" : undefined}
-            onClick={() => setOpen(false)}
+            onClick={() => setOpenPathname(null)}
           >
             <Settings aria-hidden="true" />
             <span>Settings</span>
           </Link>
-          <Link className="nav-link" href="/onboarding" onClick={() => setOpen(false)}>
+          <Link className="nav-link" href="/onboarding" onClick={() => setOpenPathname(null)}>
             <BookOpenCheck aria-hidden="true" />
             <span>Setup guide</span>
           </Link>
