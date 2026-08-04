@@ -80,7 +80,7 @@ describe("report generation mutation", () => {
     expect(apiMutationMock).toHaveBeenCalledWith(
       "/reports/generate",
       "POST",
-      { report_type: "48_hour" }
+      { report_type: "48_hour", checkpoint: "current", channel_ids: [] }
     );
     expect(revalidatePathMock).toHaveBeenCalledWith("/reports");
   });

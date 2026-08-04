@@ -22,7 +22,10 @@ Branch: `feature/reporting-intelligence-roadmap`
   editorial proposals, all required decisions, role protection, UI, and tests.
 - [x] Phase 7: add conservative clip/chunk, full-program, unknown, and excluded
   classification with approved rules, manual correction, queue integration, UI, and tests.
-- [ ] Phase 8+: continue only after earlier phases pass full quality gates.
+- [x] Phase 8: add immutable stored-data daily, 48-hour, custom, and broadcast-slot
+  reports with checkpoint selection, print/CSV, regeneration, approval, and zero
+  YouTube calls during generation.
+- [ ] Phase 9+: continue only after earlier phases pass full quality gates.
 - [x] Run temporary Alembic upgrade/check and backend/frontend quality gates.
 - [x] Reconfirm start commands and clean status at final handoff.
 
@@ -189,3 +192,39 @@ Exact next step: implement the Phase 8 stored-data slot report and persisted sna
 semantics without calling YouTube during report generation.
 
 Phase 7 milestone commit: `cdb8d99 Add conservative upload classification`.
+
+## Phase 8 verification
+
+- Added `report-v2` and `stored-report-v2` snapshots driven only by stored database
+  records. Basic generation makes zero YouTube, OAuth, SMTP, model, or other provider
+  requests and remains available with every AI/advanced feature gate disabled.
+- Daily, 48-hour, weekly, manual UTC windows, and effective-dated broadcast-slot
+  reports support active-channel selection and current/6h/12h/24h/48h view checkpoints.
+- Snapshots retain original titles and direct links, stored current views/likes/comments,
+  6h/24h observation movement, event/availability state, Program Registry match evidence,
+  clip/full/unknown classification, per-row freshness, unassigned uploads, and explicit
+  limitations. Combined upload views are never labeled reach or audience.
+- Regeneration creates a linked new snapshot without overwriting the source. Editors and
+  administrators can approve or return a report to draft; tenant, role, and CSRF checks
+  protect the workflow.
+- Normalized CSV and printable HTML are rendered from the persisted snapshot. CSV formula
+  cells are escaped. Incomplete Program Registry mappings do not block generation.
+- Added explicit default-off advanced intelligence/AI runtime flags while keeping
+  `BASIC_REPORTING_ENABLED=true`; updated compliance, methodology, runbook, deployment,
+  and environment-example documentation without changing the ignored root `.env`.
+- Canonical verifier passed: npm production audit found 0 vulnerabilities, `pip check`
+  found no broken requirements, frontend ESLint/typecheck/build and 136 tests passed,
+  backend Ruff/mypy and 218 tests passed, fresh temporary migration/drift and Compose
+  validation passed, and Playwright finished with 17 passed and 2 intentional project
+  skips.
+- Migration `20260804_0011` was also tested on a separate temporary SQLite database with
+  upgrade to head, `alembic check`, downgrade to `20260804_0010`, re-upgrade, and a second
+  clean drift check.
+- The permanent SQLite database, collection records, API key, and live YouTube provider
+  were not opened or changed.
+
+Exact next step: inspect `reference/SM Analytics.xlsx` with the required spreadsheet
+artifact workflow, then implement Phase 9 familiar and normalized Excel exports from the
+persisted report snapshot with zero YouTube quota. The separate one-time permanent
+collection-data reset from the newer UX brief has not started and still requires the
+mandated verified backup, dependency inspection, row-count inventory, and dry-run plan.

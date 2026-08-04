@@ -12,15 +12,17 @@ from app.errors import AppError
 from app.models import Report, User
 from app.pagination import decode_cursor, encode_cursor
 from app.presentation import present_report_detail, present_report_summary
-from app.schemas import ReportDeliver, ReportGenerate
+from app.schemas import ReportApproval, ReportDeliver, ReportGenerate
 from app.security import CurrentUser, require_any_role, require_csrf, require_minimum_role
 from app.services.collection import organization_live_derivation_allowed
 from app.services.reports import (
     deliver_report,
     generate_report,
     get_report,
+    regenerate_report,
     report_csv,
     report_requires_live_policy,
+    set_report_approval,
 )
 
 router = APIRouter(prefix="/reports", tags=["reports"])
@@ -144,7 +146,12 @@ def generate(
         settings=settings,
         organization_id=analyst.organization_id,
         report_type=payload.report_type,
+        coverage_start=payload.coverage_start,
         coverage_end=payload.coverage_end,
+        report_date=payload.report_date,
+        broadcast_slot=payload.broadcast_slot,
+        channel_ids=payload.channel_ids,
+        checkpoint=payload.checkpoint,
     )
     record_audit(
         db,
@@ -153,7 +160,82 @@ def generate(
         action="report.generate",
         object_type="report",
         object_id=report.id,
-        details={"report_type": report.report_type},
+        details={
+            "report_type": report.report_type,
+            "configuration": report.configuration,
+            "provider_requests_during_generation": 0,
+        },
+    )
+    db.commit()
+    return present_report_detail(report)
+
+
+@router.post(
+    "/{report_id}/regenerate",
+    status_code=201,
+    dependencies=[Depends(require_csrf)],
+)
+def regenerate(
+    report_id: str,
+    request: Request,
+    db: DbSession,
+    settings: RequestSettings,
+    analyst: Annotated[User, Depends(require_minimum_role(Role.ANALYST))],
+) -> dict[str, object]:
+    source = get_report(
+        db,
+        analyst.organization_id,
+        report_id,
+        settings=settings,
+    )
+    report = regenerate_report(db, settings=settings, report=source)
+    record_audit(
+        db,
+        actor=analyst,
+        correlation_id=request.state.correlation_id,
+        action="report.regenerate",
+        object_type="report",
+        object_id=report.id,
+        details={
+            "source_report_id": source.id,
+            "configuration": report.configuration,
+            "provider_requests_during_generation": 0,
+        },
+    )
+    db.commit()
+    return present_report_detail(report)
+
+
+@router.post(
+    "/{report_id}/approval",
+    dependencies=[Depends(require_csrf)],
+)
+def update_approval(
+    report_id: str,
+    payload: ReportApproval,
+    request: Request,
+    db: DbSession,
+    settings: RequestSettings,
+    editor: Annotated[
+        User,
+        Depends(require_any_role(Role.EDITOR, Role.ADMINISTRATOR)),
+    ],
+) -> dict[str, object]:
+    report = get_report(
+        db,
+        editor.organization_id,
+        report_id,
+        settings=settings,
+    )
+    set_report_approval(report, action=payload.action, actor_user_id=editor.id)
+    record_audit(
+        db,
+        actor=editor,
+        correlation_id=request.state.correlation_id,
+        action=f"report.{payload.action}",
+        object_type="report",
+        object_id=report.id,
+        details={"approval_status": report.approval_status, "note": payload.note},
     )
     db.commit()
     return present_report_detail(report)

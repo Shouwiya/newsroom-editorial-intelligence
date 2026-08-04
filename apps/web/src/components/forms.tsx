@@ -1,10 +1,10 @@
 "use client";
 
 import { Check, Link2, LoaderCircle, Send, X } from "lucide-react";
-import { useActionState, type ReactNode } from "react";
+import { useActionState, useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import type { MutationState } from "@/app/_mutations";
-import type { AppSettings, Program } from "@/lib/types";
+import type { AppSettings, ChannelSummary, Program } from "@/lib/types";
 import { Notice, StateTag } from "@/components/ui";
 
 const initialMutationState: MutationState = { status: "idle", message: "" };
@@ -120,6 +120,94 @@ export function EditorialNoteForm({
       </label>
       <div className="form-footer">
         <SubmitButton>Add note</SubmitButton>
+        {state.status !== "idle" ? (
+          <span
+            className={`form-status form-status--${state.status}`}
+            role={state.status === "error" ? "alert" : "status"}
+          >
+            {state.message}
+            {state.correlationId ? ` Reference ${state.correlationId}.` : ""}
+          </span>
+        ) : null}
+      </div>
+    </form>
+  );
+}
+
+export function ReportGenerationForm({
+  action,
+  channels
+}: {
+  action: MutationAction;
+  channels: ChannelSummary[];
+}) {
+  const [state, formAction] = useActionState(action, initialMutationState);
+  const [reportType, setReportType] = useState("custom");
+  return (
+    <form className="settings-form report-generation-form" action={formAction}>
+      <div className="field-grid">
+        <label>
+          <span>Report type</span>
+          <select
+            name="report_type"
+            value={reportType}
+            onChange={(event) => setReportType(event.target.value)}
+          >
+            <option value="custom">Custom window</option>
+            <option value="slot">Broadcast slot</option>
+            <option value="daily">Previous 24 hours</option>
+            <option value="48_hour">Previous 48 hours</option>
+            <option value="weekly">Previous 7 days</option>
+          </select>
+        </label>
+        {reportType === "custom" ? (
+          <>
+            <label>
+              <span>Window start (UTC)</span>
+              <input name="coverage_start" type="datetime-local" required />
+            </label>
+            <label>
+              <span>Window end (UTC)</span>
+              <input name="coverage_end" type="datetime-local" required />
+            </label>
+          </>
+        ) : null}
+        {reportType === "slot" ? (
+          <>
+            <label>
+              <span>Report date</span>
+              <input name="report_date" type="date" required />
+            </label>
+            <label>
+              <span>Broadcast slot</span>
+              <input name="broadcast_slot" type="time" required />
+            </label>
+          </>
+        ) : null}
+        <label>
+          <span>View selection</span>
+          <select name="checkpoint" defaultValue="current">
+            <option value="current">Current stored totals</option>
+            <option value="6h">Same-age 6h checkpoint</option>
+            <option value="12h">Same-age 12h checkpoint</option>
+            <option value="24h">Same-age 24h checkpoint</option>
+            <option value="48h">Same-age 48h checkpoint</option>
+          </select>
+        </label>
+        <label className="field-wide">
+          <span>Channels (optional)</span>
+          <select name="channel_ids" multiple size={Math.min(Math.max(channels.length, 3), 6)}>
+            {channels.map((channel) => (
+              <option key={String(channel.id)} value={String(channel.id)}>
+                {channel.name}
+              </option>
+            ))}
+          </select>
+          <small>Leave all unselected to include every active monitored channel.</small>
+        </label>
+      </div>
+      <div className="form-footer">
+        <SubmitButton>Generate stored-data report</SubmitButton>
         {state.status !== "idle" ? (
           <span
             className={`form-status form-status--${state.status}`}

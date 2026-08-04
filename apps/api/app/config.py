@@ -274,6 +274,36 @@ class Settings(BaseSettings):
             "ADVANCED_DERIVED_METRICS_ENABLED", "GNN_ADVANCED_DERIVED_METRICS"
         ),
     )
+    basic_reporting_enabled: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("BASIC_REPORTING_ENABLED", "GNN_BASIC_REPORTING_ENABLED"),
+    )
+    advanced_derived_intelligence_enabled: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(
+            "ADVANCED_DERIVED_INTELLIGENCE_ENABLED",
+            "GNN_ADVANCED_DERIVED_INTELLIGENCE_ENABLED",
+        ),
+    )
+    ai_topic_clustering_enabled: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(
+            "AI_TOPIC_CLUSTERING_ENABLED", "GNN_AI_TOPIC_CLUSTERING_ENABLED"
+        ),
+    )
+    ai_video_classification_enabled: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(
+            "AI_VIDEO_CLASSIFICATION_ENABLED", "GNN_AI_VIDEO_CLASSIFICATION_ENABLED"
+        ),
+    )
+    ai_recommendation_phrasing_enabled: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(
+            "AI_RECOMMENDATION_PHRASING_ENABLED",
+            "GNN_AI_RECOMMENDATION_PHRASING_ENABLED",
+        ),
+    )
     policy_amendment_accepted_at: datetime | None = None
     metadata_refresh_days: int = Field(
         default=30,

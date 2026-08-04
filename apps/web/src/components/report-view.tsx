@@ -18,19 +18,23 @@ import {
   Notice,
   PageHeader,
   Section,
+  StateTag,
+  TableFrame,
   Timestamp
 } from "@/components/ui";
-import { formatDateTime, sentenceCase } from "@/lib/format";
+import { formatDateTime, formatNumber, sentenceCase } from "@/lib/format";
 import type { ReportDetail } from "@/lib/types";
 
 export function ReportView({
   report,
   print = false,
-  deliveryControl
+  deliveryControl,
+  workflowControl
 }: {
   report: ReportDetail;
   print?: boolean;
   deliveryControl?: ReactNode;
+  workflowControl?: ReactNode;
 }) {
   return (
     <article className={print ? "intelligence-report intelligence-report--print" : "intelligence-report"}>
@@ -64,6 +68,7 @@ export function ReportView({
               >
                 <Download aria-hidden="true" />Underlying CSV
               </Link>
+              {workflowControl}
             </>
           )
         }
@@ -84,6 +89,10 @@ export function ReportView({
         </Section>
       ) : null}
 
+      {report.basic_reporting ? (
+        <BasicStoredReportSections report={report} />
+      ) : (
+        <>
       <Section title="Executive briefing" description="What changed, what matters, and what leadership must decide.">
         <DevelopmentList items={report.executive_briefing ?? []} />
       </Section>
@@ -136,6 +145,8 @@ export function ReportView({
       <Section title="Recommended actions" description="Prioritized decisions with owners, evidence, deadlines, and success measures.">
         <RecommendationList recommendations={report.recommended_actions ?? []} />
       </Section>
+        </>
+      )}
 
       <Section title="Methodology and limitations" description="Metric provenance and model context for this report version.">
         {report.methodology?.length ? (
@@ -162,5 +173,181 @@ export function ReportView({
         )}
       </Section>
     </article>
+  );
+}
+
+function BasicStoredReportSections({ report }: { report: ReportDetail }) {
+  const groups = report.program_groups ?? [];
+  const videos = report.video_table ?? [];
+  const unassigned = report.unassigned_uploads ?? [];
+  return (
+    <>
+      <Notice tone="success" title="Basic report available from stored data">
+        Generated from an immutable database snapshot. No YouTube request was made during
+        report generation.
+      </Notice>
+      {report.advanced_intelligence && !report.advanced_intelligence.available ? (
+        <Notice tone="neutral" title="Advanced intelligence is separate">
+          {report.advanced_intelligence.message}
+        </Notice>
+      ) : null}
+      <Section
+        title="Report summary"
+        description={`Data cutoff: ${formatDateTime(report.data_cutoff)}`}
+      >
+        <DevelopmentList items={report.executive_briefing ?? []} />
+      </Section>
+      {report.period_comparison ? (
+        <Section
+          title="48-hour comparison"
+          description={report.period_comparison.limitation}
+        >
+          <TableFrame label="48-hour period comparison">
+            <table className="data-table data-table--reports">
+              <thead>
+                <tr>
+                  <th scope="col">Publication period</th>
+                  <th scope="col">Uploads</th>
+                  <th scope="col">Stored current views</th>
+                  <th scope="col">Missing totals</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">Most recent 24 hours</th>
+                  <td data-label="Uploads">{formatNumber(report.period_comparison.recent_24h.upload_count)}</td>
+                  <td data-label="Stored current views">{formatNumber(report.period_comparison.recent_24h.stored_current_views)}</td>
+                  <td data-label="Missing totals">{formatNumber(report.period_comparison.recent_24h.missing_current_views)}</td>
+                </tr>
+                <tr>
+                  <th scope="row">Previous 24 hours</th>
+                  <td data-label="Uploads">{formatNumber(report.period_comparison.prior_24h.upload_count)}</td>
+                  <td data-label="Stored current views">{formatNumber(report.period_comparison.prior_24h.stored_current_views)}</td>
+                  <td data-label="Missing totals">{formatNumber(report.period_comparison.prior_24h.missing_current_views)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </TableFrame>
+        </Section>
+      ) : null}
+      <Section
+        title="Channel coverage"
+        description="Stored uploads and public lifetime totals by active monitored channel."
+      >
+        <DataScope scope="public" />
+        <ChannelTable channels={report.competitor_scoreboard ?? []} />
+      </Section>
+      <Section
+        title="Programs and broadcast slots"
+        description="Ranking uses the selected stored total or same-age checkpoint. Combined upload views are not unique reach."
+      >
+        {groups.length ? (
+          <TableFrame label="Program report summary">
+            <table className="data-table data-table--reports">
+              <thead>
+                <tr>
+                  <th scope="col">Rank</th>
+                  <th scope="col">Channel</th>
+                  <th scope="col">Program</th>
+                  <th scope="col">Clips</th>
+                  <th scope="col">Clip views</th>
+                  <th scope="col">Full-program views</th>
+                  <th scope="col">Combined upload views</th>
+                </tr>
+              </thead>
+              <tbody>
+                {groups.map((group) => (
+                  <tr key={String(group.program_id)}>
+                    <td data-label="Rank">{group.ranking ?? "—"}</td>
+                    <td data-label="Channel">{group.channel_name}</td>
+                    <th scope="row">{group.program_name}</th>
+                    <td data-label="Clips">{formatNumber(group.clip_count)}</td>
+                    <td data-label="Clip views">{formatNumber(group.clip_views)}</td>
+                    <td data-label="Full-program views">{formatNumber(group.full_program_views)}</td>
+                    <td data-label="Combined upload views">{formatNumber(group.combined_upload_views)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableFrame>
+        ) : (
+          <EmptyState
+            compact
+            title="No mapped program uploads"
+            description="The report is still valid. Videos without a complete Program Registry mapping appear below."
+          />
+        )}
+      </Section>
+      <Section
+        title="Uploads"
+        description="Original titles, direct sources, stored observations, mapping state, and freshness."
+      >
+        <StoredVideoTable videos={videos} label="Stored report uploads" />
+      </Section>
+      {unassigned.length ? (
+        <Section
+          title="Unassigned uploads"
+          description="Incomplete Program Registry data does not block report generation."
+        >
+          <StoredVideoTable videos={unassigned} label="Unassigned report uploads" />
+        </Section>
+      ) : null}
+    </>
+  );
+}
+
+function StoredVideoTable({
+  videos,
+  label
+}: {
+  videos: NonNullable<ReportDetail["video_table"]>;
+  label: string;
+}) {
+  if (!videos.length) {
+    return (
+      <EmptyState
+        compact
+        title="No stored uploads in this window"
+        description="The report contains no qualifying stored rows and has not been filled with demo data."
+      />
+    );
+  }
+  return (
+    <TableFrame label={label}>
+      <table className="data-table data-table--reports">
+        <thead>
+          <tr>
+            <th scope="col">Video</th>
+            <th scope="col">Channel</th>
+            <th scope="col">Program</th>
+            <th scope="col">Published</th>
+            <th scope="col">Current views</th>
+            <th scope="col">6h movement</th>
+            <th scope="col">24h movement</th>
+            <th scope="col">Type</th>
+            <th scope="col">Freshness</th>
+          </tr>
+        </thead>
+        <tbody>
+          {videos.map((video) => (
+            <tr key={String(video.video_id)}>
+              <th scope="row">
+                <a href={video.youtube_url} target="_blank" rel="noreferrer">
+                  {video.title}
+                </a>
+              </th>
+              <td data-label="Channel">{video.channel_name}</td>
+              <td data-label="Program">{video.program_name ?? "Unassigned"}</td>
+              <td data-label="Published"><Timestamp value={video.published_at} /></td>
+              <td data-label="Current views">{formatNumber(video.current_views)}</td>
+              <td data-label="6h movement">{formatNumber(video.views_gained_6h)}</td>
+              <td data-label="24h movement">{formatNumber(video.views_gained_24h)}</td>
+              <td data-label="Type"><StateTag state={video.upload_classification} /></td>
+              <td data-label="Freshness"><StateTag state={video.freshness_status} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableFrame>
   );
 }

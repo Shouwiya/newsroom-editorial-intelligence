@@ -671,6 +671,7 @@ export function ReportTable({ reports }: { reports: ReportSummary[] }) {
             <th scope="col">Generated</th>
             <th scope="col">Freshness</th>
             <th scope="col">Version</th>
+            <th scope="col">Approval</th>
             <th scope="col">Delivery</th>
             <th scope="col"><span className="sr-only">Open</span></th>
           </tr>
@@ -690,6 +691,7 @@ export function ReportTable({ reports }: { reports: ReportSummary[] }) {
               <td data-label="Generated"><Timestamp value={report.generated_at} /></td>
               <td data-label="Freshness"><FreshnessIndicator freshness={report.freshness} compact /></td>
               <td data-label="Version">{report.version ?? "—"}</td>
+              <td data-label="Approval"><StateTag state={report.approval_status} /></td>
               <td data-label="Delivery"><StateTag state={report.delivery_status} /></td>
               <td data-label="Open">
                 <Link className="row-link" href={`/reports/${idPath(report.id)}`}>

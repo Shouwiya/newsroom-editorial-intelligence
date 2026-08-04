@@ -38,6 +38,56 @@ The production equivalent remains exactly one Celery beat instance plus one or
 more Celery workers. Beat only plans durable database jobs; the workers claim
 them and make YouTube provider calls.
 
+## Existing-repository development processes
+
+The current Windows development profile uses the root `.env` for FastAPI and
+the local worker. From `apps/api`, run migrations and start the API:
+
+```powershell
+..\..\.venv\Scripts\python.exe -m alembic upgrade head
+..\..\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+In a second `apps/api` terminal, run exactly one local worker with scheduler
+ownership:
+
+```powershell
+..\..\.venv\Scripts\python.exe -m app.local_worker --with-scheduler
+```
+
+In a repository-root terminal, make the non-secret frontend runtime values
+explicit and start Next.js:
+
+```powershell
+$env:API_INTERNAL_URL='http://127.0.0.1:8000/api'
+$env:NEXT_PUBLIC_API_BASE_URL='/api'
+$env:NEXT_PUBLIC_DEMO_MODE='false'
+npm.cmd run dev
+```
+
+Open `http://127.0.0.1:3000`. Do not place the YouTube key in a command, URL,
+log, screenshot, or committed file. The API reads it from the ignored root
+`.env` only when public collection runs.
+
+An administrator can run a controlled collection for all active channels from
+`apps/api` with `python -m app.cli collect`, or leave discovery to the single
+scheduler owner. Confirm the configured quota reserve and absence of another
+worker before a live smoke run. The currently recorded next roadmap milestone
+must still add and verify the one-time 24-hour-only bootstrap/reset semantics;
+do not assume the legacy collector has performed that reset.
+
+Basic reports require no provider credential at generation time. In the web
+application open **Reports**, use **Generate daily report**, or expand
+**Configure report** for a custom UTC window or broadcast slot. The API/CLI
+equivalent is:
+
+```powershell
+..\..\.venv\Scripts\python.exe -m app.cli generate-report --type daily
+```
+
+The persisted snapshot, print view, and normalized CSV all use stored data and
+consume zero YouTube quota. SMTP is required only for the later delivery step.
+
 ## Host requirements
 
 - 64-bit host with hardware supported by current Docker Engine/Desktop.
@@ -133,7 +183,7 @@ Before serving real editorial data:
    first administrator exists.
 2. Configure a restricted YouTube API key. Configure OAuth only if GNN has
    approved the scopes, redirect URI, and channel authorization.
-3. Keep advanced live-derived metrics disabled unless there is an approved
+3. Keep advanced live-derived metrics and every AI gate disabled unless there is an approved
    policy basis. Activation requires
    `ADVANCED_DERIVED_METRICS_ENABLED=true`, a valid
    `POLICY_AMENDMENT_ACCEPTED_AT`, and a per-organization reviewed policy
@@ -185,9 +235,10 @@ PostgreSQL, Redis, and backup telemetry are recent.
 The migration chain is immutable: `20260729_0001` creates the original schema,
 `20260730_0002` widens large counters and makes sign-in email globally unique,
 `20260730_0003` adds session revocation, OAuth authorization-review time, and
-bounded alert-cooldown indexing, and `20260730_0004` adds durable collection
-scheduling, quota request logs, database leases, and circuit-breaker state. The
-preceding `alembic current` command must report `20260730_0004 (head)`.
+bounded alert-cooldown indexing; later revisions add durable collection,
+event/program/classification/review evidence; and `20260804_0011` adds the
+stored-report configuration, lineage, and approval workflow. The preceding
+`alembic current` command must report `20260804_0011 (head)`.
 
 ## Automatic restart
 

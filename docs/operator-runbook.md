@@ -35,7 +35,7 @@ Manual collection and report generation are also available to administrators
 in the UI. Do not repeatedly retry a quota-blocked job; the quota service
 records the reset boundary and defers non-critical work.
 
-`alembic current` must report `20260730_0003 (head)`. Only run `seed-demo` in
+`alembic current` must report `20260804_0011 (head)`. Only run `seed-demo` in
 an explicit `DEMO_MODE=true` evaluation environment.
 
 Owned Analytics is a separate manual operation after an administrator
@@ -73,8 +73,10 @@ provider-managed.
   current.
 - **Quota critical:** pause low-priority refreshes, retain new-upload discovery,
   and review endpoint costs. Never add projects to evade quota.
-- **Report failed:** keep the prior report available with its original
-  freshness; regenerate only after data/service recovery.
+- **Report failed:** basic generation should require only database availability
+  and `BASIC_REPORTING_ENABLED=true`. Keep the prior immutable report available,
+  inspect stored-data/migration errors, and regenerate only after recovery.
+  Missing advanced approval, an API key, or SMTP must not block basic generation.
 - **Database unavailable:** stop mutation jobs, restore connectivity, run
   readiness checks, and verify migration revision before resuming.
 - **Suspected secret exposure:** revoke the credential, rotate it and relevant

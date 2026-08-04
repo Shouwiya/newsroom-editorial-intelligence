@@ -594,9 +594,61 @@ export interface ReportSummary {
   status?: string | null;
   delivery_status?: string | null;
   version?: string | null;
+  snapshot_schema_version?: string | null;
+  source_report_id?: Identifier | null;
+  approval_status?: string | null;
+  approved_at?: string | null;
+  approved_by_id?: Identifier | null;
   html_url?: string | null;
   pdf_url?: string | null;
   csv_url?: string | null;
+}
+
+export interface StoredReportVideo {
+  video_id: Identifier;
+  youtube_video_id: string;
+  youtube_url: string;
+  title: string;
+  channel_id: Identifier;
+  channel_name: string;
+  program_id?: Identifier | null;
+  program_name?: string | null;
+  published_at: string;
+  current_views?: number | null;
+  current_likes?: number | null;
+  current_comments?: number | null;
+  selected_checkpoint: string;
+  selected_views?: number | null;
+  selected_checkpoint_status: string;
+  views_gained_6h?: number | null;
+  views_gained_6h_status?: string | null;
+  views_gained_24h?: number | null;
+  views_gained_24h_status?: string | null;
+  last_refreshed_at?: string | null;
+  freshness_status: string;
+  upload_classification: string;
+  video_type: string;
+  event_state: string;
+  availability_status: string;
+  mapping_method?: string | null;
+  mapping_confidence?: number | null;
+  mapping_review_status: string;
+}
+
+export interface StoredReportProgramGroup {
+  channel_id: Identifier;
+  channel_name: string;
+  program_id: Identifier;
+  program_name: string;
+  clips: StoredReportVideo[];
+  full_programs: StoredReportVideo[];
+  other_uploads: StoredReportVideo[];
+  clip_count: number;
+  clip_views: number;
+  full_program_views: number;
+  combined_upload_views: number;
+  missing_selected_views: number;
+  ranking?: number | null;
 }
 
 export interface ReportDetail extends ReportSummary {
@@ -617,6 +669,48 @@ export interface ReportDetail extends ReportSummary {
   recommended_actions?: Recommendation[];
   methodology?: Provenance[];
   recipients?: string[];
+  report_mode?: string | null;
+  basic_reporting?: boolean;
+  data_cutoff?: string | null;
+  configuration?: {
+    report_type?: string;
+    coverage_start?: string;
+    coverage_end?: string;
+    report_date?: string | null;
+    broadcast_slot?: string | null;
+    channel_ids?: string[];
+    checkpoint?: string;
+    timezone?: string;
+  };
+  data_freshness?: Record<string, unknown>;
+  period_comparison?: {
+    recent_24h: {
+      start: string;
+      end: string;
+      upload_count: number;
+      stored_current_views: number;
+      missing_current_views: number;
+    };
+    prior_24h: {
+      start: string;
+      end: string;
+      upload_count: number;
+      stored_current_views: number;
+      missing_current_views: number;
+    };
+    changes: {
+      upload_count: number;
+      stored_current_views: number;
+    };
+    limitation: string;
+  } | null;
+  program_groups?: StoredReportProgramGroup[];
+  video_table?: StoredReportVideo[];
+  unassigned_uploads?: StoredReportVideo[];
+  advanced_intelligence?: {
+    available: boolean;
+    message: string;
+  } | null;
 }
 
 export interface Alert {

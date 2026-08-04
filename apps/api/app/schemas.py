@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from typing import Annotated, Any, Generic, Literal, TypeVar
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -766,8 +766,38 @@ class RecommendationPublic(ORMModel):
 
 
 class ReportGenerate(StrictModel):
-    report_type: str = Field(pattern="^(daily|48_hour|weekly)$")
+    report_type: str = Field(pattern="^(daily|48_hour|weekly|custom|slot)$")
+    coverage_start: datetime | None = None
     coverage_end: datetime | None = None
+    report_date: date | None = None
+    broadcast_slot: time | None = None
+    channel_ids: list[str] = Field(default_factory=list, max_length=100)
+    checkpoint: str = Field(default="current", pattern="^(current|6h|12h|24h|48h)$")
+
+    @model_validator(mode="after")
+    def validate_report_window(self) -> ReportGenerate:
+        if len(set(self.channel_ids)) != len(self.channel_ids):
+            raise ValueError("channel_ids cannot contain duplicates")
+        if self.report_type == "custom":
+            if self.coverage_start is None or self.coverage_end is None:
+                raise ValueError("custom reports require coverage_start and coverage_end")
+            if self.coverage_start >= self.coverage_end:
+                raise ValueError("coverage_start must be before coverage_end")
+            if self.coverage_end - self.coverage_start > timedelta(days=31):
+                raise ValueError("custom report windows cannot exceed 31 days")
+        elif self.coverage_start is not None:
+            raise ValueError("coverage_start is only valid for custom reports")
+        if self.report_type == "slot":
+            if self.report_date is None or self.broadcast_slot is None:
+                raise ValueError("slot reports require report_date and broadcast_slot")
+        elif self.report_date is not None or self.broadcast_slot is not None:
+            raise ValueError("report_date and broadcast_slot are only valid for slot reports")
+        return self
+
+
+class ReportApproval(StrictModel):
+    action: str = Field(pattern="^(approve|reopen)$")
+    note: str | None = Field(default=None, max_length=2_000)
 
 
 class ReportDeliver(StrictModel):
@@ -804,6 +834,12 @@ class ReportPublic(ORMModel):
     recipients: list[str]
     delivery_status: str
     version: str
+    configuration: dict[str, Any]
+    snapshot_schema_version: str
+    source_report_id: str | None
+    approval_status: str
+    approved_at: datetime | None
+    approved_by_id: str | None
     created_at: datetime
     updated_at: datetime
 

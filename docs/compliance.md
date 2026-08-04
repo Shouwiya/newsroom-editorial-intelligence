@@ -19,7 +19,23 @@ this release. Derived topics and estimates remain visibly distinct from
 YouTube categories. Synthetic and live records cannot share a report without
 an explicit mixed-source warning.
 
-## Policy gate
+## Basic reporting and advanced policy gates
+
+`BASIC_REPORTING_ENABLED` defaults to true. `report-v2` basic reports read only
+stored source records and bounded deterministic mappings/differences, make zero
+provider requests during generation, and remain available without advanced
+policy acceptance. They do not unlock topic inference, AI classification,
+recommendations, model phrasing, or any other advanced derived intelligence.
+
+The explicit advanced defaults are:
+
+```dotenv
+BASIC_REPORTING_ENABLED=true
+ADVANCED_DERIVED_INTELLIGENCE_ENABLED=false
+AI_TOPIC_CLUSTERING_ENABLED=false
+AI_VIDEO_CLASSIFICATION_ENABLED=false
+AI_RECOMMENDATION_PHRASING_ENABLED=false
+```
 
 `ADVANCED_DERIVED_METRICS_ENABLED` defaults to false. Live YouTube-derived
 metrics are available only when all of these technical gates are present:
@@ -30,14 +46,15 @@ metrics are available only when all of these technical gates are present:
    acceptance in Settings, which records actor and time.
 
 Removing either runtime setting or organization acceptance stops new live
-derivation, suppresses direct per-video derived fields, prevents stored live
+derivation, suppresses direct per-video advanced derived fields, prevents stored live
 metrics from affecting video list/export filtering or ordering, and redacts
 persisted recommendation content/outcomes, policy-tagged alert evidence, topic
-analytics/timeline/coverage, and dashboard consumers. Policy-dependent report
-rows disappear from the archive and their detail, print, CSV, and delivery
-routes return 409. Demo and appropriately licensed manual data remain
-separately usable. These controls record an internal decision; they do not
-confer platform or legal permission.
+analytics/timeline/coverage, and dashboard consumers. Legacy or explicitly
+policy-dependent report rows disappear from the archive and their detail,
+print, CSV, and delivery routes return 409. Basic `report-v2` snapshots remain
+available because they exclude those advanced sections. Demo and appropriately
+licensed manual data remain separately usable. These controls record an
+internal decision; they do not confer platform or legal permission.
 
 The read-side gate is still not a complete revocation or purge. Protected topic,
 recommendation, and alert search/type/topic/priority filters operate on the
@@ -56,8 +73,12 @@ calculations from additional derived-metric/storage use cases that require an
 approved, audited use case. GNN must map each implemented calculation to its
 approved basis, obtain counsel review where needed, and use the [YouTube API
 compliance audit](https://support.google.com/youtube/contact/yt_api_form)
-process before live activation. Do not treat this engineering summary as a
-legal interpretation.
+process before live activation of an advanced use case. The exact Google Cloud
+project, accepted use case, approval state/date, evidence reference, retention
+rules, and enabled model features must be recorded in organization compliance
+settings before any advanced gate is enabled. Do not treat this engineering
+summary as a legal interpretation or as proof that an audit is or is not
+required for a particular deployment.
 
 ## Retention and deletion
 

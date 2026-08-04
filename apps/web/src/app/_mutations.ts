@@ -267,12 +267,66 @@ export async function generateReport(
   formData: FormData
 ): Promise<MutationState> {
   const reportType = requiredString(formData, "report_type") ?? "daily";
-  const result = await apiMutation<unknown>("/reports/generate", "POST", {
-    report_type: reportType
-  });
+  const body: Record<string, unknown> = {
+    report_type: reportType,
+    checkpoint: requiredString(formData, "checkpoint") ?? "current",
+    channel_ids: formData
+      .getAll("channel_ids")
+      .filter((value): value is string => typeof value === "string" && Boolean(value.trim()))
+      .map((value) => value.trim())
+  };
+  for (const key of [
+    "coverage_start",
+    "coverage_end",
+    "report_date",
+    "broadcast_slot"
+  ]) {
+    const value = requiredString(formData, key);
+    if (value) body[key] = value;
+  }
+  const result = await apiMutation<unknown>("/reports/generate", "POST", body);
   if (!result.ok) return failureMessage(result);
   revalidatePath("/reports");
   return { status: "success", message: "Report generation completed." };
+}
+
+export async function regenerateReport(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const id = requiredString(formData, "id");
+  if (!id) return { status: "error", message: "The report ID is missing." };
+  const result = await apiMutation<unknown>(
+    `/reports/${encodeURIComponent(id)}/regenerate`,
+    "POST",
+    {}
+  );
+  if (!result.ok) return failureMessage(result);
+  revalidatePath("/reports");
+  return { status: "success", message: "A new stored-data snapshot was generated." };
+}
+
+export async function updateReportApproval(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const id = requiredString(formData, "id");
+  const action = requiredString(formData, "action");
+  if (!id || !action || !["approve", "reopen"].includes(action)) {
+    return { status: "error", message: "The report approval action is invalid." };
+  }
+  const result = await apiMutation<unknown>(
+    `/reports/${encodeURIComponent(id)}/approval`,
+    "POST",
+    { action }
+  );
+  if (!result.ok) return failureMessage(result);
+  revalidatePath(`/reports/${id}`);
+  revalidatePath("/reports");
+  return {
+    status: "success",
+    message: action === "approve" ? "Report approved." : "Report returned to draft."
+  };
 }
 
 export async function generateRecommendation(

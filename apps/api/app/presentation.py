@@ -882,6 +882,14 @@ def present_recommendation_outcome(
 
 
 def present_report_summary(report: Report) -> dict[str, Any]:
+    stored_state = report.data_freshness.get("state")
+    observed_at = report.data_freshness.get(
+        "latest_successful_channel_refresh",
+        report.data_freshness.get("oldest_channel_refresh"),
+    )
+    legacy_state = (
+        "unknown" if report.data_freshness.get("oldest_channel_refresh") is None else "fresh"
+    )
     return {
         "id": report.id,
         "report_type": report.report_type,
@@ -889,13 +897,10 @@ def present_report_summary(report: Report) -> dict[str, Any]:
         "coverage_end": ensure_utc(report.coverage_end).isoformat(),
         "generated_at": ensure_utc(report.generated_at).isoformat(),
         "freshness": {
-            "state": (
-                "unknown"
-                if report.data_freshness.get("oldest_channel_refresh") is None
-                else "fresh"
-            ),
-            "observed_at": report.data_freshness.get("oldest_channel_refresh"),
-            "message": (
+            "state": stored_state or legacy_state,
+            "observed_at": observed_at,
+            "message": report.data_freshness.get("message")
+            or (
                 f"{report.data_freshness.get('channels_never_refreshed', 0)} "
                 "channels have never refreshed."
             ),
@@ -903,6 +908,11 @@ def present_report_summary(report: Report) -> dict[str, Any]:
         "status": report.status.value,
         "delivery_status": report.delivery_status.value,
         "version": report.version,
+        "snapshot_schema_version": report.snapshot_schema_version,
+        "source_report_id": report.source_report_id,
+        "approval_status": report.approval_status,
+        "approved_at": (ensure_utc(report.approved_at).isoformat() if report.approved_at else None),
+        "approved_by_id": report.approved_by_id,
         "html_url": f"/api/reports/{report.id}/print",
         "pdf_url": report.pdf_location,
         "csv_url": f"/api/reports/{report.id}/export.csv",
@@ -916,6 +926,12 @@ def present_report_detail(report: Report) -> dict[str, Any]:
     return {
         **summary,
         "title": f"GNN {report.report_type.replace('_', ' ').title()} Intelligence Report",
+        "report_mode": content.get("report_mode"),
+        "basic_reporting": content.get("report_mode") == "basic_stored_data",
+        "data_cutoff": content.get("data_cutoff"),
+        "configuration": report.configuration or content.get("configuration", {}),
+        "data_freshness": report.data_freshness,
+        "synthetic_data": content.get("synthetic_data"),
         "executive_briefing": [
             {
                 "id": f"{report.id}-briefing",
@@ -944,7 +960,13 @@ def present_report_detail(report: Report) -> dict[str, Any]:
                 "channel_id": item.get("channel_id"),
                 "channel_name": item.get("channel_name"),
                 "published_at": item.get("published_at"),
-                "views": item.get("views"),
+                "views": item.get("current_views", item.get("views")),
+                "views_gained_6h": item.get("views_gained_6h"),
+                "views_gained_24h": item.get("views_gained_24h"),
+                "last_refreshed_at": item.get("last_refreshed_at"),
+                "program_name": item.get("program_name"),
+                "upload_classification": item.get("upload_classification"),
+                "youtube_url": item.get("youtube_url"),
                 "momentum": "insufficient_data",
                 "provenance": {"source": item.get("provenance")},
             }
@@ -966,9 +988,14 @@ def present_report_detail(report: Report) -> dict[str, Any]:
             }
             for item in content.get("recommended_actions", [])
         ],
+        "program_groups": content.get("program_groups", []),
+        "period_comparison": content.get("period_comparison"),
+        "video_table": content.get("video_table", []),
+        "unassigned_uploads": content.get("unassigned_uploads", []),
+        "advanced_intelligence": content.get("advanced_intelligence"),
         "methodology": [
             {
-                "source": "GNN Editorial Intelligence report-v1",
+                "source": f"GNN Editorial Intelligence {report.version}",
                 "observation_window": (f"{summary['coverage_start']} — {summary['coverage_end']}"),
                 "sample_size": len(content.get("top_videos", [])),
                 "limitation": limitation,

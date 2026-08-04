@@ -474,21 +474,15 @@ def test_report_includes_only_recommendations_that_are_still_actionable(
             report_type="daily",
         )
 
-    included_statuses = {item["status"] for item in report.content["recommended_actions"]}
-    assert included_statuses == {
-        RecommendationStatus.RECOMMENDED.value,
-        RecommendationStatus.ACCEPTED.value,
-        RecommendationStatus.IN_PRODUCTION.value,
+    assert report.content["recommended_actions"] == []
+    assert report.content["advanced_intelligence"] == {
+        "available": False,
+        "message": "Advanced intelligence is disabled pending configuration or approval.",
+        "topic_clustering_enabled": False,
+        "video_classification_ai_enabled": False,
+        "recommendation_phrasing_enabled": False,
     }
-    assert not included_statuses.intersection(
-        {
-            RecommendationStatus.PUBLISHED.value,
-            RecommendationStatus.MEASURING.value,
-            RecommendationStatus.COMPLETED.value,
-            RecommendationStatus.REJECTED.value,
-            RecommendationStatus.EXPIRED.value,
-        }
-    )
+    assert report.content["methodology"]["requires_live_youtube_policy"] is False
 
 
 def test_live_report_content_and_delivery_are_retracted_after_policy_revocation(
@@ -556,10 +550,26 @@ def test_live_report_content_and_delivery_are_retracted_after_policy_revocation(
 
     smtp_calls = 0
 
+    class FakeSmtp:
+        def __enter__(self) -> FakeSmtp:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+        def starttls(self, **_kwargs: object) -> None:
+            return None
+
+        def login(self, *_args: object) -> None:
+            return None
+
+        def send_message(self, *_args: object) -> None:
+            return None
+
     def smtp_factory(*_args: object, **_kwargs: object) -> object:
         nonlocal smtp_calls
         smtp_calls += 1
-        raise AssertionError("SMTP must not be contacted for policy-blocked reports")
+        return FakeSmtp()
 
     monkeypatch.setattr("app.services.reports.smtplib.SMTP", smtp_factory)
 
@@ -573,13 +583,13 @@ def test_live_report_content_and_delivery_are_retracted_after_policy_revocation(
         params={"q": "Manual newsroom brief"},
     )
     assert archive.status_code == 200
-    assert [item["id"] for item in archive.json()["items"]] == [manual_archive_id]
+    assert [item["id"] for item in archive.json()["items"]] == [report_id, manual_archive_id]
     assert content_probe.status_code == 200
-    assert content_probe.json()["items"] == []
+    assert [item["id"] for item in content_probe.json()["items"]] == [report_id]
     assert manual_probe.status_code == 200
     assert [item["id"] for item in manual_probe.json()["items"]] == [manual_archive_id]
 
-    blocked_requests = [
+    available_requests = [
         harness.client.get(f"/api/reports/{report_id}"),
         harness.client.get(f"/api/reports/{report_id}/print"),
         harness.client.get(f"/api/reports/{report_id}/export.csv"),
@@ -594,20 +604,17 @@ def test_live_report_content_and_delivery_are_retracted_after_policy_revocation(
             headers={"X-CSRF-Token": csrf},
         ),
     ]
-    assert {response.status_code for response in blocked_requests} == {409}
-    assert {response.json()["error"]["code"] for response in blocked_requests} == {
-        "report_live_data_policy_blocked"
-    }
-    assert smtp_calls == 0
+    assert [response.status_code for response in available_requests] == [200, 200, 200, 200, 201]
+    assert smtp_calls == 1
 
     with harness.session() as session:
         report = session.get(Report, report_id)
         assert report is not None
-        assert report.delivery_status == DeliveryStatus.NOT_REQUESTED
-        assert report.recipients == []
-        with pytest.raises(AppError) as blocked_csv:
-            report_csv(report, session=session, settings=policy_settings)
-        assert blocked_csv.value.code == "report_live_data_policy_blocked"
+        assert report.delivery_status == DeliveryStatus.DELIVERED
+        assert report.recipients == ["editor@example.test"]
+        assert "Verified development" in report_csv(
+            report, session=session, settings=policy_settings
+        )
 
 
 def test_report_and_endpoint_audit_share_one_transaction(

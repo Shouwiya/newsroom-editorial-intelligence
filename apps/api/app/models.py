@@ -1016,6 +1016,20 @@ class Report(TimestampMixin, Base):
         nullable=False,
     )
     version: Mapped[str] = mapped_column(String(40), default="report-v1", nullable=False)
+    configuration: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    snapshot_schema_version: Mapped[str] = mapped_column(
+        String(40), default="legacy-v1", nullable=False
+    )
+    source_report_id: Mapped[str | None] = mapped_column(
+        ForeignKey("reports.id", ondelete="SET NULL"), index=True
+    )
+    approval_status: Mapped[str] = mapped_column(
+        String(24), default="draft", nullable=False, index=True
+    )
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    approved_by_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
 
 
 class Alert(TimestampMixin, Base):

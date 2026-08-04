@@ -187,8 +187,13 @@ test.describe("isolated synthetic operational flow", () => {
     await signIn(page);
     await page.goto("/reports");
 
+    const generationResponse = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname === "/reports"
+    );
     await page.getByRole("button", { name: "Generate 48-hour comparison" }).click();
-    await expect(page.getByText("Report generation completed.")).toBeVisible();
+    expect((await generationResponse).status()).toBeLessThan(400);
 
     await page.reload();
     const reportRow = page.locator("tbody tr").filter({ hasText: /48 hour/i }).first();
@@ -201,9 +206,12 @@ test.describe("isolated synthetic operational flow", () => {
     await expect(
       page.getByRole("heading", { name: "GNN 48 Hour Intelligence Report", level: 1 })
     ).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByRole("heading", { name: "Executive briefing" })).toBeVisible();
+    await expect(page.getByText("Basic report available from stored data")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Report summary" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Programs and broadcast slots" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Methodology and limitations" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Underlying CSV" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Why the winners won" })).toHaveCount(0);
 
     await page.getByRole("link", { name: "Print view" }).click();
     await expect(

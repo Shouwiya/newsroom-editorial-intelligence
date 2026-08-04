@@ -1,0 +1,808 @@
+from __future__ import annotations
+
+import csv
+import html
+from datetime import UTC, date, datetime, time, timedelta
+from io import StringIO
+from typing import Any
+from urllib.parse import quote
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+
+from app.config import Settings
+from app.errors import AppError
+from app.metrics import ensure_utc
+from app.models import (
+    Channel,
+    CollectionJob,
+    Program,
+    Video,
+    VideoProgramMatch,
+    VideoUploadClassification,
+)
+from app.observation_metrics import Observation, calculate_observation_metrics
+
+REPORT_HOURS = {"daily": 24, "48_hour": 48, "weekly": 24 * 7}
+REPORT_VERSION = "report-v2"
+SNAPSHOT_SCHEMA_VERSION = "stored-report-v2"
+
+
+def _report_window(
+    settings: Settings,
+    *,
+    report_type: str,
+    coverage_start: datetime | None,
+    coverage_end: datetime | None,
+    report_date: date | None,
+    broadcast_slot: time | None,
+) -> tuple[datetime, datetime]:
+    if report_type == "custom":
+        if coverage_start is None or coverage_end is None:
+            raise AppError(
+                "invalid_report_window",
+                "Custom reports require a start and end time.",
+                status_code=422,
+            )
+        start = ensure_utc(coverage_start)
+        end = ensure_utc(coverage_end)
+    elif report_type == "slot":
+        if report_date is None or broadcast_slot is None:
+            raise AppError(
+                "invalid_report_window",
+                "Slot reports require a report date and broadcast slot.",
+                status_code=422,
+            )
+        timezone = ZoneInfo(settings.timezone)
+        local_start = datetime.combine(report_date, time.min, tzinfo=timezone)
+        start = local_start.astimezone(UTC)
+        end = (local_start + timedelta(days=1)).astimezone(UTC)
+    else:
+        hours = REPORT_HOURS.get(report_type)
+        if hours is None:
+            raise AppError(
+                "unsupported_report_type",
+                "Unsupported report type.",
+                status_code=422,
+            )
+        end = ensure_utc(coverage_end or datetime.now(UTC))
+        start = end - timedelta(hours=hours)
+    if start >= end or end - start > timedelta(days=31):
+        raise AppError(
+            "invalid_report_window",
+            "The report window must be positive and no longer than 31 days.",
+            status_code=422,
+        )
+    return start, end
+
+
+def _schedule_applies(program: Program, report_date: date, broadcast_slot: time) -> bool:
+    weekday = report_date.strftime("%A").casefold()
+    for schedule in program.schedules:
+        if schedule.broadcast_time != broadcast_slot:
+            continue
+        if schedule.effective_start and report_date < schedule.effective_start:
+            continue
+        if schedule.effective_end and report_date > schedule.effective_end:
+            continue
+        if weekday not in {day.casefold() for day in schedule.broadcast_days}:
+            continue
+        return True
+    return False
+
+
+def _channel_freshness(
+    channel: Channel,
+    *,
+    generated_at: datetime,
+    stale_multiplier: float,
+) -> dict[str, Any]:
+    observed = channel.last_successfully_refreshed_at
+    if observed is None:
+        return {
+            "channel_id": channel.id,
+            "channel_name": channel.name,
+            "state": "missing",
+            "last_success": None,
+            "expected_cadence_minutes": channel.collection_frequency_minutes,
+            "reason": "No successful collection is recorded for this active channel.",
+        }
+    observed_utc = ensure_utc(observed)
+    overdue_after = timedelta(minutes=channel.collection_frequency_minutes * stale_multiplier)
+    overdue = generated_at - observed_utc > overdue_after
+    return {
+        "channel_id": channel.id,
+        "channel_name": channel.name,
+        "state": "overdue" if overdue else "fresh",
+        "last_success": observed_utc.isoformat(),
+        "expected_cadence_minutes": channel.collection_frequency_minutes,
+        "reason": (
+            "The last success is outside the configured cadence grace threshold."
+            if overdue
+            else "Updated within the configured cadence grace threshold."
+        ),
+    }
+
+
+def _observations(video: Video, coverage_end: datetime) -> list[Observation]:
+    return [
+        Observation(
+            id=snapshot.id,
+            observed_at=ensure_utc(snapshot.observed_at),
+            views=snapshot.view_count,
+            likes=snapshot.like_count,
+            comments=snapshot.comment_count,
+        )
+        for snapshot in video.snapshots
+        if snapshot.validity_status == "valid"
+        and snapshot.source == video.provenance
+        and ensure_utc(snapshot.observed_at) <= coverage_end
+    ]
+
+
+def _metric_value(metric: dict[str, Any] | None) -> int | float | None:
+    if not metric or metric.get("status") not in {
+        "available",
+        "provisional",
+        "source_correction",
+    }:
+        return None
+    value = metric.get("value")
+    return value if isinstance(value, (int, float)) else None
+
+
+def _video_row(
+    video: Video,
+    *,
+    channel: Channel,
+    program_match: VideoProgramMatch | None,
+    program: Program | None,
+    classification: VideoUploadClassification | None,
+    coverage_end: datetime,
+    generated_at: datetime,
+    checkpoint: str,
+    stale_multiplier: float,
+) -> dict[str, Any]:
+    observations = _observations(video, coverage_end)
+    metrics = calculate_observation_metrics(
+        observations,
+        published_at=ensure_utc(video.published_at),
+        as_of=coverage_end,
+    )
+    current = metrics["current"]
+    selected_metric = (
+        {
+            "value": current["views"],
+            "status": "available" if current["views"] is not None else "unavailable",
+            "observed_at": (
+                metrics["observation_window"]["to"] if metrics["observation_window"] else None
+            ),
+        }
+        if checkpoint == "current"
+        else metrics["checkpoints"][checkpoint]
+    )
+    last_refreshed = metrics["observation_window"]["to"] if metrics["observation_window"] else None
+    if video.availability_status.value != "available":
+        freshness = video.availability_status.value
+    elif last_refreshed is None:
+        freshness = "missing"
+    else:
+        threshold = timedelta(minutes=channel.collection_frequency_minutes * stale_multiplier)
+        freshness = (
+            "overdue"
+            if generated_at - ensure_utc(datetime.fromisoformat(last_refreshed)) > threshold
+            else "fresh"
+        )
+    six_hour = metrics["metrics"]["views_gained_6h"]
+    twenty_four_hour = metrics["metrics"]["views_gained_24h"]
+    youtube_url = f"https://www.youtube.com/watch?v={quote(video.youtube_video_id, safe='-_')}"
+    return {
+        "video_id": video.id,
+        "youtube_video_id": video.youtube_video_id,
+        "youtube_url": youtube_url,
+        "title": video.title,
+        "channel_id": channel.id,
+        "channel_name": channel.name,
+        "program_id": program.id if program else None,
+        "program_name": program.canonical_name if program else None,
+        "published_at": ensure_utc(video.published_at).isoformat(),
+        "current_views": current["views"],
+        "views": current["views"],
+        "current_likes": current["likes"],
+        "current_comments": current["comments"],
+        "selected_checkpoint": checkpoint,
+        "selected_views": selected_metric.get("value"),
+        "selected_checkpoint_status": selected_metric.get("status", "unavailable"),
+        "selected_checkpoint_observed_at": selected_metric.get("observed_at"),
+        "views_gained_6h": _metric_value(six_hour),
+        "views_gained_6h_status": six_hour.get("status"),
+        "views_gained_24h": _metric_value(twenty_four_hour),
+        "views_gained_24h_status": twenty_four_hour.get("status"),
+        "observation_count": metrics["unique_observation_count"],
+        "last_refreshed_at": last_refreshed,
+        "freshness_status": freshness,
+        "collection_timestamp": (
+            ensure_utc(video.last_metadata_refresh_at).isoformat()
+            if video.last_metadata_refresh_at
+            else ensure_utc(video.first_discovered_at).isoformat()
+        ),
+        "upload_classification": (classification.classification if classification else "unknown"),
+        "classification_method": classification.method if classification else None,
+        "classification_confidence": classification.confidence if classification else None,
+        "classification_review_status": (
+            classification.review_status if classification else "pending"
+        ),
+        "video_type": video.video_type.value,
+        "event_state": video.event_state.value,
+        "event_type_source": video.event_type_source.value,
+        "availability_status": video.availability_status.value,
+        "deleted_or_private": video.availability_status.value in {"deleted", "private"},
+        "mapping_method": program_match.method if program_match else None,
+        "mapping_confidence": program_match.confidence if program_match else None,
+        "mapping_review_status": (program_match.review_status if program_match else "unresolved"),
+        "provenance": video.provenance.value,
+        "synthetic": video.synthetic,
+    }
+
+
+def _empty_program_group(program: Program, channel: Channel) -> dict[str, Any]:
+    return {
+        "channel_id": channel.id,
+        "channel_name": channel.name,
+        "program_id": program.id,
+        "program_name": program.canonical_name,
+        "clips": [],
+        "full_programs": [],
+        "other_uploads": [],
+        "clip_count": 0,
+        "clip_views": 0,
+        "full_program_views": 0,
+        "combined_upload_views": 0,
+        "missing_selected_views": 0,
+        "ranking": None,
+    }
+
+
+def _finalize_program_groups(groups: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    rows = list(groups.values())
+    for row in rows:
+        row["clip_count"] = len(row["clips"])
+        row["clip_views"] = sum(
+            item["selected_views"]
+            for item in row["clips"]
+            if isinstance(item.get("selected_views"), (int, float))
+        )
+        row["full_program_views"] = sum(
+            item["selected_views"]
+            for item in row["full_programs"]
+            if isinstance(item.get("selected_views"), (int, float))
+        )
+        all_uploads = row["clips"] + row["full_programs"] + row["other_uploads"]
+        values = [
+            item["selected_views"]
+            for item in all_uploads
+            if isinstance(item.get("selected_views"), (int, float))
+        ]
+        row["combined_upload_views"] = sum(values)
+        row["missing_selected_views"] = len(all_uploads) - len(values)
+    rows.sort(
+        key=lambda item: (
+            -item["combined_upload_views"],
+            item["channel_name"].casefold(),
+            item["program_name"].casefold(),
+        )
+    )
+    rank = 0
+    for row in rows:
+        if row["clips"] or row["full_programs"] or row["other_uploads"]:
+            rank += 1
+            row["ranking"] = rank
+    return rows
+
+
+def build_stored_report_snapshot(
+    session: Session,
+    *,
+    settings: Settings,
+    organization_id: str,
+    report_type: str,
+    coverage_start: datetime | None = None,
+    coverage_end: datetime | None = None,
+    report_date: date | None = None,
+    broadcast_slot: time | None = None,
+    channel_ids: list[str] | None = None,
+    checkpoint: str = "current",
+) -> tuple[datetime, datetime, dict[str, Any], dict[str, Any], dict[str, Any]]:
+    if not settings.basic_reporting_enabled:
+        raise AppError(
+            "basic_reporting_disabled",
+            "Basic reporting is disabled in runtime configuration.",
+            status_code=409,
+        )
+    generated_at = datetime.now(UTC)
+    start, end = _report_window(
+        settings,
+        report_type=report_type,
+        coverage_start=coverage_start,
+        coverage_end=coverage_end,
+        report_date=report_date,
+        broadcast_slot=broadcast_slot,
+    )
+    requested_channel_ids = list(dict.fromkeys(channel_ids or []))
+    channel_statement = select(Channel).where(
+        Channel.organization_id == organization_id,
+        Channel.is_active.is_(True),
+    )
+    if requested_channel_ids:
+        channel_statement = channel_statement.where(Channel.id.in_(requested_channel_ids))
+    channels = list(session.scalars(channel_statement.order_by(Channel.name)).all())
+    if requested_channel_ids and {item.id for item in channels} != set(requested_channel_ids):
+        raise AppError(
+            "invalid_report_channels",
+            "Every selected channel must be an active channel in this organization.",
+            status_code=422,
+        )
+    selected_channel_ids = [channel.id for channel in channels]
+    channel_by_id = {channel.id: channel for channel in channels}
+
+    programs = list(
+        session.scalars(
+            select(Program)
+            .where(
+                Program.organization_id == organization_id,
+                Program.channel_id.in_(selected_channel_ids or ["__none__"]),
+                Program.is_active.is_(True),
+            )
+            .options(selectinload(Program.schedules))
+            .order_by(Program.canonical_name)
+        ).all()
+    )
+    slot_programs = (
+        [
+            program
+            for program in programs
+            if report_date is not None
+            and broadcast_slot is not None
+            and _schedule_applies(program, report_date, broadcast_slot)
+        ]
+        if report_type == "slot"
+        else programs
+    )
+    slot_program_ids = {program.id for program in slot_programs}
+
+    video_statement = (
+        select(Video)
+        .where(
+            Video.channel_id.in_(selected_channel_ids or ["__none__"]),
+            Video.published_at >= start,
+            Video.published_at < end,
+        )
+        .options(selectinload(Video.snapshots))
+        .order_by(Video.published_at.desc(), Video.id)
+    )
+    videos = list(session.scalars(video_statement).unique().all())
+    video_ids = [video.id for video in videos]
+    matches = {
+        item.video_id: item
+        for item in session.scalars(
+            select(VideoProgramMatch).where(
+                VideoProgramMatch.video_id.in_(video_ids or ["__none__"])
+            )
+        ).all()
+    }
+    classifications = {
+        item.video_id: item
+        for item in session.scalars(
+            select(VideoUploadClassification).where(
+                VideoUploadClassification.video_id.in_(video_ids or ["__none__"])
+            )
+        ).all()
+    }
+    program_by_id = {program.id: program for program in programs}
+
+    groups = {
+        program.id: _empty_program_group(program, channel_by_id[program.channel_id])
+        for program in slot_programs
+    }
+    video_rows: list[dict[str, Any]] = []
+    unassigned: list[dict[str, Any]] = []
+    non_slot_upload_count = 0
+    for video in videos:
+        match = matches.get(video.id)
+        program = program_by_id.get(match.program_id) if match and match.program_id else None
+        if report_type == "slot" and program and program.id not in slot_program_ids:
+            non_slot_upload_count += 1
+            continue
+        row = _video_row(
+            video,
+            channel=channel_by_id[video.channel_id],
+            program_match=match,
+            program=program,
+            classification=classifications.get(video.id),
+            coverage_end=end,
+            generated_at=generated_at,
+            checkpoint=checkpoint,
+            stale_multiplier=settings.freshness_stale_multiplier,
+        )
+        video_rows.append(row)
+        if program is None or program.id not in groups:
+            unassigned.append(row)
+            continue
+        classification = row["upload_classification"]
+        if classification == "clip_chunk":
+            groups[program.id]["clips"].append(row)
+        elif classification == "full_program":
+            groups[program.id]["full_programs"].append(row)
+        else:
+            groups[program.id]["other_uploads"].append(row)
+
+    program_groups = _finalize_program_groups(groups)
+    top_videos = sorted(
+        video_rows,
+        key=lambda item: (
+            -(item["selected_views"] if isinstance(item["selected_views"], (int, float)) else -1),
+            item["title"].casefold(),
+        ),
+    )[:10]
+
+    channel_freshness = [
+        _channel_freshness(
+            channel,
+            generated_at=generated_at,
+            stale_multiplier=settings.freshness_stale_multiplier,
+        )
+        for channel in channels
+    ]
+    fresh_count = sum(item["state"] == "fresh" for item in channel_freshness)
+    overdue_count = sum(item["state"] == "overdue" for item in channel_freshness)
+    missing_count = sum(item["state"] == "missing" for item in channel_freshness)
+    latest_collection = max(
+        (
+            ensure_utc(channel.last_successfully_refreshed_at)
+            for channel in channels
+            if channel.last_successfully_refreshed_at
+        ),
+        default=None,
+    )
+    latest_job = session.scalar(
+        select(CollectionJob)
+        .where(
+            CollectionJob.organization_id == organization_id,
+            CollectionJob.finished_at.is_not(None),
+        )
+        .order_by(CollectionJob.finished_at.desc())
+        .limit(1)
+    )
+    if overdue_count or missing_count:
+        freshness_state = "stale"
+        latest_label = latest_collection.isoformat() if latest_collection else "at an unknown time"
+        freshness_message = (
+            f"Latest collection completed {latest_label}, but "
+            f"{overdue_count + missing_count} of {len(channels)} active channels "
+            "are overdue or missing."
+        )
+    elif channels:
+        freshness_state = "fresh"
+        freshness_message = (
+            f"{fresh_count} of {len(channels)} active channels were updated within schedule."
+        )
+    else:
+        freshness_state = "unknown"
+        freshness_message = "No active monitored channels are available for this report."
+    data_freshness = {
+        "state": freshness_state,
+        "message": freshness_message,
+        "generated_at": generated_at.isoformat(),
+        "latest_system_collection_activity": (
+            ensure_utc(latest_job.finished_at).isoformat()
+            if latest_job and latest_job.finished_at
+            else None
+        ),
+        "latest_successful_channel_refresh": (
+            latest_collection.isoformat() if latest_collection else None
+        ),
+        "active_channels": len(channels),
+        "fresh_channels": fresh_count,
+        "overdue_channels": overdue_count,
+        "missing_channels": missing_count,
+        "channels": channel_freshness,
+    }
+    configuration = {
+        "report_type": report_type,
+        "coverage_start": start.isoformat(),
+        "coverage_end": end.isoformat(),
+        "report_date": report_date.isoformat() if report_date else None,
+        "broadcast_slot": broadcast_slot.isoformat() if broadcast_slot else None,
+        "channel_ids": requested_channel_ids,
+        "checkpoint": checkpoint,
+        "timezone": settings.timezone,
+    }
+    synthetic_present = any(item["synthetic"] for item in video_rows)
+    live_present = any(not item["synthetic"] for item in video_rows)
+    channel_summary = []
+    for channel in channels:
+        rows = [item for item in video_rows if item["channel_id"] == channel.id]
+        channel_summary.append(
+            {
+                "channel_id": channel.id,
+                "channel_name": channel.name,
+                "upload_count": len(rows),
+                "observed_views": sum(
+                    item["current_views"] for item in rows if isinstance(item["current_views"], int)
+                ),
+                "missing_view_snapshots": sum(item["current_views"] is None for item in rows),
+                "provenance": channel.provenance.value,
+            }
+        )
+    period_comparison: dict[str, Any] | None = None
+    if report_type == "48_hour":
+        split = end - timedelta(hours=24)
+        recent_rows = [
+            item
+            for item in video_rows
+            if ensure_utc(datetime.fromisoformat(item["published_at"])) >= split
+        ]
+        prior_rows = [
+            item
+            for item in video_rows
+            if ensure_utc(datetime.fromisoformat(item["published_at"])) < split
+        ]
+
+        def period_values(rows: list[dict[str, Any]]) -> dict[str, Any]:
+            values = [
+                item["current_views"] for item in rows if isinstance(item.get("current_views"), int)
+            ]
+            return {
+                "upload_count": len(rows),
+                "stored_current_views": sum(values),
+                "missing_current_views": len(rows) - len(values),
+            }
+
+        recent_values = period_values(recent_rows)
+        prior_values = period_values(prior_rows)
+        period_comparison = {
+            "recent_24h": {
+                "start": split.isoformat(),
+                "end": end.isoformat(),
+                **recent_values,
+            },
+            "prior_24h": {
+                "start": start.isoformat(),
+                "end": split.isoformat(),
+                **prior_values,
+            },
+            "changes": {
+                "upload_count": recent_values["upload_count"] - prior_values["upload_count"],
+                "stored_current_views": recent_values["stored_current_views"]
+                - prior_values["stored_current_views"],
+            },
+            "limitation": (
+                "This groups uploads by publication period and compares their stored "
+                "lifetime totals at one cutoff; it is not views gained in each 24-hour period."
+            ),
+        }
+    content: dict[str, Any] = {
+        "report_type": report_type,
+        "report_mode": "basic_stored_data",
+        "coverage_window": {"start": start.isoformat(), "end": end.isoformat()},
+        "data_cutoff": end.isoformat(),
+        "configuration": configuration,
+        "executive_briefing": (
+            f"{len(video_rows)} stored uploads from {len(channels)} active monitored channels "
+            f"fall within this report window. {len(unassigned)} uploads are unassigned."
+        ),
+        "competitor_scoreboard": channel_summary,
+        "period_comparison": period_comparison,
+        "program_groups": program_groups,
+        "video_table": video_rows,
+        "top_videos": top_videos,
+        "unassigned_uploads": unassigned,
+        "non_slot_upload_count": non_slot_upload_count,
+        "recommended_actions": [],
+        "active_alerts": [],
+        "advanced_intelligence": {
+            "available": False,
+            "message": "Advanced intelligence is disabled pending configuration or approval.",
+            "topic_clustering_enabled": settings.ai_topic_clustering_enabled,
+            "video_classification_ai_enabled": settings.ai_video_classification_enabled,
+            "recommendation_phrasing_enabled": settings.ai_recommendation_phrasing_enabled,
+        },
+        "methodology": {
+            "version": REPORT_VERSION,
+            "mode": "basic_stored_data",
+            "provider_requests_during_generation": 0,
+            "requires_live_youtube_policy": False,
+            "views_definition": (
+                "Current views are the latest valid stored public total observed no later "
+                "than the data cutoff. Movement is a difference between stored observations."
+            ),
+            "limitations": [
+                "Configured channels are not all of YouTube.",
+                "Missing observations are not interpolated.",
+                "Combined upload views may count the same viewer across multiple uploads; "
+                "they are not unique reach or audience.",
+                "Public totals do not provide impressions, retention, watch time, or demographics.",
+                "Correlation is not causation.",
+            ],
+        },
+        "synthetic_data": {
+            "present": synthetic_present,
+            "label": "Synthetic Demo Data" if synthetic_present else None,
+            "mixed_with_live": synthetic_present and live_present,
+            "warning": (
+                "This snapshot mixes synthetic and non-synthetic rows; do not use aggregate totals."
+                if synthetic_present and live_present
+                else "Every row in this snapshot is synthetic demonstration data."
+                if synthetic_present
+                else None
+            ),
+        },
+    }
+    return start, end, configuration, content, data_freshness
+
+
+def render_stored_report_html(content: dict[str, Any]) -> str:
+    def display(value: object) -> str:
+        return html.escape(str(value if value is not None else "—"))
+
+    def render_video(item: dict[str, Any]) -> str:
+        url = html.escape(str(item["youtube_url"]), quote=True)
+        title = display(item["title"])
+        classification = display(str(item["upload_classification"]).replace("_", " "))
+        return (
+            "<tr>"
+            f"<td>{display(item['channel_name'])}</td>"
+            f"<td><a href='{url}'>{title}</a></td>"
+            f"<td>{display(item.get('program_name') or 'Unassigned')}</td>"
+            f"<td>{classification}</td>"
+            f"<td>{display(item['current_views'])}</td>"
+            f"<td>{display(item['views_gained_6h'])}</td>"
+            f"<td>{display(item['views_gained_24h'])}</td>"
+            "</tr>"
+        )
+
+    groups = (
+        "".join(
+            "<tr>"
+            f"<td>{html.escape(str(item['ranking'] or '—'))}</td>"
+            f"<td>{html.escape(str(item['channel_name']))}</td>"
+            f"<td>{html.escape(str(item['program_name']))}</td>"
+            f"<td>{item['clip_count']}</td>"
+            f"<td>{item['clip_views']:,}</td>"
+            f"<td>{item['full_program_views']:,}</td>"
+            f"<td>{item['combined_upload_views']:,}</td>"
+            "</tr>"
+            for item in content.get("program_groups", [])
+        )
+        or "<tr><td colspan='7'>No mapped program uploads in this window.</td></tr>"
+    )
+    videos = (
+        "".join(render_video(item) for item in content.get("video_table", []))
+        or "<tr><td colspan='7'>No stored uploads in this window.</td></tr>"
+    )
+    warning = content.get("synthetic_data", {}).get("warning")
+    warning_html = (
+        "<p class='warning'><strong>Source warning — Synthetic Demo Data:</strong> "
+        f"{html.escape(str(warning))}</p>"
+        if warning
+        else ""
+    )
+    methodology = " ".join(content.get("methodology", {}).get("limitations", []))
+    return (
+        "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
+        "<meta name='viewport' content='width=device-width, initial-scale=1'>"
+        "<title>GNN stored-data report</title>"
+        "<style>body{font:15px/1.5 system-ui;max-width:1100px;margin:32px auto;"
+        "padding:0 20px;color:#171717}h1{border-bottom:3px solid #7b1e25}"
+        "table{border-collapse:collapse;width:100%;margin:16px 0 28px}"
+        "td,th{padding:8px;border:1px solid #ccc;text-align:left;vertical-align:top}"
+        ".warning{border:2px solid #7b1e25;padding:10px}small{color:#555}"
+        "@media print{body{margin:0;max-width:none}a{color:inherit}}"
+        "</style></head><body>"
+        "<h1>GNN stored-data report</h1>"
+        f"{warning_html}<p>{html.escape(str(content['executive_briefing']))}</p>"
+        f"<p><strong>Data cutoff:</strong> {html.escape(str(content['data_cutoff']))}. "
+        "No YouTube request was made during report generation.</p>"
+        "<h2>Program and channel summary</h2><table><thead><tr><th>Rank</th><th>Channel</th>"
+        "<th>Program</th><th>Clips</th><th>Clip views</th><th>Full-program views</th>"
+        f"<th>Combined upload views</th></tr></thead><tbody>{groups}</tbody></table>"
+        "<h2>Stored uploads</h2><table><thead><tr><th>Channel</th><th>Original title</th>"
+        "<th>Program</th><th>Type</th><th>Current views</th><th>6h movement</th>"
+        f"<th>24h movement</th></tr></thead><tbody>{videos}</tbody></table>"
+        f"<h2>Methodology and limitations</h2><p>{html.escape(methodology)}</p>"
+        "</body></html>"
+    )
+
+
+def stored_report_csv(content: dict[str, Any]) -> str:
+    def safe_cell(value: Any) -> Any:
+        if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
+            return "'" + value
+        return value
+
+    configuration = content.get("configuration", {})
+    output = StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(
+        [
+            "report_type",
+            "coverage_start",
+            "coverage_end",
+            "report_date",
+            "broadcast_slot",
+            "checkpoint",
+            "channel_id",
+            "channel_name",
+            "program_id",
+            "program_name",
+            "video_id",
+            "youtube_video_id",
+            "original_title",
+            "youtube_url",
+            "upload_classification",
+            "video_type",
+            "event_state",
+            "availability_status",
+            "published_at",
+            "current_views",
+            "current_likes",
+            "current_comments",
+            "selected_views",
+            "views_gained_6h",
+            "views_gained_6h_status",
+            "views_gained_24h",
+            "views_gained_24h_status",
+            "last_refreshed_at",
+            "freshness_status",
+            "mapping_method",
+            "mapping_confidence",
+            "mapping_review_status",
+            "classification_method",
+            "classification_confidence",
+            "classification_review_status",
+            "provenance",
+        ]
+    )
+    for item in content.get("video_table", []):
+        writer.writerow(
+            [
+                configuration.get("report_type"),
+                configuration.get("coverage_start"),
+                configuration.get("coverage_end"),
+                configuration.get("report_date"),
+                configuration.get("broadcast_slot"),
+                configuration.get("checkpoint"),
+                safe_cell(item.get("channel_id")),
+                safe_cell(item.get("channel_name")),
+                safe_cell(item.get("program_id")),
+                safe_cell(item.get("program_name")),
+                safe_cell(item.get("video_id")),
+                safe_cell(item.get("youtube_video_id")),
+                safe_cell(item.get("title")),
+                safe_cell(item.get("youtube_url")),
+                item.get("upload_classification"),
+                item.get("video_type"),
+                item.get("event_state"),
+                item.get("availability_status"),
+                item.get("published_at"),
+                item.get("current_views"),
+                item.get("current_likes"),
+                item.get("current_comments"),
+                item.get("selected_views"),
+                item.get("views_gained_6h"),
+                item.get("views_gained_6h_status"),
+                item.get("views_gained_24h"),
+                item.get("views_gained_24h_status"),
+                item.get("last_refreshed_at"),
+                item.get("freshness_status"),
+                item.get("mapping_method"),
+                item.get("mapping_confidence"),
+                item.get("mapping_review_status"),
+                item.get("classification_method"),
+                item.get("classification_confidence"),
+                item.get("classification_review_status"),
+                safe_cell(item.get("provenance")),
+            ]
+        )
+    return output.getvalue()
