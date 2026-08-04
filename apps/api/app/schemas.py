@@ -238,7 +238,7 @@ class ProgramCreate(StrictModel):
     canonical_name: str = Field(min_length=1, max_length=240)
     aliases: list[ProgramAliasInput] = Field(default_factory=list, max_length=100)
     hosts: list[ProgramHostInput] = Field(default_factory=list, max_length=50)
-    schedules: list[ProgramScheduleInput] = Field(min_length=1, max_length=50)
+    schedules: list[ProgramScheduleInput] = Field(default_factory=list, max_length=50)
     official_youtube_playlist_id: str | None = Field(default=None, max_length=128)
     official_youtube_playlist_url: str | None = Field(default=None, max_length=2_048)
     is_active: bool = True
@@ -249,7 +249,7 @@ class ProgramUpdate(StrictModel):
     canonical_name: str | None = Field(default=None, min_length=1, max_length=240)
     aliases: list[ProgramAliasInput] | None = Field(default=None, max_length=100)
     hosts: list[ProgramHostInput] | None = Field(default=None, max_length=50)
-    schedules: list[ProgramScheduleInput] | None = Field(default=None, min_length=1, max_length=50)
+    schedules: list[ProgramScheduleInput] | None = Field(default=None, max_length=50)
     official_youtube_playlist_id: str | None = Field(default=None, max_length=128)
     official_youtube_playlist_url: str | None = Field(default=None, max_length=2_048)
     is_active: bool | None = None
@@ -302,6 +302,39 @@ class KnownProgramImportResult(StrictModel):
     created: list[ProgramPublic]
     skipped_existing: list[str]
     missing_channels: list[str]
+
+
+class ProgramCandidateSample(StrictModel):
+    video_id: str
+    youtube_video_id: str
+    title: str
+    published_at: datetime
+    source_url: str
+
+
+class ProgramCandidatePublic(StrictModel):
+    id: str
+    channel_id: str
+    channel_name: str
+    likely_name: str
+    likely_slot: time | None
+    occurrence_count: int
+    distinct_days: int
+    first_seen_at: datetime
+    last_seen_at: datetime
+    method: Literal["repeated_exact_title_segment_v1"]
+    sample_videos: list[ProgramCandidateSample]
+
+
+class ProgramCandidateApproval(StrictModel):
+    canonical_name: str | None = Field(default=None, min_length=1, max_length=240)
+    aliases: list[ProgramAliasInput] = Field(default_factory=list, max_length=100)
+    hosts: list[ProgramHostInput] = Field(default_factory=list, max_length=50)
+    schedules: list[ProgramScheduleInput] | None = Field(default=None, max_length=50)
+    official_youtube_playlist_id: str | None = Field(default=None, max_length=128)
+    official_youtube_playlist_url: str | None = Field(default=None, max_length=2_048)
+    is_active: bool = True
+    notes: str | None = Field(default=None, max_length=10_000)
 
 
 class ProgramMatchRuleCreate(StrictModel):

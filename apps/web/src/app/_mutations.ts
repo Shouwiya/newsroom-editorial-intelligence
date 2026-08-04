@@ -564,11 +564,17 @@ export async function saveProgram(
   formData: FormData
 ): Promise<MutationState> {
   const programId = requiredString(formData, "program_id");
+  const candidateId = requiredString(formData, "candidate_id");
   const channelId = requiredString(formData, "channel_id");
   const canonicalName = requiredString(formData, "canonical_name");
   const activeValue = requiredString(formData, "is_active") ?? "true";
+  const simpleBroadcastTime = requiredString(formData, "simple_broadcast_time");
+  const originalBroadcastTime = requiredString(
+    formData,
+    "original_simple_broadcast_time"
+  );
   const schedules = programSchedules(formData);
-  if (!canonicalName || (!programId && !channelId)) {
+  if (!canonicalName || (!programId && !candidateId && !channelId)) {
     return { status: "error", message: "Channel and canonical program name are required." };
   }
   if (schedules.length !== formData.getAll("schedule_index").length) {
@@ -580,8 +586,31 @@ export async function saveProgram(
   if (!["true", "false"].includes(activeValue)) {
     return { status: "error", message: "Select a valid program state." };
   }
+  if (
+    simpleBroadcastTime &&
+    (schedules.length === 0 || simpleBroadcastTime !== originalBroadcastTime)
+  ) {
+    const lastSchedule = schedules.at(-1);
+    if (lastSchedule) {
+      schedules[schedules.length - 1] = {
+        ...lastSchedule,
+        broadcast_time: simpleBroadcastTime
+      };
+    } else {
+      schedules.push({
+        broadcast_time: simpleBroadcastTime,
+        broadcast_days: ["monday", "tuesday", "wednesday", "thursday"],
+        effective_start: null,
+        effective_end: null,
+        expected_upload_start: null,
+        expected_upload_end: null,
+        timezone: "Asia/Karachi",
+        notes: null
+      });
+    }
+  }
   const body = {
-    ...(programId ? {} : { channel_id: channelId }),
+    ...(programId || candidateId ? {} : { channel_id: channelId }),
     canonical_name: canonicalName,
     aliases: programAliases(requiredString(formData, "aliases")),
     hosts: (requiredString(formData, "hosts") ?? "")
@@ -602,7 +631,11 @@ export async function saveProgram(
     notes: requiredString(formData, "notes")
   };
   const result = await apiMutation<unknown>(
-    programId ? `/programs/${encodeURIComponent(programId)}` : "/programs",
+    programId
+      ? `/programs/${encodeURIComponent(programId)}`
+      : candidateId
+        ? `/programs/candidates/${encodeURIComponent(candidateId)}/approve`
+        : "/programs",
     programId ? "PATCH" : "POST",
     body
   );
@@ -611,8 +644,47 @@ export async function saveProgram(
   if (programId) revalidatePath(`/programs/${encodeURIComponent(programId)}`);
   return {
     status: "success",
-    message: programId ? "Program registry entry updated." : "Program registry entry created."
+    message: programId
+      ? "Program registry entry updated."
+      : candidateId
+        ? "Recurring program candidate approved."
+        : "Program registry entry created."
   };
+}
+
+export async function approveProgramCandidate(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const candidateId = requiredString(formData, "candidate_id");
+  if (!candidateId) {
+    return { status: "error", message: "The program candidate is invalid." };
+  }
+  const result = await apiMutation<unknown>(
+    `/programs/candidates/${encodeURIComponent(candidateId)}/approve`,
+    "POST",
+    {}
+  );
+  if (!result.ok) return failureMessage(result);
+  revalidatePath("/programs");
+  return { status: "success", message: "Recurring program candidate approved." };
+}
+
+export async function ignoreProgramCandidate(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const candidateId = requiredString(formData, "candidate_id");
+  if (!candidateId) {
+    return { status: "error", message: "The program candidate is invalid." };
+  }
+  const result = await apiMutation<unknown>(
+    `/programs/candidates/${encodeURIComponent(candidateId)}/ignore`,
+    "POST"
+  );
+  if (!result.ok) return failureMessage(result);
+  revalidatePath("/programs");
+  return { status: "success", message: "Recurring program candidate ignored." };
 }
 
 export async function setProgramActive(

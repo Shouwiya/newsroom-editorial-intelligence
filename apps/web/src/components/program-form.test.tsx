@@ -41,7 +41,7 @@ const program: Program = {
 };
 
 describe("ProgramForm", () => {
-  it("preserves multilingual aliases and can add effective schedule periods", () => {
+  it("keeps advanced multilingual evidence collapsed until requested", () => {
     const { container } = render(
       <ProgramForm
         action={mutationAction}
@@ -50,10 +50,19 @@ describe("ProgramForm", () => {
       />
     );
 
+    expect(screen.getByRole("combobox", { name: "Channel" })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "Program name" })).toHaveValue(
+      "Report Card"
+    );
+    expect(screen.getByLabelText("Broadcast slot (optional)")).toHaveValue("19:00");
+    const advanced = container.querySelector("details");
+    expect(advanced).not.toHaveAttribute("open");
+
+    fireEvent.click(screen.getByText("Advanced details"));
+    expect(advanced).toHaveAttribute("open");
     expect(screen.getByRole("textbox", { name: /^Approved aliases/ })).toHaveValue(
       "[ur] رپورٹ کارڈ"
     );
-    expect(screen.getByRole("combobox", { name: "Channel" })).toBeDisabled();
     expect(container.querySelector('input[name="program_id"]')).toHaveValue(
       "program-1"
     );
@@ -65,7 +74,7 @@ describe("ProgramForm", () => {
     expect(screen.getByRole("button", { name: "Remove schedule 2" })).toBeEnabled();
   });
 
-  it("requires an existing configured channel for creation", () => {
+  it("requires only channel and program name in simple creation mode", () => {
     render(
       <ProgramForm
         action={mutationAction}
@@ -73,6 +82,39 @@ describe("ProgramForm", () => {
       />
     );
     expect(screen.getByRole("combobox", { name: "Channel" })).toBeRequired();
+    expect(screen.getByRole("textbox", { name: "Program name" })).toBeRequired();
+    expect(screen.getByLabelText("Broadcast slot (optional)")).not.toBeRequired();
     expect(screen.getByRole("button", { name: "Create program" })).toBeVisible();
+  });
+
+  it("prefills a recurring candidate without creating it", () => {
+    const { container } = render(
+      <ProgramForm
+        action={mutationAction}
+        channels={[{ id: "channel-1", name: "Geo News" }]}
+        candidate={{
+          id: "candidate-1",
+          channel_id: "channel-1",
+          channel_name: "Geo News",
+          likely_name: "Capital Talk",
+          likely_slot: "20:00:00",
+          occurrence_count: 3,
+          distinct_days: 2,
+          first_seen_at: "2026-08-01T00:00:00Z",
+          last_seen_at: "2026-08-02T00:00:00Z",
+          method: "repeated_exact_title_segment_v1",
+          sample_videos: []
+        }}
+      />
+    );
+
+    expect(screen.getByRole("combobox", { name: "Channel" })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "Program name" })).toHaveValue(
+      "Capital Talk"
+    );
+    expect(screen.getByLabelText("Broadcast slot (optional)")).toHaveValue("20:00");
+    expect(container.querySelector('input[name="candidate_id"]')).toHaveValue(
+      "candidate-1"
+    );
   });
 });

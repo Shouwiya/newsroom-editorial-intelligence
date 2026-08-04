@@ -4,7 +4,12 @@ import { CalendarPlus, LoaderCircle, Trash2 } from "lucide-react";
 import { useActionState, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import type { MutationState } from "@/app/_mutations";
-import type { ChannelSummary, Program, ProgramSchedule } from "@/lib/types";
+import type {
+  ChannelSummary,
+  Program,
+  ProgramCandidate,
+  ProgramSchedule
+} from "@/lib/types";
 
 type MutationAction = (
   state: MutationState,
@@ -66,11 +71,13 @@ function aliasesValue(program?: Program | null) {
 export function ProgramForm({
   action,
   channels,
-  program
+  program,
+  candidate
 }: {
   action: MutationAction;
   channels: ChannelSummary[];
   program?: Program | null;
+  candidate?: ProgramCandidate | null;
 }) {
   const [state, formAction] = useActionState(action, {
     status: "idle",
@@ -83,23 +90,30 @@ export function ProgramForm({
           ...schedule,
           editorKey: schedule.id
         }))
-      : [newSchedule("new-0")]
+      : []
   );
   const editing = Boolean(program);
+  const candidateSetup = Boolean(candidate && !program);
+  const simpleBroadcastTime = timeValue(
+    program?.schedules.at(-1)?.broadcast_time ?? candidate?.likely_slot
+  );
 
   return (
     <form className="program-form" action={formAction}>
       {program ? <input type="hidden" name="program_id" value={program.id} /> : null}
+      {candidateSetup ? (
+        <input type="hidden" name="candidate_id" value={candidate?.id} />
+      ) : null}
       <fieldset>
-        <legend>Program identity</legend>
+        <legend>{editing ? "Program" : "Simple setup"}</legend>
         <div className="field-grid">
           <label>
             <span>Channel</span>
             <select
               name="channel_id"
-              defaultValue={program?.channel_id ?? ""}
+              defaultValue={program?.channel_id ?? candidate?.channel_id ?? ""}
               required
-              disabled={editing}
+              disabled={editing || candidateSetup}
             >
               <option value="" disabled>Select a configured channel</option>
               {channels.map((channel) => (
@@ -108,206 +122,156 @@ export function ProgramForm({
                 </option>
               ))}
             </select>
-            {program ? (
-              <input type="hidden" name="channel_id" value={program.channel_id} />
+            {program || candidateSetup ? (
+              <input
+                type="hidden"
+                name="channel_id"
+                value={program?.channel_id ?? candidate?.channel_id}
+              />
             ) : null}
           </label>
           <label>
-            <span>Canonical program name</span>
+            <span>Program name</span>
             <input
               name="canonical_name"
-              defaultValue={program?.canonical_name ?? ""}
+              defaultValue={program?.canonical_name ?? candidate?.likely_name ?? ""}
               maxLength={240}
               required
             />
           </label>
           <label>
-            <span>State</span>
-            <select
-              name="is_active"
-              defaultValue={program?.is_active === false ? "false" : "true"}
-            >
-              <option value="true">Active</option>
-              <option value="false">Inactive</option>
-            </select>
-          </label>
-        </div>
-        <div className="field-grid">
-          <label>
-            <span>Approved aliases</span>
-            <textarea
-              name="aliases"
-              rows={5}
-              defaultValue={aliasesValue(program)}
-              placeholder={"[en] Report Card\n[ur] رپورٹ کارڈ\n[mixed] Geo Report Card"}
-            />
-            <small>
-              One exact alias per line. Optional language prefixes: [en], [ur],
-              [mixed], or [other]. Original multilingual text is preserved.
-            </small>
-          </label>
-          <label>
-            <span>Hosts</span>
-            <textarea
-              name="hosts"
-              rows={5}
-              defaultValue={(program?.hosts ?? []).map((host) => host.name).join("\n")}
-              placeholder="One host per line"
-            />
-          </label>
-        </div>
-      </fieldset>
-
-      <fieldset>
-        <legend>Official YouTube playlist</legend>
-        <div className="field-grid">
-          <label>
-            <span>Playlist ID</span>
+            <span>Broadcast slot (optional)</span>
             <input
-              name="official_youtube_playlist_id"
-              defaultValue={program?.official_youtube_playlist_id ?? ""}
-              maxLength={128}
-              placeholder="PL…"
+              name="simple_broadcast_time"
+              type="time"
+              defaultValue={simpleBroadcastTime}
             />
-          </label>
-          <label>
-            <span>Playlist URL</span>
             <input
-              name="official_youtube_playlist_url"
-              type="url"
-              defaultValue={program?.official_youtube_playlist_url ?? ""}
-              maxLength={2048}
-              placeholder="https://www.youtube.com/playlist?list=PL…"
+              type="hidden"
+              name="original_simple_broadcast_time"
+              value={simpleBroadcastTime}
             />
           </label>
         </div>
-      </fieldset>
-
-      <fieldset>
-        <legend>Effective-dated schedules</legend>
         <p className="form-help">
-          Keep prior date ranges when a slot changes. Overlapping days and effective
-          dates are rejected to protect reporting history.
+          Channel and program name are the only required fields. The program name
+          automatically becomes an approved exact alias.
         </p>
-        <div className="program-schedule-list">
-          {schedules.map((schedule, index) => (
-            <section className="program-schedule" key={schedule.editorKey}>
-              <input type="hidden" name="schedule_index" value={String(index)} />
-              <header>
-                <h3>Schedule {index + 1}</h3>
-                <button
-                  className="icon-button"
-                  type="button"
-                  aria-label={`Remove schedule ${index + 1}`}
-                  disabled={schedules.length === 1}
-                  onClick={() =>
-                    setSchedules((current) =>
-                      current.filter((item) => item.editorKey !== schedule.editorKey)
-                    )
-                  }
-                >
-                  <Trash2 aria-hidden="true" />
-                </button>
-              </header>
-              <div className="field-grid program-schedule__times">
-                <label>
-                  <span>Broadcast slot</span>
-                  <input
-                    name={`schedule_broadcast_time_${index}`}
-                    type="time"
-                    defaultValue={timeValue(schedule.broadcast_time)}
-                    required
-                  />
-                </label>
-                <label>
-                  <span>Timezone</span>
-                  <select
-                    name={`schedule_timezone_${index}`}
-                    defaultValue={schedule.timezone || "Asia/Karachi"}
-                  >
-                    <option value="Asia/Karachi">Asia/Karachi (PKT)</option>
-                    <option value="UTC">UTC</option>
-                  </select>
-                </label>
-                <label>
-                  <span>Effective start</span>
-                  <input
-                    name={`schedule_effective_start_${index}`}
-                    type="date"
-                    defaultValue={schedule.effective_start ?? ""}
-                  />
-                </label>
-                <label>
-                  <span>Effective end</span>
-                  <input
-                    name={`schedule_effective_end_${index}`}
-                    type="date"
-                    defaultValue={schedule.effective_end ?? ""}
-                  />
-                </label>
-                <label>
-                  <span>Expected upload start</span>
-                  <input
-                    name={`schedule_expected_upload_start_${index}`}
-                    type="time"
-                    defaultValue={timeValue(schedule.expected_upload_start)}
-                  />
-                </label>
-                <label>
-                  <span>Expected upload end</span>
-                  <input
-                    name={`schedule_expected_upload_end_${index}`}
-                    type="time"
-                    defaultValue={timeValue(schedule.expected_upload_end)}
-                  />
-                </label>
-              </div>
-              <fieldset className="program-weekdays">
-                <legend>Broadcast days</legend>
-                {weekdays.map((day) => (
-                  <label key={day}>
-                    <input
-                      type="checkbox"
-                      name={`schedule_days_${index}`}
-                      value={day}
-                      defaultChecked={schedule.broadcast_days.includes(day)}
-                    />
-                    <span>{day.slice(0, 3).toUpperCase()}</span>
-                  </label>
-                ))}
-              </fieldset>
-              <label className="field-wide">
-                <span>Schedule note</span>
-                <input
-                  name={`schedule_notes_${index}`}
-                  defaultValue={schedule.notes ?? ""}
-                  maxLength={2000}
+      </fieldset>
+
+      <details className="program-advanced-details">
+        <summary>Advanced details</summary>
+        <div className="program-advanced-details__body">
+          <fieldset>
+            <legend>Identity and state</legend>
+            <div className="field-grid">
+              <label>
+                <span>Approved aliases</span>
+                <textarea
+                  name="aliases"
+                  rows={5}
+                  defaultValue={aliasesValue(program)}
+                  placeholder={"[en] Report Card\n[ur] رپورٹ کارڈ\n[mixed] Geo Report Card"}
+                />
+                <small>
+                  One exact alias per line. Optional language prefixes: [en], [ur],
+                  [mixed], or [other]. Original multilingual text is preserved.
+                </small>
+              </label>
+              <label>
+                <span>Hosts</span>
+                <textarea
+                  name="hosts"
+                  rows={5}
+                  defaultValue={(program?.hosts ?? []).map((host) => host.name).join("\n")}
+                  placeholder="One host per line"
                 />
               </label>
-            </section>
-          ))}
-        </div>
-        <button
-          className="button button--secondary"
-          type="button"
-          onClick={() => {
-            const key = `new-${nextScheduleKey.current}`;
-            nextScheduleKey.current += 1;
-            setSchedules((current) => [...current, newSchedule(key)]);
-          }}
-        >
-          <CalendarPlus aria-hidden="true" />
-          Add schedule period
-        </button>
-      </fieldset>
+              <label>
+                <span>State</span>
+                <select
+                  name="is_active"
+                  defaultValue={program?.is_active === false ? "false" : "true"}
+                >
+                  <option value="true">Active</option>
+                  <option value="false">Inactive</option>
+                </select>
+              </label>
+            </div>
+          </fieldset>
 
-      <fieldset>
-        <legend>Newsroom notes</legend>
-        <label className="field-wide">
-          <span>Notes</span>
-          <textarea name="notes" rows={4} defaultValue={program?.notes ?? ""} />
-        </label>
-      </fieldset>
+          <fieldset>
+            <legend>Official YouTube playlist</legend>
+            <div className="field-grid">
+              <label>
+                <span>Playlist ID</span>
+                <input
+                  name="official_youtube_playlist_id"
+                  defaultValue={program?.official_youtube_playlist_id ?? ""}
+                  maxLength={128}
+                  placeholder="PL…"
+                />
+              </label>
+              <label>
+                <span>Playlist URL</span>
+                <input
+                  name="official_youtube_playlist_url"
+                  type="url"
+                  defaultValue={program?.official_youtube_playlist_url ?? ""}
+                  maxLength={2048}
+                  placeholder="https://www.youtube.com/playlist?list=PL…"
+                />
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Effective-dated schedules</legend>
+            <p className="form-help">
+              Use detailed periods only when broadcast days, upload windows, or
+              schedule history are known. Overlapping periods are rejected.
+            </p>
+            {schedules.length ? (
+              <div className="program-schedule-list">
+                {schedules.map((schedule, index) => (
+                  <ScheduleEditor
+                    key={schedule.editorKey}
+                    index={index}
+                    schedule={schedule}
+                    onRemove={() =>
+                      setSchedules((current) =>
+                        current.filter((item) => item.editorKey !== schedule.editorKey)
+                      )
+                    }
+                  />
+                ))}
+              </div>
+            ) : (
+              <p className="muted">No detailed schedule periods are recorded.</p>
+            )}
+            <button
+              className="button button--secondary"
+              type="button"
+              onClick={() => {
+                const key = `new-${nextScheduleKey.current}`;
+                nextScheduleKey.current += 1;
+                setSchedules((current) => [...current, newSchedule(key)]);
+              }}
+            >
+              <CalendarPlus aria-hidden="true" />
+              Add schedule period
+            </button>
+          </fieldset>
+
+          <fieldset>
+            <legend>Newsroom notes</legend>
+            <label className="field-wide">
+              <span>Notes</span>
+              <textarea name="notes" rows={4} defaultValue={program?.notes ?? ""} />
+            </label>
+          </fieldset>
+        </div>
+      </details>
 
       <div className="form-footer">
         <SubmitProgramButton editing={editing} />
@@ -322,5 +286,107 @@ export function ProgramForm({
         ) : null}
       </div>
     </form>
+  );
+}
+
+function ScheduleEditor({
+  schedule,
+  index,
+  onRemove
+}: {
+  schedule: EditableSchedule;
+  index: number;
+  onRemove: () => void;
+}) {
+  return (
+    <section className="program-schedule">
+      <input type="hidden" name="schedule_index" value={String(index)} />
+      <header>
+        <h3>Schedule {index + 1}</h3>
+        <button
+          className="icon-button"
+          type="button"
+          aria-label={`Remove schedule ${index + 1}`}
+          onClick={onRemove}
+        >
+          <Trash2 aria-hidden="true" />
+        </button>
+      </header>
+      <div className="field-grid program-schedule__times">
+        <label>
+          <span>Broadcast slot</span>
+          <input
+            name={`schedule_broadcast_time_${index}`}
+            type="time"
+            defaultValue={timeValue(schedule.broadcast_time)}
+            required
+          />
+        </label>
+        <label>
+          <span>Timezone</span>
+          <select
+            name={`schedule_timezone_${index}`}
+            defaultValue={schedule.timezone || "Asia/Karachi"}
+          >
+            <option value="Asia/Karachi">Asia/Karachi (PKT)</option>
+            <option value="UTC">UTC</option>
+          </select>
+        </label>
+        <label>
+          <span>Effective start</span>
+          <input
+            name={`schedule_effective_start_${index}`}
+            type="date"
+            defaultValue={schedule.effective_start ?? ""}
+          />
+        </label>
+        <label>
+          <span>Effective end</span>
+          <input
+            name={`schedule_effective_end_${index}`}
+            type="date"
+            defaultValue={schedule.effective_end ?? ""}
+          />
+        </label>
+        <label>
+          <span>Expected upload start</span>
+          <input
+            name={`schedule_expected_upload_start_${index}`}
+            type="time"
+            defaultValue={timeValue(schedule.expected_upload_start)}
+          />
+        </label>
+        <label>
+          <span>Expected upload end</span>
+          <input
+            name={`schedule_expected_upload_end_${index}`}
+            type="time"
+            defaultValue={timeValue(schedule.expected_upload_end)}
+          />
+        </label>
+      </div>
+      <fieldset className="program-weekdays">
+        <legend>Broadcast days</legend>
+        {weekdays.map((day) => (
+          <label key={day}>
+            <input
+              type="checkbox"
+              name={`schedule_days_${index}`}
+              value={day}
+              defaultChecked={schedule.broadcast_days.includes(day)}
+            />
+            <span>{day.slice(0, 3).toUpperCase()}</span>
+          </label>
+        ))}
+      </fieldset>
+      <label className="field-wide">
+        <span>Schedule note</span>
+        <input
+          name={`schedule_notes_${index}`}
+          defaultValue={schedule.notes ?? ""}
+          maxLength={2000}
+        />
+      </label>
+    </section>
   );
 }

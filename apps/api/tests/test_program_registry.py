@@ -1,9 +1,23 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 from sqlalchemy import func, select
 
 from app.enums import ChannelKind, PriorityTier, Provenance, Role
-from app.models import AuditLog, Channel, Program, ProgramAlias, ProgramSchedule
+from app.models import (
+    AppSetting,
+    AuditLog,
+    Channel,
+    Program,
+    ProgramAlias,
+    ProgramMatchRule,
+    ProgramSchedule,
+    Video,
+    VideoProgramMatch,
+)
+from app.services.program_candidates import IGNORED_CANDIDATES_SETTING
+from app.services.program_matching import apply_automatic_match
 
 from .conftest import AppHarness, create_organization, create_user, login
 
@@ -229,6 +243,139 @@ def test_known_program_import_is_editable_idempotent_and_reports_missing_channel
     with harness.session() as session:
         assert session.scalar(select(func.count()).select_from(Program)) == 12
         assert session.scalar(select(func.count()).select_from(ProgramAlias)) == 12
+
+
+def test_simple_program_creation_allows_an_unknown_broadcast_slot(
+    harness: AppHarness,
+) -> None:
+    seeded = _seed_registry_users(harness)
+    csrf = login(harness.client, "program-admin@example.test")
+    response = harness.client.post(
+        "/api/programs",
+        json={
+            "channel_id": seeded["channel_id"],
+            "canonical_name": "New Programme",
+            "schedules": [],
+        },
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["schedules"] == []
+    assert [item["alias"] for item in response.json()["aliases"]] == ["New Programme"]
+
+
+def test_recurring_candidates_require_explicit_approve_or_ignore(
+    harness: AppHarness,
+) -> None:
+    seeded = _seed_registry_users(harness)
+    now = datetime.now(UTC)
+    with harness.session() as session:
+        for index, title in enumerate(
+            [
+                "Morning Brief | Budget update",
+                "Morning Brief | Market update",
+                "News Edge | Story one",
+                "News Edge | Story two",
+            ]
+        ):
+            session.add(
+                Video(
+                    channel_id=seeded["channel_id"],
+                    youtube_video_id=f"candidate-video-{index}",
+                    title=title,
+                    description="Candidate evidence",
+                    tags=[],
+                    published_at=(
+                        now - timedelta(hours=1, minutes=index * 10)
+                        if index < 2
+                        else now - timedelta(hours=2, minutes=(index - 2) * 10)
+                    ),
+                    duration_seconds=600,
+                    thumbnails={},
+                    metadata_hash=str(index).ljust(64, "c"),
+                    source_audit={},
+                    synthetic=False,
+                    provenance=Provenance.YOUTUBE_PUBLIC,
+                )
+            )
+        session.commit()
+
+    csrf = login(harness.client, "program-admin@example.test")
+    response = harness.client.get("/api/programs/candidates")
+    assert response.status_code == 200, response.text
+    candidates = response.json()
+    assert candidates["window_days"] == 7
+    assert candidates["minimum_occurrences"] == 2
+    by_name = {item["likely_name"]: item for item in candidates["items"]}
+    assert {"Morning Brief", "News Edge"}.issubset(by_name)
+    assert by_name["News Edge"]["occurrence_count"] == 2
+    assert by_name["News Edge"]["likely_slot"] is not None
+    assert len(by_name["News Edge"]["sample_videos"]) == 2
+    assert all(
+        sample["source_url"].startswith("https://www.youtube.com/watch?v=")
+        for sample in by_name["News Edge"]["sample_videos"]
+    )
+
+    approved = harness.client.post(
+        f"/api/programs/candidates/{by_name['News Edge']['id']}/approve",
+        json={},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert approved.status_code == 201, approved.text
+    program = approved.json()
+    assert program["canonical_name"] == "News Edge"
+    assert program["schedules"]
+    with harness.session() as session:
+        rule = session.scalar(
+            select(ProgramMatchRule).where(ProgramMatchRule.program_id == program["id"])
+        )
+        assert rule is not None
+        assert rule.rule_type == "contains"
+        assert rule.pattern == "News Edge"
+        matched = list(
+            session.scalars(
+                select(VideoProgramMatch).where(VideoProgramMatch.program_id == program["id"])
+            ).all()
+        )
+        assert len(matched) == 2
+
+        future = Video(
+            channel_id=seeded["channel_id"],
+            youtube_video_id="candidate-video-future",
+            title="News Edge | Future story",
+            description="Future deterministic evidence",
+            tags=[],
+            published_at=now,
+            duration_seconds=600,
+            thumbnails={},
+            metadata_hash="future".ljust(64, "c"),
+            source_audit={},
+            synthetic=False,
+            provenance=Provenance.YOUTUBE_PUBLIC,
+        )
+        session.add(future)
+        session.flush()
+        decision, changed = apply_automatic_match(session, future)
+        assert changed is True
+        assert decision.program_id == program["id"]
+        assert decision.method == "approved_rule"
+        session.rollback()
+
+    ignored = harness.client.post(
+        f"/api/programs/candidates/{by_name['Morning Brief']['id']}/ignore",
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert ignored.status_code == 200, ignored.text
+    remaining = harness.client.get("/api/programs/candidates").json()["items"]
+    assert not any(item["likely_name"] == "Morning Brief" for item in remaining)
+    assert not any(item["likely_name"] == "News Edge" for item in remaining)
+    with harness.session() as session:
+        ignored_setting = session.scalar(
+            select(AppSetting).where(AppSetting.key == IGNORED_CANDIDATES_SETTING)
+        )
+        assert ignored_setting is not None
+        assert by_name["Morning Brief"]["id"] in ignored_setting.value
+        assert session.scalar(select(func.count()).select_from(Program)) == 1
 
 
 def test_program_mutations_require_administrator_and_csrf(harness: AppHarness) -> None:

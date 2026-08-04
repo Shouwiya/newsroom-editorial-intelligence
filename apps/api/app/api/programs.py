@@ -13,15 +13,26 @@ from app.errors import AppError
 from app.models import Program, ProgramAlias, ProgramHost, ProgramMatchRule, ProgramSchedule, User
 from app.schemas import (
     KnownProgramImportResult,
+    ProgramAliasInput,
+    ProgramCandidateApproval,
     ProgramCreate,
     ProgramMatchRuleCreate,
     ProgramMatchRulePublic,
     ProgramPublic,
+    ProgramScheduleInput,
     ProgramUpdate,
 )
 from app.security import CurrentUser, require_csrf, require_minimum_role
+from app.services.program_candidates import (
+    CANDIDATE_MIN_OCCURRENCES,
+    CANDIDATE_WINDOW_DAYS,
+    get_program_candidate,
+    ignore_program_candidate,
+    list_program_candidates,
+)
 from app.services.program_matching import create_match_rule, run_matching_for_channel
 from app.services.program_registry import (
+    KNOWN_BROADCAST_DAYS,
     create_program,
     get_program_for_org,
     import_known_programs,
@@ -149,6 +160,142 @@ def import_known_programs_endpoint(
         "skipped_existing": skipped,
         "missing_channels": missing,
     }
+
+
+@router.get("/candidates")
+def program_candidates_endpoint(
+    db: DbSession,
+    user: CurrentUser,
+) -> dict[str, object]:
+    candidates = list_program_candidates(db, organization_id=user.organization_id)
+    return {
+        "items": [candidate.public() for candidate in candidates],
+        "total": len(candidates),
+        "window_days": CANDIDATE_WINDOW_DAYS,
+        "minimum_occurrences": CANDIDATE_MIN_OCCURRENCES,
+    }
+
+
+@router.post(
+    "/candidates/{candidate_id}/approve",
+    response_model=ProgramPublic,
+    status_code=201,
+    dependencies=[Depends(require_csrf)],
+)
+def approve_program_candidate_endpoint(
+    candidate_id: str,
+    payload: ProgramCandidateApproval,
+    request: Request,
+    db: DbSession,
+    administrator: Annotated[User, Depends(require_minimum_role(Role.ADMINISTRATOR))],
+) -> dict[str, object]:
+    candidate = get_program_candidate(
+        db,
+        organization_id=administrator.organization_id,
+        candidate_id=candidate_id,
+    )
+    if candidate is None:
+        raise AppError(
+            "program_candidate_not_found",
+            "The recurring program candidate is no longer available.",
+            status_code=404,
+        )
+    canonical_name = payload.canonical_name or candidate.likely_name
+    aliases = [ProgramAliasInput(alias=candidate.likely_name), *payload.aliases]
+    schedules = payload.schedules
+    if schedules is None:
+        schedules = (
+            [
+                ProgramScheduleInput(
+                    broadcast_time=time.fromisoformat(candidate.likely_slot),
+                    broadcast_days=KNOWN_BROADCAST_DAYS,
+                )
+            ]
+            if candidate.likely_slot
+            else []
+        )
+    program = create_program(
+        db,
+        actor=administrator,
+        payload=ProgramCreate(
+            channel_id=candidate.channel_id,
+            canonical_name=canonical_name,
+            aliases=aliases,
+            hosts=payload.hosts,
+            schedules=schedules,
+            official_youtube_playlist_id=payload.official_youtube_playlist_id,
+            official_youtube_playlist_url=payload.official_youtube_playlist_url,
+            is_active=payload.is_active,
+            notes=payload.notes,
+        ),
+    )
+    rule = create_match_rule(
+        db,
+        actor=administrator,
+        program=program,
+        payload=ProgramMatchRuleCreate(
+            rule_type="contains",
+            pattern=candidate.likely_name,
+        ),
+    )
+    matching = run_matching_for_channel(db, program.channel_id)
+    classification = run_classification_for_channel(db, program.channel_id)
+    record_audit(
+        db,
+        actor=administrator,
+        correlation_id=request.state.correlation_id,
+        action="program.candidate_approve",
+        object_type="program",
+        object_id=program.id,
+        details={
+            "candidate_id": candidate.id,
+            "candidate_method": candidate.public()["method"],
+            "occurrence_count": candidate.occurrence_count,
+            "rule_id": rule.id,
+            "matching": matching,
+            "upload_classification": classification,
+        },
+    )
+    db.commit()
+    return present_program(program)
+
+
+@router.post(
+    "/candidates/{candidate_id}/ignore",
+    dependencies=[Depends(require_csrf)],
+)
+def ignore_program_candidate_endpoint(
+    candidate_id: str,
+    request: Request,
+    db: DbSession,
+    administrator: Annotated[User, Depends(require_minimum_role(Role.ADMINISTRATOR))],
+) -> dict[str, str]:
+    candidate = ignore_program_candidate(
+        db,
+        actor=administrator,
+        candidate_id=candidate_id,
+    )
+    if candidate is None:
+        raise AppError(
+            "program_candidate_not_found",
+            "The recurring program candidate is no longer available.",
+            status_code=404,
+        )
+    record_audit(
+        db,
+        actor=administrator,
+        correlation_id=request.state.correlation_id,
+        action="program.candidate_ignore",
+        object_type="program_candidate",
+        object_id=candidate.id,
+        details={
+            "channel_id": candidate.channel_id,
+            "likely_name": candidate.likely_name,
+            "occurrence_count": candidate.occurrence_count,
+        },
+    )
+    db.commit()
+    return {"status": "ignored", "candidate_id": candidate.id}
 
 
 @router.get("/{program_id}", response_model=ProgramPublic)

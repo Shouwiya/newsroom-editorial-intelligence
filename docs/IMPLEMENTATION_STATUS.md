@@ -457,3 +457,47 @@ preserving all existing filters and pagination semantics.
 
 Exact next step: implement Milestone 6 Program Registry Simple Mode and
 evidence-backed candidate assistance without silently creating programs.
+
+## New UX brief — Milestone 6 verification
+
+- Program creation now defaults to Simple Mode with Channel and Program name as
+  the only required fields. Broadcast slot is optional, and a program with an
+  unknown slot can be saved. The canonical display name continues to become an
+  approved exact alias automatically.
+- Playlist ID/URL, additional multilingual aliases, hosts, state, effective
+  dates, expected upload windows, broadcast days, timezone, schedule notes, and
+  newsroom notes are preserved inside a collapsed Advanced details control.
+  Existing multi-period schedules remain editable without flattening history.
+- Added deterministic recurring-title assistance over the latest seven days.
+  It groups exact normalized title segments that recur in at least two distinct
+  videos, excludes channel names, boilerplate, date-only labels, URLs, hashtags,
+  and very long segments, proposes a slot only when publication timing is
+  sufficiently concentrated, and shows direct source links and sample titles.
+  Results are capped at 20 grouped decisions rather than a video-by-video queue.
+- Candidates never create registry data automatically. Administrators can
+  explicitly Approve, open Edit to review prefilled simple fields, or Ignore.
+  Approval creates the canonical program, preserves the candidate phrase as an
+  alias, adds an audited approved-contains rule, re-evaluates existing videos,
+  and applies that rule to future deterministic matches. Ignore stores a
+  tenant-scoped bounded decision in existing application settings. Both write
+  routes require administrator authorization and CSRF protection.
+- The existing idempotent Import known groups workflow remains available and
+  still creates no channels. `reference/SM Analytics.xlsx` was preserved, but
+  the spreadsheet skill's required artifact runtime is unavailable in this
+  session. The workbook was not inspected with an alternate library, its
+  columns were not guessed, and workbook import remains visibly unavailable.
+- Focused verification passed: backend Ruff/mypy and 6 Program Registry tests,
+  frontend ESLint/TypeScript and 34 form/mutation tests. Authenticated live
+  read-only verification returned 200, showed Simple Mode with Advanced details
+  closed, and displayed 20 grouped candidates. No permanent program, alias,
+  candidate decision, channel, or credential record was changed.
+- Canonical verification passed: npm production audit found 0 vulnerabilities,
+  `pip check` found no broken requirements, frontend ESLint/typecheck/build and
+  146 tests passed, backend Ruff/mypy and 231 tests passed, a fresh temporary
+  database upgraded through `20260804_0013` with no model drift, Compose
+  validation passed, and Playwright finished with 18 passes and 3 intentional
+  project skips.
+
+Exact next step: measure the actual seven-day upload-type distribution, then
+redesign review as grouped exception handling while keeping AI classification
+disabled for live public data.

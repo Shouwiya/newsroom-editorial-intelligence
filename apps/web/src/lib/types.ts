@@ -203,6 +203,28 @@ export interface Program {
   updated_at: string;
 }
 
+export interface ProgramCandidateSample {
+  video_id: string;
+  youtube_video_id: string;
+  title: string;
+  published_at: string;
+  source_url: string;
+}
+
+export interface ProgramCandidate {
+  id: string;
+  channel_id: string;
+  channel_name: string;
+  likely_name: string;
+  likely_slot?: string | null;
+  occurrence_count: number;
+  distinct_days: number;
+  first_seen_at: string;
+  last_seen_at: string;
+  method: "repeated_exact_title_segment_v1";
+  sample_videos: ProgramCandidateSample[];
+}
+
 export interface ProgramMatchRule {
   id: string;
   program_id: string;

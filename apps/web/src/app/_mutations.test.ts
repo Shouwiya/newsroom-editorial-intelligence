@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   addProgramMatchRule,
   addUploadClassificationRule,
+  approveProgramCandidate,
   changePassword,
   correctProgramMatch,
   correctUploadClassification,
@@ -16,6 +17,7 @@ import {
   generateRecommendation,
   generateReport,
   importKnownPrograms,
+  ignoreProgramCandidate,
   saveProgram,
   setProgramActive,
   syncReviewQueue,
@@ -142,6 +144,50 @@ describe("Program Registry mutations", () => {
     expect(apiMutationMock).not.toHaveBeenCalled();
   });
 
+  it("submits simple setup without requiring a schedule", async () => {
+    const form = new FormData();
+    form.set("channel_id", "channel-42");
+    form.set("canonical_name", "New Programme");
+    form.set("is_active", "true");
+
+    await expect(saveProgram(idle, form)).resolves.toEqual({
+      status: "success",
+      message: "Program registry entry created."
+    });
+    expect(apiMutationMock).toHaveBeenCalledWith(
+      "/programs",
+      "POST",
+      expect.objectContaining({
+        channel_id: "channel-42",
+        canonical_name: "New Programme",
+        schedules: []
+      })
+    );
+  });
+
+  it("routes an edited recurring candidate through explicit approval", async () => {
+    const form = new FormData();
+    form.set("candidate_id", "candidate/42");
+    form.set("channel_id", "channel-42");
+    form.set("canonical_name", "Edited Candidate");
+    form.set("is_active", "true");
+    form.set("simple_broadcast_time", "20:00");
+    form.set("original_simple_broadcast_time", "20:00");
+
+    await expect(saveProgram(idle, form)).resolves.toEqual({
+      status: "success",
+      message: "Recurring program candidate approved."
+    });
+    expect(apiMutationMock).toHaveBeenCalledWith(
+      "/programs/candidates/candidate%2F42/approve",
+      "POST",
+      expect.objectContaining({
+        canonical_name: "Edited Candidate",
+        schedules: [expect.objectContaining({ broadcast_time: "20:00" })]
+      })
+    );
+  });
+
   it("changes active state and reports idempotent import results", async () => {
     const stateForm = new FormData();
     stateForm.set("program_id", "program-7");
@@ -165,6 +211,20 @@ describe("Program Registry mutations", () => {
     const imported = await importKnownPrograms(idle, new FormData());
     expect(imported.message).toContain("1 programs imported; 1 already existed");
     expect(imported.message).toContain("Missing configured channels: DUNYA");
+
+    const candidateForm = new FormData();
+    candidateForm.set("candidate_id", "candidate-8");
+    await approveProgramCandidate(idle, candidateForm);
+    expect(apiMutationMock).toHaveBeenCalledWith(
+      "/programs/candidates/candidate-8/approve",
+      "POST",
+      {}
+    );
+    await ignoreProgramCandidate(idle, candidateForm);
+    expect(apiMutationMock).toHaveBeenCalledWith(
+      "/programs/candidates/candidate-8/ignore",
+      "POST"
+    );
   });
 });
 

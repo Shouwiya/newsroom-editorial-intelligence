@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { FileInput, Pencil, Plus } from "lucide-react";
 import Link from "next/link";
 import {
+  approveProgramCandidate,
+  ignoreProgramCandidate,
   importKnownPrograms,
   saveProgram,
   setProgramActive
@@ -20,7 +22,12 @@ import {
 } from "@/components/ui";
 import { apiGet, collectionFromPayload } from "@/lib/api";
 import { getSearchValue, queryFromSearchParams } from "@/lib/format";
-import type { ApiCollection, ChannelSummary, Program } from "@/lib/types";
+import type {
+  ApiCollection,
+  ChannelSummary,
+  Program,
+  ProgramCandidate
+} from "@/lib/types";
 
 export const metadata: Metadata = { title: "Program Registry" };
 
@@ -40,22 +47,33 @@ export default async function ProgramsPage({
 }) {
   const params = await searchParams;
   const query = queryFromSearchParams(params, allowedQuery);
-  const [programResult, channelResult] = await Promise.all([
+  const [programResult, channelResult, candidateResult] = await Promise.all([
     apiGet<ApiCollection<Program>>("/programs", query),
     apiGet<ApiCollection<ChannelSummary> | ChannelSummary[]>("/channels", {
       limit: 200
-    })
+    }),
+    apiGet<
+      ApiCollection<ProgramCandidate> & {
+        window_days: number;
+        minimum_occurrences: number;
+      }
+    >("/programs/candidates")
   ]);
   const channels = channelResult.ok
     ? collectionFromPayload(channelResult.data).items
     : [];
+  const candidates = candidateResult.ok ? candidateResult.data.items : [];
+  const selectedCandidateId = getSearchValue(params, "candidate");
+  const selectedCandidate = candidates.find(
+    (candidate) => candidate.id === selectedCandidateId
+  );
 
   return (
     <>
       <PageHeader
         eyebrow="Newsroom configuration"
         title="Program Registry"
-        description="Maintain approved multilingual names, hosts, slots, upload windows, and effective-dated schedule history for configured channels."
+        description="Add known shows with just a channel and name. Schedule and matching details remain available when needed."
         actions={
           <ActionLink href="#new-program">
             <Plus aria-hidden="true" />
@@ -64,8 +82,8 @@ export default async function ProgramsPage({
         }
       />
       <Section
-        title="Registered programs"
-        description="Registry data is editable evidence for later deterministic matching; it does not change collected YouTube records by itself."
+        title="Guided setup"
+        description="Approve recurring names found in recent uploads, edit a suggestion first, or ignore it. Suggestions never create programs on their own."
         actions={
           <MutationForm
             action={importKnownPrograms}
@@ -76,11 +94,83 @@ export default async function ProgramsPage({
           />
         }
       >
-        <Notice tone="neutral" title="Safe initial-data import">
+        <Notice tone="neutral" title="Known groups are safe to repeat">
           <FileInput aria-hidden="true" /> The import adds the supplied 7 PM, 8 PM,
-          and 10 PM groups only where a matching channel is already configured. It
-          never creates channels and is safe to repeat.
+          and 10 PM groups only for channels that are already configured.
         </Notice>
+        <Notice tone="neutral" title="Reference workbook unchanged">
+          Workbook import is unavailable in this runtime, so no spreadsheet columns
+          or rows have been inferred or imported.
+        </Notice>
+        {candidateResult.ok ? (
+          candidates.length ? (
+            <div className="program-candidate-grid" aria-label="Recurring program candidates">
+              {candidates.map((candidate) => (
+                <article className="program-candidate-card" key={candidate.id}>
+                  <header>
+                    <div>
+                      <p className="eyebrow">{candidate.channel_name}</p>
+                      <h3>{candidate.likely_name}</h3>
+                    </div>
+                    <StateTag state="review" />
+                  </header>
+                  <p>
+                    Repeated in {candidate.occurrence_count} uploads across{" "}
+                    {candidate.distinct_days} day{candidate.distinct_days === 1 ? "" : "s"}.
+                    {candidate.likely_slot
+                      ? ` Likely slot ${candidate.likely_slot.slice(0, 5)} PKT.`
+                      : " No reliable slot is available."}
+                  </p>
+                  <details>
+                    <summary>View sample titles</summary>
+                    <ul className="program-candidate-samples">
+                      {candidate.sample_videos.map((sample) => (
+                        <li key={sample.video_id}>
+                          <a href={sample.source_url} target="_blank" rel="noreferrer">
+                            {sample.title}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                  <div className="program-card__actions">
+                    <MutationForm
+                      action={approveProgramCandidate}
+                      fields={{ candidate_id: candidate.id }}
+                      label="Approve"
+                    />
+                    <Link
+                      className="button button--secondary"
+                      href={`/programs?candidate=${encodeURIComponent(candidate.id)}#new-program`}
+                    >
+                      <Pencil aria-hidden="true" /> Edit
+                    </Link>
+                    <MutationForm
+                      action={ignoreProgramCandidate}
+                      fields={{ candidate_id: candidate.id }}
+                      label="Ignore"
+                      tone="quiet"
+                    />
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <Notice tone="neutral" title="No recurring candidates need a decision">
+              Candidates appear only when the same title segment occurs in at least two
+              recent uploads and is not already in the registry.
+            </Notice>
+          )
+        ) : (
+          <Notice tone="warning" title="Candidate assistance unavailable">
+            {candidateResult.error.message}
+          </Notice>
+        )}
+      </Section>
+      <Section
+        title="Registered programs"
+        description="Approved names and current slots used for future deterministic matching."
+      >
         <FilterBar
           action="/programs"
           search={{
@@ -186,13 +276,24 @@ export default async function ProgramsPage({
       </Section>
       <Section
         title="Add program"
-        description="The canonical name is also stored as an approved exact alias. Additional aliases remain separate structured records."
+        description="Start with the simple fields. Open Advanced details only when more evidence is known."
         className="program-create-section"
       >
         <div id="new-program" />
         {channelResult.ok ? (
           channels.length ? (
-            <ProgramForm action={saveProgram} channels={channels} />
+            <>
+              {selectedCandidate ? (
+                <Notice tone="neutral" title="Editing recurring candidate">
+                  Review the suggested channel, name, and slot before approving it.
+                </Notice>
+              ) : null}
+              <ProgramForm
+                action={saveProgram}
+                channels={channels}
+                candidate={selectedCandidate}
+              />
+            </>
           ) : (
             <Notice tone="warning" title="Configure a channel first">
               Programs must belong to an existing monitored channel. No channel was
