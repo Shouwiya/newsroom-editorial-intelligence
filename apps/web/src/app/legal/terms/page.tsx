@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { Notice, PageHeader, Section } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Terms placeholder" };
+export const dynamic = "force-dynamic";
 
 export default function TermsPlaceholderPage() {
   return (

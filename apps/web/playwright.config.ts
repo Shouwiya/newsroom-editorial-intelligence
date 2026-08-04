@@ -58,6 +58,7 @@ export default defineConfig({
           cwd: resolve(__dirname),
           env: {
             API_INTERNAL_URL: `http://127.0.0.1:${apiPort}/api`,
+            E2E_USE_NEXT_START: "true",
             NEXT_PUBLIC_API_BASE_URL: "/api",
             NEXT_PUBLIC_DEMO_MODE: "true",
             ENFORCE_HTTPS_CSP: "false"

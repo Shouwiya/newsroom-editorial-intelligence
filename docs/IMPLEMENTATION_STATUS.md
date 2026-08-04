@@ -24,7 +24,7 @@ Branch: `feature/reporting-intelligence-roadmap`
   classification with approved rules, manual correction, queue integration, UI, and tests.
 - [ ] Phase 8+: continue only after earlier phases pass full quality gates.
 - [x] Run temporary Alembic upgrade/check and backend/frontend quality gates.
-- [ ] Reconfirm start commands and clean status at final handoff.
+- [x] Reconfirm start commands and clean status at final handoff.
 
 ## Phase 1 verification
 
@@ -175,9 +175,17 @@ Phase 6 milestone commit: `a97ef0b Add audited administrative review queue`.
   typecheck, and production build passed.
 - Playwright responsive coverage: 2 passed across 360px, 390px, 430px, 768px, and 1440px,
   including the new classification evidence on video detail.
+- The unskipped canonical verifier passed: npm production audit found 0 vulnerabilities,
+  `pip check` found no broken requirements, frontend lint/typecheck/build and 134 tests
+  passed, backend Ruff/mypy and 213 tests passed, temporary migration/drift and Compose
+  validation passed, and Playwright finished with 17 passed and 2 intentional project skips.
+- The verifier now propagates native command failures. E2E production-mode tests use a
+  standard `next start` build while normal production builds retain standalone output.
 - Fresh temporary SQLite migration upgraded to `20260804_0010`, passed `alembic check`,
   downgraded to `20260804_0009`, re-upgraded, and passed `alembic check` again.
 - The permanent SQLite database was not opened or changed.
 
-Exact next step: commit the Phase 7 milestone, then implement the Phase 8 stored-data slot
-report and persisted snapshot semantics.
+Exact next step: implement the Phase 8 stored-data slot report and persisted snapshot
+semantics without calling YouTube during report generation.
+
+Phase 7 milestone commit: `cdb8d99 Add conservative upload classification`.

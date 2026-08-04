@@ -90,8 +90,8 @@ export function VideoExplorerGuide() {
           The URL records the active view.
         </p>
         <p>
-          Views gained and average views/hour compare the latest two valid stored
-          public observations. Negative changes are labelled as source corrections.
+          Views gained and observation-window pace compare valid stored public
+          observations. Negative changes are labelled as source corrections.
         </p>
         <button
           className="button button--quiet"

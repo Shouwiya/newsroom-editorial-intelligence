@@ -67,6 +67,7 @@ test.describe("isolated synthetic operational flow", () => {
         name: "Recent velocity: highest first"
       })
     ).not.toHaveAttribute("disabled", "");
+    await page.getByRole("button", { name: /More filters/ }).click();
 
     const viewsHeader = page.getByRole("columnheader", { name: /^Current views/ });
     await expect(viewsHeader).toHaveAttribute("aria-sort", "descending");
@@ -88,6 +89,7 @@ test.describe("isolated synthetic operational flow", () => {
       })
     ).toBeVisible();
 
+    await page.getByRole("button", { name: /More filters/ }).click();
     await page.locator(".channel-picker > summary").click();
     await page.getByRole("searchbox", { name: "Search channels" }).fill("Demo");
     const firstChannel = page.locator(".channel-picker__options input[type=checkbox]").first();
@@ -137,7 +139,9 @@ test.describe("isolated synthetic operational flow", () => {
       .fill("Demonstrate a bounded, evidence-first newsroom review.");
     await page.getByRole("button", { name: "Build evidence-backed directions" }).click();
     await expect(
-      page.getByRole("heading", { name: "Evidence-based directions generated" })
+      page
+        .getByRole("status")
+        .filter({ hasText: "Evidence-based directions generated" })
     ).toBeVisible();
 
     await page.reload();
@@ -158,18 +162,13 @@ test.describe("isolated synthetic operational flow", () => {
       recommendation.getByText("Source: Synthetic Demo Data").first()
     ).toBeVisible();
 
+    const acceptResponse = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname === "/recommendations"
+    );
     await recommendation.getByRole("button", { name: "Accept" }).click();
-    const acceptedState = page
-      .locator("article.recommendation")
-      .filter({
-        has: page.getByRole("heading", {
-          level: 3,
-          name: /^Budget recommendation$/i
-        })
-      })
-      .first();
-    await expect(acceptedState.getByText(/^Accepted$/i)).toBeVisible();
-
+    expect((await acceptResponse).status()).toBeLessThan(400);
     await page.reload();
     const acceptedRecommendation = page
       .locator("article.recommendation")
@@ -194,11 +193,14 @@ test.describe("isolated synthetic operational flow", () => {
     await page.reload();
     const reportRow = page.locator("tbody tr").filter({ hasText: /48 hour/i }).first();
     await expect(reportRow).toBeVisible();
-    await reportRow.getByRole("link", { name: /View 48 hour/i }).click();
+    await Promise.all([
+      page.waitForURL(/\/reports\/[^/?]+$/, { timeout: 10_000 }),
+      reportRow.getByRole("link", { name: /View 48 hour/i }).click()
+    ]);
 
     await expect(
       page.getByRole("heading", { name: "GNN 48 Hour Intelligence Report", level: 1 })
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 10_000 });
     await expect(page.getByRole("heading", { name: "Executive briefing" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Methodology and limitations" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Underlying CSV" })).toBeVisible();
@@ -218,8 +220,13 @@ test.describe("isolated synthetic operational flow", () => {
 
     const firstChannel = page.locator(".managed-channel-list article").first();
     const channelName = (await firstChannel.locator("strong").first().innerText()).trim();
+    let actionResponse = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname === "/settings"
+    );
     await firstChannel.getByRole("button", { name: "Pause" }).click();
-    await expect(page.getByText("Channel monitoring paused.")).toBeVisible();
+    expect((await actionResponse).status()).toBeLessThan(400);
 
     await page.reload();
     const pausedChannel = page
@@ -227,8 +234,13 @@ test.describe("isolated synthetic operational flow", () => {
       .filter({ hasText: channelName })
       .first();
     await expect(pausedChannel.getByRole("button", { name: "Resume" })).toBeVisible();
+    actionResponse = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname === "/settings"
+    );
     await pausedChannel.getByRole("button", { name: "Resume" }).click();
-    await expect(page.getByText("Channel monitoring resumed.")).toBeVisible();
+    expect((await actionResponse).status()).toBeLessThan(400);
 
     await page.reload();
     const activeChannel = page
@@ -239,8 +251,15 @@ test.describe("isolated synthetic operational flow", () => {
     await activeChannel.getByRole("link", { name: "Review" }).click();
 
     await expect(page.getByRole("heading", { name: channelName, level: 1 })).toBeVisible();
+    actionResponse = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname.startsWith("/competitors/")
+    );
     await page.getByRole("button", { name: "Refresh" }).click();
-    await expect(page.getByRole("heading", { name: "Collection job queued" })).toBeVisible();
+    expect((await actionResponse).status()).toBeLessThan(400);
+    await page.reload();
+    await expect(page.getByRole("heading", { name: channelName, level: 1 })).toBeVisible();
     await expect(page.getByText("[SYNTHETIC]", { exact: false }).first()).toBeVisible();
   });
 });

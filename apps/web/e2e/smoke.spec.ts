@@ -57,7 +57,7 @@ test.describe("authenticated newsroom smoke", () => {
     page
   }) => {
     await signIn(page);
-    await page.goto("/videos?window=48h&sort=-views_gained&limit=25");
+    await page.goto("/videos?window=48h&sort=-views_gained_6h&limit=25");
 
     await expect(
       page.getByRole("heading", { name: "Video explorer", level: 1 })
@@ -65,7 +65,12 @@ test.describe("authenticated newsroom smoke", () => {
     await expect(page.getByText("Data last collected:", { exact: false })).toBeVisible();
     await expect(page.getByRole("button", { name: /More filters/ })).toBeVisible();
     await expect(page.getByRole("columnheader", { name: /^Current views/ })).toBeVisible();
-    await expect(page.getByRole("columnheader", { name: /^Views gained/ })).toBeVisible();
+    await expect(
+      page.getByRole("columnheader", { name: /^Views gained — 6h/ })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("columnheader", { name: /^Views gained — 24h/ })
+    ).toBeVisible();
 
     await page.getByRole("button", { name: /How to use Video Explorer/ }).click();
     await expect(
@@ -96,7 +101,7 @@ test.describe("authenticated newsroom smoke", () => {
     await page.getByRole("link", { name: "Back to Video Explorer results" }).click();
     await expect(page).toHaveURL(listUrl);
     await expect(page.getByRole("combobox", { name: "Sort by" })).toHaveValue(
-      "-views_gained"
+      "-views_gained_6h"
     );
   });
 });

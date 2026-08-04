@@ -8,7 +8,9 @@ const turbopackRoot = existsSync(resolve(monorepoRoot, "package-lock.json"))
   : process.cwd();
 
 const nextConfig: NextConfig = {
-  output: "standalone",
+  ...(process.env.E2E_USE_NEXT_START === "true"
+    ? {}
+    : { output: "standalone" as const }),
   poweredByHeader: false,
   reactStrictMode: true,
   allowedDevOrigins: ["127.0.0.1", "localhost"],
