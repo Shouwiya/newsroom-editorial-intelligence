@@ -28,6 +28,7 @@ from app.services.program_registry import (
     present_program,
     update_program,
 )
+from app.services.upload_classification import run_classification_for_channel
 
 router = APIRouter(prefix="/programs", tags=["programs"])
 
@@ -90,6 +91,7 @@ def create_program_endpoint(
 ) -> dict[str, object]:
     program = create_program(db, actor=administrator, payload=payload)
     matching = run_matching_for_channel(db, program.channel_id)
+    classification = run_classification_for_channel(db, program.channel_id)
     record_audit(
         db,
         actor=administrator,
@@ -101,6 +103,7 @@ def create_program_endpoint(
             "channel_id": program.channel_id,
             "canonical_name": program.canonical_name,
             "matching": matching,
+            "upload_classification": classification,
         },
     )
     db.commit()
@@ -122,6 +125,9 @@ def import_known_programs_endpoint(
         channel_id: run_matching_for_channel(db, channel_id)
         for channel_id in sorted({program.channel_id for program in created})
     }
+    classification = {
+        channel_id: run_classification_for_channel(db, channel_id) for channel_id in matching
+    }
     record_audit(
         db,
         actor=administrator,
@@ -134,6 +140,7 @@ def import_known_programs_endpoint(
             "skipped_count": len(skipped),
             "missing_channels": missing,
             "matching": matching,
+            "upload_classification": classification,
         },
     )
     db.commit()
@@ -184,6 +191,7 @@ def update_program_endpoint(
     program = get_program_for_org(db, administrator.organization_id, program_id)
     fields = update_program(db, actor=administrator, program=program, payload=payload)
     matching = run_matching_for_channel(db, program.channel_id)
+    classification = run_classification_for_channel(db, program.channel_id)
     record_audit(
         db,
         actor=administrator,
@@ -191,7 +199,11 @@ def update_program_endpoint(
         action="program.update",
         object_type="program",
         object_id=program.id,
-        details={"fields": fields, "matching": matching},
+        details={
+            "fields": fields,
+            "matching": matching,
+            "upload_classification": classification,
+        },
     )
     db.commit()
     return present_program(program)
@@ -229,6 +241,7 @@ def add_program_match_rule(
     program = get_program_for_org(db, administrator.organization_id, program_id)
     rule = create_match_rule(db, actor=administrator, program=program, payload=payload)
     matching = run_matching_for_channel(db, program.channel_id)
+    classification = run_classification_for_channel(db, program.channel_id)
     record_audit(
         db,
         actor=administrator,
@@ -236,7 +249,12 @@ def add_program_match_rule(
         action="program.match_rule_create",
         object_type="program_match_rule",
         object_id=rule.id,
-        details={"program_id": program.id, "rule_type": rule.rule_type, "matching": matching},
+        details={
+            "program_id": program.id,
+            "rule_type": rule.rule_type,
+            "matching": matching,
+            "upload_classification": classification,
+        },
     )
     db.commit()
     db.refresh(rule)
@@ -266,6 +284,7 @@ def delete_program_match_rule(
     db.delete(rule)
     db.flush()
     matching = run_matching_for_channel(db, program.channel_id)
+    classification = run_classification_for_channel(db, program.channel_id)
     record_audit(
         db,
         actor=administrator,
@@ -273,7 +292,11 @@ def delete_program_match_rule(
         action="program.match_rule_delete",
         object_type="program_match_rule",
         object_id=rule_id,
-        details={"program_id": program.id, "matching": matching},
+        details={
+            "program_id": program.id,
+            "matching": matching,
+            "upload_classification": classification,
+        },
     )
     db.commit()
     return {"status": "deleted", "rule_id": rule_id}

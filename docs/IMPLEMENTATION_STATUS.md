@@ -20,7 +20,9 @@ Branch: `feature/reporting-intelligence-roadmap`
   provenance/history, registry-rule management, collection integration, UI, and tests.
 - [x] Phase 6: add an audited administrative review queue with stored-evidence sync,
   editorial proposals, all required decisions, role protection, UI, and tests.
-- [ ] Phase 7+: continue only after earlier phases pass full quality gates.
+- [x] Phase 7: add conservative clip/chunk, full-program, unknown, and excluded
+  classification with approved rules, manual correction, queue integration, UI, and tests.
+- [ ] Phase 8+: continue only after earlier phases pass full quality gates.
 - [x] Run temporary Alembic upgrade/check and backend/frontend quality gates.
 - [ ] Reconfirm start commands and clean status at final handoff.
 
@@ -148,3 +150,34 @@ match and live-event evidence without mutating canonical registry data automatic
 
 Exact next step: commit the Phase 6 milestone, then implement Phase 7 deterministic clip/chunk,
 full-program, unknown, and excluded classification with manual correction and review integration.
+
+Phase 6 milestone commit: `a97ef0b Add audited administrative review queue`.
+
+## Phase 7 verification
+
+- Added migration `20260804_0010` for approved per-program upload classification rules,
+  one current classification per video, and append-only correction history.
+- Supports clip/chunk, full program, unknown, and excluded. Approved playlist rules run before
+  approved title contains/regex rules; conflicting approved rules remain unknown for review.
+- Alias/title structure, effective upload windows, and duration are stored only as supporting
+  evidence. Duration never classifies an upload by itself and weak suggestions remain unknown.
+- Automated classification is idempotent and manual corrections are preserved. Collection,
+  registry, program-match, and rule changes re-evaluate affected stored videos without an
+  additional YouTube request.
+- Uncertain classifications and multiple same-program/date full-program candidates create
+  review items. The design supports zero, one, or any dynamic number of clips and preserves
+  multiple full uploads for review instead of discarding them.
+- Added role/CSRF-protected APIs, audit logging, rule management on Program Registry entries,
+  and evidence/manual-correction UI on video detail.
+- Focused backend matching, classification, review, registry, and collection suite: 31 passed.
+- Full backend suite: 213 passed; Ruff format/check and mypy passed.
+- Focused frontend mutation/form suite: 45 passed; full frontend suite: 134 passed. ESLint,
+  typecheck, and production build passed.
+- Playwright responsive coverage: 2 passed across 360px, 390px, 430px, 768px, and 1440px,
+  including the new classification evidence on video detail.
+- Fresh temporary SQLite migration upgraded to `20260804_0010`, passed `alembic check`,
+  downgraded to `20260804_0009`, re-upgraded, and passed `alembic check` again.
+- The permanent SQLite database was not opened or changed.
+
+Exact next step: commit the Phase 7 milestone, then implement the Phase 8 stored-data slot
+report and persisted snapshot semantics.

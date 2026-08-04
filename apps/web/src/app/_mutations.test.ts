@@ -1,14 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   addProgramMatchRule,
+  addUploadClassificationRule,
   changePassword,
   correctProgramMatch,
+  correctUploadClassification,
   createEditorialNote,
   decideReviewItem,
   deleteProgramMatchRule,
+  deleteUploadClassificationRule,
   deleteChannel,
   deliverReport,
   evaluateProgramMatch,
+  evaluateUploadClassification,
   generateRecommendation,
   generateReport,
   importKnownPrograms,
@@ -260,6 +264,60 @@ describe("administrative review queue mutations", () => {
       message: "Edited proposal must be a valid JSON object."
     });
     expect(apiMutationMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("upload classification mutations", () => {
+  it("evaluates and manually corrects a stored video", async () => {
+    const evaluateForm = new FormData();
+    evaluateForm.set("video_id", "video/42");
+    await evaluateUploadClassification(idle, evaluateForm);
+    expect(apiMutationMock).toHaveBeenCalledWith(
+      "/videos/video%2F42/upload-classification/evaluate",
+      "POST"
+    );
+
+    const correctionForm = new FormData();
+    correctionForm.set("video_id", "video/42");
+    correctionForm.set("classification", "full_program");
+    correctionForm.set("note", "Confirmed against the publishing record.");
+    await correctUploadClassification(idle, correctionForm);
+    expect(apiMutationMock).toHaveBeenCalledWith(
+      "/videos/video%2F42/upload-classification",
+      "PATCH",
+      {
+        classification: "full_program",
+        note: "Confirmed against the publishing record."
+      }
+    );
+  });
+
+  it("adds and removes an approved classification rule", async () => {
+    const addForm = new FormData();
+    addForm.set("program_id", "program/7");
+    addForm.set("classification", "clip");
+    addForm.set("evidence_type", "title_contains");
+    addForm.set("pattern", "Khabar Hai clip");
+    await addUploadClassificationRule(idle, addForm);
+    expect(apiMutationMock).toHaveBeenCalledWith(
+      "/programs/program%2F7/upload-classification-rules",
+      "POST",
+      {
+        classification: "clip",
+        evidence_type: "title_contains",
+        pattern: "Khabar Hai clip",
+        is_active: true
+      }
+    );
+
+    const deleteForm = new FormData();
+    deleteForm.set("program_id", "program/7");
+    deleteForm.set("rule_id", "rule/9");
+    await deleteUploadClassificationRule(idle, deleteForm);
+    expect(apiMutationMock).toHaveBeenCalledWith(
+      "/programs/program%2F7/upload-classification-rules/rule%2F9",
+      "DELETE"
+    );
   });
 });
 

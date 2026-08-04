@@ -3,10 +3,16 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import {
   addProgramMatchRule,
+  addUploadClassificationRule,
   deleteProgramMatchRule,
+  deleteUploadClassificationRule,
   saveProgram
 } from "@/app/_mutations";
-import { MutationForm, ProgramMatchRuleForm } from "@/components/forms";
+import {
+  MutationForm,
+  ProgramMatchRuleForm,
+  UploadClassificationRuleForm
+} from "@/components/forms";
 import { ProgramForm } from "@/components/program-form";
 import { Notice, PageHeader, ResourceBoundary, Section } from "@/components/ui";
 import { apiGet, collectionFromPayload } from "@/lib/api";
@@ -14,7 +20,8 @@ import type {
   ApiCollection,
   ChannelSummary,
   Program,
-  ProgramMatchRule
+  ProgramMatchRule,
+  UploadClassificationRule
 } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Edit Program" };
@@ -25,13 +32,16 @@ export default async function EditProgramPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [programResult, channelResult, matchRulesResult] = await Promise.all([
+  const [programResult, channelResult, matchRulesResult, classificationRulesResult] = await Promise.all([
     apiGet<Program>(`/programs/${encodeURIComponent(id)}`),
     apiGet<ApiCollection<ChannelSummary> | ChannelSummary[]>("/channels", {
       limit: 200
     }),
     apiGet<ProgramMatchRule[]>(
       `/programs/${encodeURIComponent(id)}/match-rules`
+    ),
+    apiGet<UploadClassificationRule[]>(
+      `/programs/${encodeURIComponent(id)}/upload-classification-rules`
     )
   ]);
 
@@ -101,6 +111,51 @@ export default async function EditProgramPage({
         ) : (
           <Notice tone="warning" title="Match rules unavailable">
             The registry entry is still editable, but its match rules could not be loaded.
+          </Notice>
+        )}
+      </Section>
+      <Section
+        title="Approved clip and full-program rules"
+        description="Only approved playlist or title rules auto-classify uploads. Alias shape, upload timing, and duration remain supporting evidence and cannot classify a video by themselves."
+      >
+        <UploadClassificationRuleForm
+          action={addUploadClassificationRule}
+          programId={id}
+        />
+        {classificationRulesResult.ok ? (
+          classificationRulesResult.data.length ? (
+            <div className="managed-channel-list program-match-rule-list">
+              {classificationRulesResult.data.map((rule) => (
+                <article key={rule.id}>
+                  <div>
+                    <strong>{rule.pattern}</strong>
+                    <p className="muted">
+                      {rule.classification === "full_program"
+                        ? "Full program"
+                        : rule.classification === "clip"
+                          ? "Clip / chunk"
+                          : "Excluded"}
+                      {" / "}{rule.evidence_type.replaceAll("_", " ")}
+                    </p>
+                  </div>
+                  <MutationForm
+                    action={deleteUploadClassificationRule}
+                    fields={{ program_id: id, rule_id: rule.id }}
+                    label="Remove rule"
+                    tone="danger"
+                    confirmMessage="Remove this approved classification rule and re-evaluate affected videos?"
+                  />
+                </article>
+              ))}
+            </div>
+          ) : (
+            <Notice tone="neutral" title="No approved classification rules">
+              Videos remain unknown until approved evidence or a manual correction exists.
+            </Notice>
+          )
+        ) : (
+          <Notice tone="warning" title="Classification rules unavailable">
+            Registry identity is still editable, but classification rules could not be loaded.
           </Notice>
         )}
       </Section>

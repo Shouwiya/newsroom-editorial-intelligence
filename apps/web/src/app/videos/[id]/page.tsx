@@ -14,7 +14,8 @@ import type {
   TrendPoint,
   Video,
   VideoDetail,
-  VideoProgramMatch
+  VideoProgramMatch,
+  VideoUploadClassification
 } from "@/lib/types";
 import {
   formatDuration,
@@ -32,8 +33,10 @@ import {
 } from "@/lib/video-observations";
 import {
   correctProgramMatch,
+  correctUploadClassification,
   createEditorialNote,
   evaluateProgramMatch,
+  evaluateUploadClassification,
   updateEventClassification,
   updateEditorialNote
 } from "@/app/_mutations";
@@ -48,7 +51,8 @@ import {
   EditorialNoteForm,
   EventClassificationForm,
   MutationForm,
-  ProgramMatchReviewForm
+  ProgramMatchReviewForm,
+  UploadClassificationReviewForm
 } from "@/components/forms";
 import {
   DataScope,
@@ -104,7 +108,10 @@ export default async function VideoDetailPage({
           channel_id: String(videoResult.data.channel_id),
           active: true,
           limit: 200
-        })
+        }),
+        apiGet<VideoUploadClassification>(
+          `/videos/${encodedId}/upload-classification`
+        )
       ])
     : null;
 
@@ -144,6 +151,11 @@ export default async function VideoDetailPage({
           channelProgramsResult?.ok === true
             ? collectionFromPayload(channelProgramsResult.data).items
             : [];
+        const uploadClassificationResult = programContext?.[2];
+        const uploadClassification =
+          uploadClassificationResult?.ok === true
+            ? uploadClassificationResult.data
+            : null;
         const advancedAuthorized =
           settingsResult.ok &&
           settingsResult.data.compliance?.runtime_policy_authorized === true &&
@@ -448,6 +460,65 @@ export default async function VideoDetailPage({
                   videoId={String(video.id)}
                   programs={channelPrograms}
                   currentProgramId={programMatch?.program_id}
+                />
+              ) : null}
+            </Section>
+
+            <Section
+              title="Clip or full-program classification"
+              description="Only approved playlist and title rules auto-classify. Alias structure, upload timing, and duration are supporting evidence; duration is never used alone."
+            >
+              {uploadClassification ? (
+                <DefinitionList
+                  items={[
+                    {
+                      label: "Classification",
+                      value:
+                        uploadClassification.classification === "full_program"
+                          ? "Full program"
+                          : uploadClassification.classification === "clip"
+                            ? "Clip / chunk"
+                            : sentenceCase(uploadClassification.classification)
+                    },
+                    {
+                      label: "Method",
+                      value: sentenceCase(uploadClassification.method)
+                    },
+                    {
+                      label: "Confidence",
+                      value: formatPercent(uploadClassification.confidence)
+                    },
+                    {
+                      label: "Review status",
+                      value: sentenceCase(uploadClassification.review_status)
+                    },
+                    {
+                      label: "Stored evidence",
+                      value: JSON.stringify(uploadClassification.evidence)
+                    },
+                    {
+                      label: "History records",
+                      value: formatNumber(uploadClassification.history.length)
+                    }
+                  ]}
+                />
+              ) : (
+                <Notice tone="neutral" title="Upload classification not evaluated">
+                  No stored clip, full-program, unknown, or excluded result exists yet.
+                </Notice>
+              )}
+              {canEvaluateProgramMatch ? (
+                <MutationForm
+                  action={evaluateUploadClassification}
+                  fields={{ video_id: String(video.id) }}
+                  label={uploadClassification ? "Re-evaluate upload classification" : "Evaluate upload classification"}
+                />
+              ) : null}
+              {canCorrectProgramMatch ? (
+                <UploadClassificationReviewForm
+                  action={correctUploadClassification}
+                  videoId={String(video.id)}
+                  currentClassification={uploadClassification?.classification}
                 />
               ) : null}
             </Section>

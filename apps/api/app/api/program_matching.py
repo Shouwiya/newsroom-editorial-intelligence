@@ -23,6 +23,10 @@ from app.services.program_matching import (
     present_program_match,
     run_matching_for_channel,
 )
+from app.services.upload_classification import (
+    apply_automatic_classification,
+    run_classification_for_channel,
+)
 
 router = APIRouter(prefix="/videos", tags=["program-matching"])
 
@@ -68,6 +72,7 @@ def evaluate_video_program_match(
 ) -> dict[str, object]:
     video = _video_for_org(db, editor.organization_id, video_id)
     match, changed = apply_automatic_match(db, video)
+    classification, classification_changed = apply_automatic_classification(db, video)
     record_audit(
         db,
         actor=editor,
@@ -75,7 +80,13 @@ def evaluate_video_program_match(
         action="video.program_match_evaluate",
         object_type="video",
         object_id=video.id,
-        details={"changed": changed, "method": match.method, "program_id": match.program_id},
+        details={
+            "changed": changed,
+            "method": match.method,
+            "program_id": match.program_id,
+            "upload_classification": classification.classification,
+            "upload_classification_changed": classification_changed,
+        },
     )
     db.commit()
     return present_program_match(db, match)
@@ -101,6 +112,7 @@ def correct_video_program_match(
         program_id=payload.program_id,
         note=payload.note,
     )
+    classification, classification_changed = apply_automatic_classification(db, video)
     record_audit(
         db,
         actor=administrator,
@@ -108,7 +120,11 @@ def correct_video_program_match(
         action="video.program_match_correct",
         object_type="video",
         object_id=video.id,
-        details={"program_id": payload.program_id},
+        details={
+            "program_id": payload.program_id,
+            "upload_classification": classification.classification,
+            "upload_classification_changed": classification_changed,
+        },
     )
     db.commit()
     db.refresh(match)
@@ -158,6 +174,7 @@ def record_playlist_membership(
     membership.observed_at = payload.observed_at or datetime.now(UTC)
     membership.recorded_by_id = administrator.id
     match, _changed = apply_automatic_match(db, video)
+    classification, classification_changed = apply_automatic_classification(db, video)
     record_audit(
         db,
         actor=administrator,
@@ -165,7 +182,12 @@ def record_playlist_membership(
         action="video.playlist_membership_record",
         object_type="video",
         object_id=video.id,
-        details={"playlist_id": payload.playlist_id, "is_active": payload.is_active},
+        details={
+            "playlist_id": payload.playlist_id,
+            "is_active": payload.is_active,
+            "upload_classification": classification.classification,
+            "upload_classification_changed": classification_changed,
+        },
     )
     db.commit()
     return {
@@ -196,7 +218,9 @@ def run_channel_program_matching(
     if channel is None:
         raise AppError("channel_not_found", "Configured channel not found.", status_code=404)
     result = run_matching_for_channel(db, channel.id)
+    classification = run_classification_for_channel(db, channel.id)
     audit_details: dict[str, object] = {key: value for key, value in result.items()}
+    audit_details["upload_classification"] = classification
     record_audit(
         db,
         actor=editor,

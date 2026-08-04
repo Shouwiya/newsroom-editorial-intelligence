@@ -3276,6 +3276,10 @@ textarea::placeholder {
   grid-template-columns: minmax(9rem, 0.4fr) minmax(16rem, 1fr) auto;
 }
 
+.upload-classification-rule-form {
+  grid-template-columns: minmax(9rem, 0.5fr) minmax(11rem, 0.6fr) minmax(16rem, 1fr) auto;
+}
+
 .program-match-rule-list {
   margin-top: var(--space-4);
 }

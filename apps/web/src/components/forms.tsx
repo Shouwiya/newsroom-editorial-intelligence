@@ -288,6 +288,101 @@ export function ReviewDecisionForm({
   );
 }
 
+export function UploadClassificationReviewForm({
+  action,
+  videoId,
+  currentClassification
+}: {
+  action: MutationAction;
+  videoId: string;
+  currentClassification?: string | null;
+}) {
+  const [state, formAction] = useActionState(action, initialMutationState);
+  return (
+    <form className="settings-form" action={formAction}>
+      <input type="hidden" name="video_id" value={videoId} />
+      <div className="field-grid">
+        <label>
+          <span>Reviewed upload classification</span>
+          <select name="classification" defaultValue={currentClassification ?? "unknown"}>
+            <option value="clip">Clip / chunk</option>
+            <option value="full_program">Full program</option>
+            <option value="unknown">Unknown</option>
+            <option value="excluded">Excluded</option>
+          </select>
+        </label>
+        <label>
+          <span>Review basis</span>
+          <textarea
+            name="note"
+            aria-label="Upload classification review basis"
+            rows={3}
+            minLength={3}
+            maxLength={2000}
+            required
+          />
+          <small>Duration may support the decision but must not be its only basis.</small>
+        </label>
+      </div>
+      <div className="form-footer">
+        <SubmitButton>Record manual upload classification</SubmitButton>
+        {state.status !== "idle" ? (
+          <span className={`form-status form-status--${state.status}`} role={state.status === "error" ? "alert" : "status"}>
+            {state.message}
+          </span>
+        ) : null}
+      </div>
+    </form>
+  );
+}
+
+export function UploadClassificationRuleForm({
+  action,
+  programId
+}: {
+  action: MutationAction;
+  programId: string;
+}) {
+  const [state, formAction] = useActionState(action, initialMutationState);
+  return (
+    <form className="channel-add-form upload-classification-rule-form" action={formAction}>
+      <input type="hidden" name="program_id" value={programId} />
+      <label>
+        <span>Classification</span>
+        <select name="classification" defaultValue="clip">
+          <option value="clip">Clip / chunk</option>
+          <option value="full_program">Full program</option>
+          <option value="excluded">Excluded</option>
+        </select>
+      </label>
+      <label>
+        <span>Evidence type</span>
+        <select name="evidence_type" defaultValue="title_contains">
+          <option value="title_contains">Approved title phrase</option>
+          <option value="title_regex">Approved title regex</option>
+          <option value="playlist">Approved playlist ID</option>
+        </select>
+      </label>
+      <label>
+        <span>Pattern or playlist ID</span>
+        <input
+          name="pattern"
+          aria-label="Classification pattern or playlist ID"
+          minLength={2}
+          maxLength={500}
+          required
+        />
+      </label>
+      <SubmitButton>Add approved classification rule</SubmitButton>
+      {state.status !== "idle" ? (
+        <span className={`form-status form-status--${state.status}`} role={state.status === "error" ? "alert" : "status"}>
+          {state.message}
+        </span>
+      ) : null}
+    </form>
+  );
+}
+
 export function EventClassificationForm({
   action,
   videoId,

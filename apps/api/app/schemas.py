@@ -424,6 +424,46 @@ class ReviewQueueSyncResult(StrictModel):
     resolved: int
 
 
+class UploadClassificationRuleCreate(StrictModel):
+    classification: Literal["clip", "full_program", "excluded"]
+    evidence_type: Literal["title_contains", "title_regex", "playlist"]
+    pattern: str = Field(min_length=2, max_length=500)
+    is_active: bool = True
+
+
+class UploadClassificationRulePublic(ORMModel):
+    id: str
+    program_id: str
+    classification: str
+    evidence_type: str
+    pattern: str
+    is_active: bool
+    created_by_id: str | None
+    created_at: datetime
+
+
+class ManualUploadClassification(StrictModel):
+    classification: Literal["clip", "full_program", "unknown", "excluded"]
+    note: str = Field(min_length=3, max_length=2_000)
+
+
+class VideoUploadClassificationPublic(StrictModel):
+    id: str
+    video_id: str
+    program_id: str | None
+    program_name: str | None
+    classification: str
+    method: str
+    confidence: float
+    evidence: dict[str, Any]
+    review_status: str
+    classified_at: datetime
+    reviewed_by_id: str | None
+    reviewed_at: datetime | None
+    reviewer_note: str | None
+    history: list[dict[str, Any]] = Field(default_factory=list)
+
+
 class SnapshotPublic(ORMModel):
     id: str
     observed_at: datetime

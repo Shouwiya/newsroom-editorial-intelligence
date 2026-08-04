@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
@@ -16,6 +16,7 @@ from app.models import (
     User,
     Video,
     VideoProgramMatch,
+    VideoUploadClassification,
     new_id,
 )
 from app.schemas import ReviewItemAction, ReviewItemCreate
@@ -198,6 +199,11 @@ def _schedule_applies(schedule: ProgramSchedule, published_at: datetime) -> bool
     return start <= clock <= end if start <= end else clock >= start or clock <= end
 
 
+def _karachi_date(value: datetime) -> date:
+    observed = value if value.tzinfo else value.replace(tzinfo=UTC)
+    return observed.astimezone(ZoneInfo("Asia/Karachi")).date()
+
+
 def sync_video_review_items(db: Session, video: Video) -> dict[str, int]:
     channel = db.get(Channel, video.channel_id)
     if channel is None:
@@ -280,6 +286,80 @@ def sync_video_review_items(db: Session, video: Video) -> dict[str, int]:
             suggested_action="Review the program assignment or effective upload-window schedule.",
         )
     )
+    upload_classification = db.scalar(
+        select(VideoUploadClassification).where(VideoUploadClassification.video_id == video.id)
+    )
+    uncertain_upload = (
+        upload_classification is not None
+        and upload_classification.classification == "unknown"
+        and upload_classification.review_status == "pending_review"
+    )
+    outcomes.append(
+        _upsert_automated_item(
+            db,
+            organization_id=channel.organization_id,
+            item_type="uncertain_upload_classification",
+            source_key=f"video:{video.id}:upload-classification",
+            active=uncertain_upload,
+            channel_id=channel.id,
+            video_id=video.id,
+            program_id=(upload_classification.program_id if upload_classification else None),
+            evidence=(
+                upload_classification.evidence
+                if upload_classification
+                else {"reason": "not_evaluated"}
+            ),
+            confidence=(upload_classification.confidence if upload_classification else None),
+            suggested_action=(
+                "Review clip, full-program, unknown, or excluded classification evidence."
+            ),
+        )
+    )
+
+    full_program_id = (
+        upload_classification.program_id
+        if upload_classification and upload_classification.classification == "full_program"
+        else None
+    )
+    full_candidates: list[tuple[VideoUploadClassification, Video]] = []
+    if full_program_id:
+        rows = db.execute(
+            select(VideoUploadClassification, Video)
+            .join(Video, Video.id == VideoUploadClassification.video_id)
+            .where(
+                VideoUploadClassification.program_id == full_program_id,
+                VideoUploadClassification.classification == "full_program",
+            )
+            .order_by(Video.published_at, Video.id)
+        ).all()
+        target_date = _karachi_date(video.published_at)
+        full_candidates = [
+            (classification, candidate)
+            for classification, candidate in rows
+            if _karachi_date(candidate.published_at) == target_date
+        ]
+        candidate_ids = [candidate.id for _classification, candidate in full_candidates]
+        outcomes.append(
+            _upsert_automated_item(
+                db,
+                organization_id=channel.organization_id,
+                item_type="duplicate_full_program_candidate",
+                source_key=f"program:{full_program_id}:full:{target_date.isoformat()}",
+                active=len(full_candidates) > 1,
+                channel_id=channel.id,
+                video_id=candidate_ids[0] if candidate_ids else video.id,
+                program_id=full_program_id,
+                evidence={
+                    "candidate_video_ids": candidate_ids,
+                    "local_date": target_date.isoformat(),
+                },
+                confidence=None,
+                suggested_action=(
+                    "Review multiple full-program candidates; do not discard any upload "
+                    "automatically."
+                ),
+            )
+        )
     db.flush()
     return {
         "created": outcomes.count("created"),

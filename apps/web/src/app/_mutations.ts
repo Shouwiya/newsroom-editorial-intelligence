@@ -736,6 +736,90 @@ export async function decideReviewItem(
   return { status: "success", message: "Review decision recorded with audit history." };
 }
 
+export async function evaluateUploadClassification(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const videoId = requiredString(formData, "video_id");
+  if (!videoId) return { status: "error", message: "The video selection is invalid." };
+  const result = await apiMutation<unknown>(
+    `/videos/${encodeURIComponent(videoId)}/upload-classification/evaluate`,
+    "POST"
+  );
+  if (!result.ok) return failureMessage(result);
+  revalidatePath(`/videos/${encodeURIComponent(videoId)}`);
+  revalidatePath("/reviews");
+  return { status: "success", message: "Deterministic upload classification completed." };
+}
+
+export async function correctUploadClassification(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const videoId = requiredString(formData, "video_id");
+  const classification = requiredString(formData, "classification");
+  const note = requiredString(formData, "note");
+  const allowed = ["clip", "full_program", "unknown", "excluded"];
+  if (!videoId || !classification || !allowed.includes(classification) || !note) {
+    return { status: "error", message: "Select a classification and record its basis." };
+  }
+  const result = await apiMutation<unknown>(
+    `/videos/${encodeURIComponent(videoId)}/upload-classification`,
+    "PATCH",
+    { classification, note }
+  );
+  if (!result.ok) return failureMessage(result);
+  revalidatePath(`/videos/${encodeURIComponent(videoId)}`);
+  revalidatePath("/reviews");
+  return { status: "success", message: "Manual upload classification recorded." };
+}
+
+export async function addUploadClassificationRule(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const programId = requiredString(formData, "program_id");
+  const classification = requiredString(formData, "classification");
+  const evidenceType = requiredString(formData, "evidence_type");
+  const pattern = requiredString(formData, "pattern");
+  if (!programId || !classification || !evidenceType || !pattern) {
+    return { status: "error", message: "Enter a complete approved classification rule." };
+  }
+  const result = await apiMutation<unknown>(
+    `/programs/${encodeURIComponent(programId)}/upload-classification-rules`,
+    "POST",
+    {
+      classification,
+      evidence_type: evidenceType,
+      pattern,
+      is_active: true
+    }
+  );
+  if (!result.ok) return failureMessage(result);
+  revalidatePath(`/programs/${encodeURIComponent(programId)}`);
+  revalidatePath("/reviews");
+  return { status: "success", message: "Approved classification rule added and videos re-evaluated." };
+}
+
+export async function deleteUploadClassificationRule(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const programId = requiredString(formData, "program_id");
+  const ruleId = requiredString(formData, "rule_id");
+  if (!programId || !ruleId) {
+    return { status: "error", message: "The classification rule selection is invalid." };
+  }
+  const result = await apiMutation<unknown>(
+    `/programs/${encodeURIComponent(programId)}/upload-classification-rules/${encodeURIComponent(ruleId)}`,
+    "DELETE"
+  );
+  if (!result.ok) return failureMessage(result);
+  revalidatePath(`/programs/${encodeURIComponent(programId)}`);
+  revalidatePath("/reviews");
+  return { status: "success", message: "Classification rule removed and videos re-evaluated." };
+}
+
 export async function deleteChannel(
   _previous: MutationState,
   formData: FormData

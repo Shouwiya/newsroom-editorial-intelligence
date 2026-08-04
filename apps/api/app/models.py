@@ -479,6 +479,85 @@ class ReviewItemHistory(Base):
     )
 
 
+class UploadClassificationRule(TimestampMixin, Base):
+    __tablename__ = "upload_classification_rules"
+    __table_args__ = (
+        UniqueConstraint(
+            "program_id",
+            "classification",
+            "evidence_type",
+            "normalized_pattern",
+            name="uq_upload_classification_rule",
+        ),
+        Index("ix_upload_classification_rules_program_active", "program_id", "is_active"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    program_id: Mapped[str] = mapped_column(
+        ForeignKey("programs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    classification: Mapped[str] = mapped_column(String(24), nullable=False)
+    evidence_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    pattern: Mapped[str] = mapped_column(String(500), nullable=False)
+    normalized_pattern: Mapped[str] = mapped_column(String(500), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_by_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+
+
+class VideoUploadClassification(TimestampMixin, Base):
+    __tablename__ = "video_upload_classifications"
+    __table_args__ = (
+        UniqueConstraint("video_id", name="uq_video_upload_classification_video"),
+        Index("ix_video_upload_classifications_review", "review_status", "updated_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    video_id: Mapped[str] = mapped_column(
+        ForeignKey("videos.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    program_id: Mapped[str | None] = mapped_column(
+        ForeignKey("programs.id", ondelete="SET NULL"), index=True
+    )
+    classification: Mapped[str] = mapped_column(String(24), nullable=False, index=True)
+    method: Mapped[str] = mapped_column(String(40), nullable=False)
+    confidence: Mapped[float] = mapped_column(Float, nullable=False)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    review_status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    classified_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    reviewed_by_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewer_note: Mapped[str | None] = mapped_column(Text)
+
+
+class VideoUploadClassificationHistory(Base):
+    __tablename__ = "video_upload_classification_history"
+    __table_args__ = (
+        Index("ix_video_upload_classification_history_video_time", "video_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    video_id: Mapped[str] = mapped_column(
+        ForeignKey("videos.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    from_classification: Mapped[str | None] = mapped_column(String(24))
+    to_classification: Mapped[str] = mapped_column(String(24), nullable=False)
+    method: Mapped[str] = mapped_column(String(40), nullable=False)
+    confidence: Mapped[float] = mapped_column(Float, nullable=False)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    action: Mapped[str] = mapped_column(String(40), nullable=False)
+    actor_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False, index=True
+    )
+
+
 class Video(TimestampMixin, Base):
     __tablename__ = "videos"
     __table_args__ = (

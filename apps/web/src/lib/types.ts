@@ -271,6 +271,44 @@ export interface ReviewItem {
   }>;
 }
 
+export interface UploadClassificationRule {
+  id: string;
+  program_id: string;
+  classification: "clip" | "full_program" | "excluded";
+  evidence_type: "title_contains" | "title_regex" | "playlist";
+  pattern: string;
+  is_active: boolean;
+  created_by_id?: string | null;
+  created_at: string;
+}
+
+export interface VideoUploadClassification {
+  id: string;
+  video_id: string;
+  program_id?: string | null;
+  program_name?: string | null;
+  classification: "clip" | "full_program" | "unknown" | "excluded";
+  method: string;
+  confidence: number;
+  evidence: Record<string, unknown>;
+  review_status: string;
+  classified_at: string;
+  reviewed_by_id?: string | null;
+  reviewed_at?: string | null;
+  reviewer_note?: string | null;
+  history: Array<{
+    id: string;
+    from_classification?: string | null;
+    to_classification: string;
+    method: string;
+    confidence: number;
+    action: string;
+    actor_user_id?: string | null;
+    note?: string | null;
+    created_at: string;
+  }>;
+}
+
 export interface PatternSummary {
   label: string;
   detail?: string | null;

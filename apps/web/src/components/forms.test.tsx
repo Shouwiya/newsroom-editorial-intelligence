@@ -11,7 +11,9 @@ import {
   PublishedVideoLinkForm,
   ReviewDecisionForm,
   ReportDeliveryForm,
-  SettingsForm
+  SettingsForm,
+  UploadClassificationReviewForm,
+  UploadClassificationRuleForm
 } from "@/components/forms";
 import type { Program } from "@/lib/types";
 
@@ -155,6 +157,48 @@ describe("ReviewDecisionForm", () => {
     expect(decision).toHaveValue("reopen");
     expect(decision).toHaveTextContent("Reopen");
     expect(decision).not.toHaveTextContent("Reject");
+  });
+});
+
+describe("upload classification forms", () => {
+  it("records a manual clip, full-program, unknown, or excluded decision", () => {
+    const { container } = render(
+      <UploadClassificationReviewForm
+        action={mutationAction}
+        videoId="video-42"
+        currentClassification="full_program"
+      />
+    );
+    expect(container.querySelector('input[name="video_id"]')).toHaveValue("video-42");
+    expect(
+      screen.getByRole("combobox", { name: "Reviewed upload classification" })
+    ).toHaveValue("full_program");
+    expect(
+      screen.getByRole("option", { name: "Clip / chunk" })
+    ).toHaveValue("clip");
+    expect(
+      screen.getByRole("textbox", { name: "Upload classification review basis" })
+    ).toBeRequired();
+  });
+
+  it("collects an approved playlist or title rule", () => {
+    render(
+      <UploadClassificationRuleForm
+        action={mutationAction}
+        programId="program-7"
+      />
+    );
+    expect(screen.getByRole("combobox", { name: "Classification" })).toHaveValue(
+      "clip"
+    );
+    expect(screen.getByRole("combobox", { name: "Evidence type" })).toHaveValue(
+      "title_contains"
+    );
+    const pattern = screen.getByRole("textbox", {
+      name: "Classification pattern or playlist ID"
+    });
+    expect(pattern).toBeRequired();
+    expect(pattern).toHaveAttribute("maxlength", "500");
   });
 });
 
