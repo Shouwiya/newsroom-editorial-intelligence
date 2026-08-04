@@ -14,7 +14,9 @@ Branch: `feature/reporting-intelligence-roadmap`
 - [x] Phase 1: separate event type, lifecycle state, and classification source; add admin confirmation, filters, CSV fields, safe backfill, UI, and tests.
 - [x] Phase 2: replace user-facing average views/hour with observation-based 15m/1h/6h/24h/checkpoint metrics and age buckets.
 - [x] Phase 3: verify/fix the currently implemented mobile workflows at supported widths.
-- [ ] Phase 4+: continue only after earlier phases pass full quality gates.
+- [x] Phase 4: add the Program Registry schema, validation, audited API, known-group
+  import, responsive management UI, and tests.
+- [ ] Phase 5+: continue only after earlier phases pass full quality gates.
 - [ ] Run temporary Alembic upgrade/check, backend/frontend quality gates, start commands, and clean-status verification.
 
 ## Phase 1 verification
@@ -59,3 +61,30 @@ Phase 2 milestone commit: `6f346b7 Replace hourly averages with observation wind
 
 Exact next step: run the Phase 3 production build, commit the milestone, then implement the
 Program Registry schema and API before building its management UI.
+
+Phase 3 milestone commit: `d4575bd Improve mobile evidence workflows`.
+
+## Phase 4 verification
+
+- Added normalized program, alias, host, and effective-dated schedule tables in migration
+  `20260804_0007`; no permanent database was opened or changed.
+- Added administrator CRUD, channel/slot/state/search filters, CSRF and role protection,
+  audit provenance, playlist validation, alias ambiguity protection, and schedule-overlap
+  protection.
+- Added an idempotent known-group import. It creates records only for already configured
+  channels and reports missing groups such as Dunya without adding a channel.
+- Added responsive `/programs` and `/programs/[id]` workflows with structured multilingual
+  aliases, host lines, dynamic effective schedule periods, activation controls, and
+  mobile cards.
+- Full backend suite: 196 passed; Ruff and mypy passed. Focused Program Registry suite:
+  4 passed.
+- Frontend ESLint and typecheck passed; Vitest: 121 passed; production build passed.
+- Playwright: 2 passed across 360px, 390px, 430px, 768px, and 1440px, now including the
+  Program Registry. The run also verified populated report cards and recommendation cards
+  do not create page-level overflow.
+- Temporary SQLite migration upgraded to head, passed `alembic check`, downgraded to
+  `20260804_0006`, re-upgraded to head, and passed `alembic check` again.
+
+Exact next step: commit the Phase 4 milestone, then implement deterministic video-to-program
+matching in the required playlist, exact-alias, approved-rule, upload-window, and unresolved
+queue order.

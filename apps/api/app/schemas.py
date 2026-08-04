@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime, time
 from typing import Annotated, Any, Generic, Literal, TypeVar
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -182,6 +182,125 @@ class ChannelPublic(ORMModel):
     provenance: Provenance
     created_at: datetime
     updated_at: datetime
+
+
+ProgramLanguage = Literal["en", "ur", "mixed", "other"]
+Weekday = Literal[
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+]
+
+
+class ProgramAliasInput(StrictModel):
+    alias: str = Field(min_length=1, max_length=240)
+    language: ProgramLanguage | None = None
+
+
+class ProgramHostInput(StrictModel):
+    name: str = Field(min_length=1, max_length=200)
+
+
+class ProgramScheduleInput(StrictModel):
+    broadcast_time: time
+    broadcast_days: list[Weekday] = Field(min_length=1, max_length=7)
+    effective_start: date | None = None
+    effective_end: date | None = None
+    expected_upload_start: time | None = None
+    expected_upload_end: time | None = None
+    timezone: str = Field(default="Asia/Karachi", min_length=1, max_length=64)
+    notes: str | None = Field(default=None, max_length=2_000)
+
+    @model_validator(mode="after")
+    def validate_schedule(self) -> ProgramScheduleInput:
+        if (
+            self.effective_start
+            and self.effective_end
+            and self.effective_end < self.effective_start
+        ):
+            raise ValueError("effective_end cannot be before effective_start")
+        if len(set(self.broadcast_days)) != len(self.broadcast_days):
+            raise ValueError("broadcast_days cannot contain duplicates")
+        try:
+            ZoneInfo(self.timezone)
+        except ZoneInfoNotFoundError as error:
+            raise ValueError("timezone must be a valid IANA timezone") from error
+        return self
+
+
+class ProgramCreate(StrictModel):
+    channel_id: str = Field(min_length=1, max_length=36)
+    canonical_name: str = Field(min_length=1, max_length=240)
+    aliases: list[ProgramAliasInput] = Field(default_factory=list, max_length=100)
+    hosts: list[ProgramHostInput] = Field(default_factory=list, max_length=50)
+    schedules: list[ProgramScheduleInput] = Field(min_length=1, max_length=50)
+    official_youtube_playlist_id: str | None = Field(default=None, max_length=128)
+    official_youtube_playlist_url: str | None = Field(default=None, max_length=2_048)
+    is_active: bool = True
+    notes: str | None = Field(default=None, max_length=10_000)
+
+
+class ProgramUpdate(StrictModel):
+    canonical_name: str | None = Field(default=None, min_length=1, max_length=240)
+    aliases: list[ProgramAliasInput] | None = Field(default=None, max_length=100)
+    hosts: list[ProgramHostInput] | None = Field(default=None, max_length=50)
+    schedules: list[ProgramScheduleInput] | None = Field(default=None, min_length=1, max_length=50)
+    official_youtube_playlist_id: str | None = Field(default=None, max_length=128)
+    official_youtube_playlist_url: str | None = Field(default=None, max_length=2_048)
+    is_active: bool | None = None
+    notes: str | None = Field(default=None, max_length=10_000)
+
+
+class ProgramAliasPublic(ORMModel):
+    id: str
+    alias: str
+    language: str | None
+
+
+class ProgramHostPublic(ORMModel):
+    id: str
+    name: str
+
+
+class ProgramSchedulePublic(ORMModel):
+    id: str
+    broadcast_time: time
+    broadcast_days: list[str]
+    effective_start: date | None
+    effective_end: date | None
+    expected_upload_start: time | None
+    expected_upload_end: time | None
+    timezone: str
+    notes: str | None
+
+
+class ProgramPublic(ORMModel):
+    id: str
+    organization_id: str
+    channel_id: str
+    channel_name: str
+    canonical_name: str
+    official_youtube_playlist_id: str | None
+    official_youtube_playlist_url: str | None
+    is_active: bool
+    notes: str | None
+    created_by_id: str | None
+    updated_by_id: str | None
+    created_at: datetime
+    updated_at: datetime
+    aliases: list[ProgramAliasPublic]
+    hosts: list[ProgramHostPublic]
+    schedules: list[ProgramSchedulePublic]
+
+
+class KnownProgramImportResult(StrictModel):
+    created: list[ProgramPublic]
+    skipped_existing: list[str]
+    missing_channels: list[str]
 
 
 class SnapshotPublic(ORMModel):

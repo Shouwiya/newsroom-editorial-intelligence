@@ -56,6 +56,7 @@ test("core newsroom screens remain usable at the supported phone and tablet widt
       "/",
       "/videos",
       "/competitors",
+      "/programs",
       "/settings",
       "/system/health",
       "/reports"

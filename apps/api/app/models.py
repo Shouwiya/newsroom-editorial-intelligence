@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 from typing import Any
 from uuid import uuid4
 
@@ -17,6 +17,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    Time,
     UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -80,6 +81,9 @@ class Organization(TimestampMixin, Base):
 
     users: Mapped[list[User]] = relationship(back_populates="organization")
     channels: Mapped[list[Channel]] = relationship(back_populates="organization")
+    programs: Mapped[list[Program]] = relationship(
+        back_populates="organization", cascade="all, delete-orphan"
+    )
 
 
 class User(TimestampMixin, Base):
@@ -175,6 +179,9 @@ class Channel(TimestampMixin, Base):
     snapshots: Mapped[list[ChannelStatisticSnapshot]] = relationship(
         back_populates="channel", cascade="all, delete-orphan"
     )
+    programs: Mapped[list[Program]] = relationship(
+        back_populates="channel", cascade="all, delete-orphan"
+    )
 
 
 class ChannelStatisticSnapshot(Base):
@@ -209,6 +216,107 @@ class ChannelStatisticSnapshot(Base):
     collector_version: Mapped[str] = mapped_column(String(32), default="1.0", nullable=False)
 
     channel: Mapped[Channel] = relationship(back_populates="snapshots")
+
+
+class Program(TimestampMixin, Base):
+    __tablename__ = "programs"
+    __table_args__ = (
+        UniqueConstraint(
+            "channel_id", "normalized_name", name="uq_program_channel_normalized_name"
+        ),
+        Index("ix_programs_org_active_name", "organization_id", "is_active", "canonical_name"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    organization_id: Mapped[str] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    channel_id: Mapped[str] = mapped_column(
+        ForeignKey("channels.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    canonical_name: Mapped[str] = mapped_column(String(240), nullable=False)
+    normalized_name: Mapped[str] = mapped_column(String(240), nullable=False)
+    official_youtube_playlist_id: Mapped[str | None] = mapped_column(String(128))
+    official_youtube_playlist_url: Mapped[str | None] = mapped_column(String(2048))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, index=True)
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_by_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    updated_by_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+
+    organization: Mapped[Organization] = relationship(back_populates="programs")
+    channel: Mapped[Channel] = relationship(back_populates="programs")
+    aliases: Mapped[list[ProgramAlias]] = relationship(
+        back_populates="program", cascade="all, delete-orphan", order_by="ProgramAlias.alias"
+    )
+    hosts: Mapped[list[ProgramHost]] = relationship(
+        back_populates="program", cascade="all, delete-orphan", order_by="ProgramHost.name"
+    )
+    schedules: Mapped[list[ProgramSchedule]] = relationship(
+        back_populates="program",
+        cascade="all, delete-orphan",
+        order_by="ProgramSchedule.effective_start",
+    )
+
+
+class ProgramAlias(TimestampMixin, Base):
+    __tablename__ = "program_aliases"
+    __table_args__ = (
+        UniqueConstraint("program_id", "normalized_alias", name="uq_program_alias_normalized"),
+        Index("ix_program_aliases_normalized", "normalized_alias"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    program_id: Mapped[str] = mapped_column(
+        ForeignKey("programs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    alias: Mapped[str] = mapped_column(String(240), nullable=False)
+    normalized_alias: Mapped[str] = mapped_column(String(240), nullable=False)
+    language: Mapped[str | None] = mapped_column(String(24))
+
+    program: Mapped[Program] = relationship(back_populates="aliases")
+
+
+class ProgramHost(TimestampMixin, Base):
+    __tablename__ = "program_hosts"
+    __table_args__ = (
+        UniqueConstraint("program_id", "normalized_name", name="uq_program_host_normalized"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    program_id: Mapped[str] = mapped_column(
+        ForeignKey("programs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    normalized_name: Mapped[str] = mapped_column(String(200), nullable=False)
+
+    program: Mapped[Program] = relationship(back_populates="hosts")
+
+
+class ProgramSchedule(TimestampMixin, Base):
+    __tablename__ = "program_schedules"
+    __table_args__ = (
+        Index("ix_program_schedules_program_dates", "program_id", "effective_start"),
+        Index("ix_program_schedules_time", "broadcast_time"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    program_id: Mapped[str] = mapped_column(
+        ForeignKey("programs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    broadcast_time: Mapped[time] = mapped_column(Time(), nullable=False)
+    broadcast_days: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    effective_start: Mapped[date | None] = mapped_column(Date)
+    effective_end: Mapped[date | None] = mapped_column(Date)
+    expected_upload_start: Mapped[time | None] = mapped_column(Time())
+    expected_upload_end: Mapped[time | None] = mapped_column(Time())
+    timezone: Mapped[str] = mapped_column(String(64), default="Asia/Karachi", nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text)
+
+    program: Mapped[Program] = relationship(back_populates="schedules")
 
 
 class Video(TimestampMixin, Base):

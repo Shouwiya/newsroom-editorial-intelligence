@@ -459,6 +459,153 @@ export async function updateChannel(
   };
 }
 
+function programAliases(value: string | null) {
+  const languagePrefix = /^\[(en|ur|mixed|other)\]\s+(.+)$/i;
+  return Array.from(
+    new Map(
+      (value ?? "")
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => {
+          const match = line.match(languagePrefix);
+          const alias = match?.[2]?.trim() ?? line;
+          const language = match?.[1]?.toLowerCase() ?? null;
+          return [alias.normalize("NFKC").toLocaleLowerCase(), { alias, language }];
+        })
+    ).values()
+  );
+}
+
+function programSchedules(formData: FormData) {
+  return formData.getAll("schedule_index").flatMap((rawIndex) => {
+    if (typeof rawIndex !== "string" || !/^\d+$/.test(rawIndex)) return [];
+    const broadcastTime = requiredString(formData, `schedule_broadcast_time_${rawIndex}`);
+    const broadcastDays = formData
+      .getAll(`schedule_days_${rawIndex}`)
+      .filter((value): value is string => typeof value === "string");
+    if (!broadcastTime || broadcastDays.length === 0) return [];
+    return [{
+      broadcast_time: broadcastTime,
+      broadcast_days: broadcastDays,
+      effective_start: requiredString(formData, `schedule_effective_start_${rawIndex}`),
+      effective_end: requiredString(formData, `schedule_effective_end_${rawIndex}`),
+      expected_upload_start: requiredString(
+        formData,
+        `schedule_expected_upload_start_${rawIndex}`
+      ),
+      expected_upload_end: requiredString(
+        formData,
+        `schedule_expected_upload_end_${rawIndex}`
+      ),
+      timezone:
+        requiredString(formData, `schedule_timezone_${rawIndex}`) ?? "Asia/Karachi",
+      notes: requiredString(formData, `schedule_notes_${rawIndex}`)
+    }];
+  });
+}
+
+export async function saveProgram(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const programId = requiredString(formData, "program_id");
+  const channelId = requiredString(formData, "channel_id");
+  const canonicalName = requiredString(formData, "canonical_name");
+  const activeValue = requiredString(formData, "is_active") ?? "true";
+  const schedules = programSchedules(formData);
+  if (!canonicalName || (!programId && !channelId)) {
+    return { status: "error", message: "Channel and canonical program name are required." };
+  }
+  if (schedules.length !== formData.getAll("schedule_index").length) {
+    return {
+      status: "error",
+      message: "Every schedule needs a broadcast time and at least one broadcast day."
+    };
+  }
+  if (!["true", "false"].includes(activeValue)) {
+    return { status: "error", message: "Select a valid program state." };
+  }
+  const body = {
+    ...(programId ? {} : { channel_id: channelId }),
+    canonical_name: canonicalName,
+    aliases: programAliases(requiredString(formData, "aliases")),
+    hosts: (requiredString(formData, "hosts") ?? "")
+      .split(/\r?\n/)
+      .map((name) => name.trim())
+      .filter(Boolean)
+      .map((name) => ({ name })),
+    schedules,
+    official_youtube_playlist_id: requiredString(
+      formData,
+      "official_youtube_playlist_id"
+    ),
+    official_youtube_playlist_url: requiredString(
+      formData,
+      "official_youtube_playlist_url"
+    ),
+    is_active: activeValue === "true",
+    notes: requiredString(formData, "notes")
+  };
+  const result = await apiMutation<unknown>(
+    programId ? `/programs/${encodeURIComponent(programId)}` : "/programs",
+    programId ? "PATCH" : "POST",
+    body
+  );
+  if (!result.ok) return failureMessage(result);
+  revalidatePath("/programs");
+  if (programId) revalidatePath(`/programs/${encodeURIComponent(programId)}`);
+  return {
+    status: "success",
+    message: programId ? "Program registry entry updated." : "Program registry entry created."
+  };
+}
+
+export async function setProgramActive(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const programId = requiredString(formData, "program_id");
+  const active = requiredString(formData, "is_active");
+  if (!programId || !active || !["true", "false"].includes(active)) {
+    return { status: "error", message: "The program state change is invalid." };
+  }
+  const result = await apiMutation<unknown>(
+    `/programs/${encodeURIComponent(programId)}`,
+    "PATCH",
+    { is_active: active === "true" }
+  );
+  if (!result.ok) return failureMessage(result);
+  revalidatePath("/programs");
+  revalidatePath(`/programs/${encodeURIComponent(programId)}`);
+  return {
+    status: "success",
+    message: active === "true" ? "Program activated." : "Program deactivated."
+  };
+}
+
+export async function importKnownPrograms(
+  previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  void previous;
+  void formData;
+  const result = await apiMutation<{
+    created: unknown[];
+    skipped_existing: string[];
+    missing_channels: string[];
+  }>("/programs/import-known", "POST");
+  if (!result.ok) return failureMessage(result);
+  revalidatePath("/programs");
+  const missing = result.data.missing_channels;
+  return {
+    status: "success",
+    message: `${result.data.created.length} programs imported; ${result.data.skipped_existing.length} already existed.${
+      missing.length ? ` Missing configured channels: ${missing.join(", ")}.` : ""
+    }`
+  };
+}
+
 export async function deleteChannel(
   _previous: MutationState,
   formData: FormData

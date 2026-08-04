@@ -161,6 +161,48 @@ export interface ChannelDetail extends ChannelSummary {
   limitations?: string[];
 }
 
+export interface ProgramAlias {
+  id: string;
+  alias: string;
+  language?: "en" | "ur" | "mixed" | "other" | null;
+}
+
+export interface ProgramHost {
+  id: string;
+  name: string;
+}
+
+export interface ProgramSchedule {
+  id: string;
+  broadcast_time: string;
+  broadcast_days: string[];
+  effective_start?: string | null;
+  effective_end?: string | null;
+  expected_upload_start?: string | null;
+  expected_upload_end?: string | null;
+  timezone: string;
+  notes?: string | null;
+}
+
+export interface Program {
+  id: string;
+  organization_id: string;
+  channel_id: string;
+  channel_name: string;
+  canonical_name: string;
+  aliases: ProgramAlias[];
+  hosts: ProgramHost[];
+  schedules: ProgramSchedule[];
+  official_youtube_playlist_id?: string | null;
+  official_youtube_playlist_url?: string | null;
+  is_active: boolean;
+  notes?: string | null;
+  created_by_id?: string | null;
+  updated_by_id?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface PatternSummary {
   label: string;
   detail?: string | null;

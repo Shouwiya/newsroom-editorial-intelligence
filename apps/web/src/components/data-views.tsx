@@ -663,7 +663,7 @@ export function ReportTable({ reports }: { reports: ReportSummary[] }) {
   }
   return (
     <TableFrame label="Report archive">
-      <table className="data-table">
+      <table className="data-table data-table--reports">
         <thead>
           <tr>
             <th scope="col">Report</th>
@@ -684,14 +684,14 @@ export function ReportTable({ reports }: { reports: ReportSummary[] }) {
                   <small>{report.status ? sentenceCase(report.status) : "Generated report"}</small>
                 </Link>
               </th>
-              <td>
+              <td data-label="Coverage">
                 {formatDate(report.coverage_start)} – {formatDate(report.coverage_end)}
               </td>
-              <td><Timestamp value={report.generated_at} /></td>
-              <td><FreshnessIndicator freshness={report.freshness} compact /></td>
-              <td>{report.version ?? "—"}</td>
-              <td><StateTag state={report.delivery_status} /></td>
-              <td>
+              <td data-label="Generated"><Timestamp value={report.generated_at} /></td>
+              <td data-label="Freshness"><FreshnessIndicator freshness={report.freshness} compact /></td>
+              <td data-label="Version">{report.version ?? "—"}</td>
+              <td data-label="Delivery"><StateTag state={report.delivery_status} /></td>
+              <td data-label="Open">
                 <Link className="row-link" href={`/reports/${idPath(report.id)}`}>
                   View<span className="sr-only"> {sentenceCase(report.report_type)}</span>
                 </Link>

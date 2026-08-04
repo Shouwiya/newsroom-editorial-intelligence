@@ -6,6 +6,9 @@ import {
   deliverReport,
   generateRecommendation,
   generateReport,
+  importKnownPrograms,
+  saveProgram,
+  setProgramActive,
   triggerCollection,
   updateCompliance,
   updateEditorialNote,
@@ -70,6 +73,88 @@ describe("report generation mutation", () => {
       { report_type: "48_hour" }
     );
     expect(revalidatePathMock).toHaveBeenCalledWith("/reports");
+  });
+});
+
+describe("Program Registry mutations", () => {
+  it("submits structured aliases, hosts, and effective-dated schedules", async () => {
+    const form = new FormData();
+    form.set("channel_id", "channel-42");
+    form.set("canonical_name", "رپورٹ کارڈ");
+    form.set("aliases", "[ur] رپورٹ کارڈ\n[en] Report Card");
+    form.set("hosts", "Host One\nHost Two");
+    form.set("is_active", "true");
+    form.append("schedule_index", "0");
+    form.set("schedule_broadcast_time_0", "19:00");
+    form.append("schedule_days_0", "monday");
+    form.append("schedule_days_0", "thursday");
+    form.set("schedule_effective_start_0", "2026-08-01");
+    form.set("schedule_timezone_0", "Asia/Karachi");
+
+    await expect(saveProgram(idle, form)).resolves.toEqual({
+      status: "success",
+      message: "Program registry entry created."
+    });
+    expect(apiMutationMock).toHaveBeenCalledWith(
+      "/programs",
+      "POST",
+      expect.objectContaining({
+        channel_id: "channel-42",
+        canonical_name: "رپورٹ کارڈ",
+        aliases: [
+          { alias: "رپورٹ کارڈ", language: "ur" },
+          { alias: "Report Card", language: "en" }
+        ],
+        hosts: [{ name: "Host One" }, { name: "Host Two" }],
+        schedules: [
+          expect.objectContaining({
+            broadcast_time: "19:00",
+            broadcast_days: ["monday", "thursday"],
+            effective_start: "2026-08-01"
+          })
+        ]
+      })
+    );
+    expect(revalidatePathMock).toHaveBeenCalledWith("/programs");
+  });
+
+  it("rejects incomplete schedules before calling the API", async () => {
+    const form = new FormData();
+    form.set("channel_id", "channel-42");
+    form.set("canonical_name", "Capital Talk");
+    form.append("schedule_index", "0");
+    form.set("schedule_broadcast_time_0", "20:00");
+
+    await expect(saveProgram(idle, form)).resolves.toEqual({
+      status: "error",
+      message: "Every schedule needs a broadcast time and at least one broadcast day."
+    });
+    expect(apiMutationMock).not.toHaveBeenCalled();
+  });
+
+  it("changes active state and reports idempotent import results", async () => {
+    const stateForm = new FormData();
+    stateForm.set("program_id", "program-7");
+    stateForm.set("is_active", "false");
+    await setProgramActive(idle, stateForm);
+    expect(apiMutationMock).toHaveBeenCalledWith(
+      "/programs/program-7",
+      "PATCH",
+      { is_active: false }
+    );
+
+    apiMutationMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      data: {
+        created: [{ id: "program-8" }],
+        skipped_existing: ["GNN — News Edge"],
+        missing_channels: ["DUNYA"]
+      }
+    });
+    const imported = await importKnownPrograms(idle, new FormData());
+    expect(imported.message).toContain("1 programs imported; 1 already existed");
+    expect(imported.message).toContain("Missing configured channels: DUNYA");
   });
 });
 

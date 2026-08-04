@@ -2187,6 +2187,8 @@ textarea::placeholder {
 }
 
 .recommendation {
+  min-width: 0;
+  overflow: hidden;
   border: 1px solid var(--color-border);
   background: var(--color-surface);
 }
@@ -2236,7 +2238,7 @@ textarea::placeholder {
 
 .recommendation__body {
   display: grid;
-  grid-template-columns: minmax(16rem, 1.2fr) minmax(18rem, 0.8fr);
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
   gap: var(--space-5);
 }
 
@@ -2861,6 +2863,10 @@ textarea::placeholder {
   color: var(--color-text-muted);
 }
 
+.recommendation__header > div {
+  min-width: 0;
+}
+
 .service-row > div,
 .service-row dl,
 .service-row dl > div {
@@ -3064,7 +3070,8 @@ textarea::placeholder {
 
 .settings-form,
 .recommendation-lab-form,
-.report-delivery-form {
+.report-delivery-form,
+.program-form {
   display: grid;
   gap: var(--space-5);
 }
@@ -3072,18 +3079,142 @@ textarea::placeholder {
 .settings-form fieldset,
 .recommendation-lab-form,
 .report-delivery-form,
-.channel-add-form {
+.channel-add-form,
+.program-form > fieldset {
   margin: 0;
   padding: var(--space-5);
   border: 1px solid var(--color-border);
   background: var(--color-surface);
 }
 
-.settings-form legend {
+.settings-form legend,
+.program-form legend {
   padding: 0 var(--space-2);
   color: var(--color-ink);
   font-size: var(--text-md);
   font-weight: 700;
+}
+
+.program-form label {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.program-form label > span:first-child {
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: 650;
+}
+
+.program-form label small,
+.program-form .form-help {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.program-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.program-card {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.program-card > header,
+.program-schedule > header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.program-card h3,
+.program-schedule h3 {
+  margin: 0;
+}
+
+.program-card dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.program-card dt {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.program-card dd {
+  min-width: 0;
+  margin: var(--space-1) 0 0;
+  overflow-wrap: anywhere;
+}
+
+.program-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.program-schedule-list {
+  display: grid;
+  gap: var(--space-4);
+  margin: var(--space-4) 0;
+}
+
+.program-schedule {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+}
+
+.program-weekdays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+}
+
+.program-weekdays legend {
+  font-size: var(--text-sm);
+}
+
+.program-weekdays label {
+  display: flex;
+  grid-template-columns: auto auto;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+
+.program-weekdays input {
+  min-height: 1rem;
+}
+
+.program-create-section #new-program {
+  scroll-margin-top: var(--space-6);
 }
 
 .field-grid {
@@ -4550,6 +4681,102 @@ summary {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+@media (max-width: 52rem) {
+  .data-table--reports {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .data-table--reports thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .data-table--reports tbody {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .data-table--reports tbody tr {
+    display: grid;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+  }
+
+  .data-table--reports tbody th,
+  .data-table--reports tbody td {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    padding: var(--space-3);
+    border-right: 0;
+    border-bottom: 1px solid var(--color-border);
+    white-space: normal;
+  }
+
+  .data-table--reports tbody td:last-child {
+    border-bottom: 0;
+  }
+
+  .data-table--reports td::before {
+    display: block;
+    margin-bottom: var(--space-1);
+    color: var(--color-text-muted);
+    content: attr(data-label);
+    font-size: var(--text-xs);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+}
+
+@media (max-width: 44rem) {
+  .program-card-grid,
+  .program-card dl,
+  .program-form .field-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .program-card,
+  .program-form > fieldset,
+  .program-schedule {
+    padding: var(--space-4);
+  }
+
+  .program-card__actions,
+  .program-card__actions .mutation-form,
+  .program-card__actions .button,
+  .program-form .form-footer,
+  .program-form .form-footer .button {
+    width: 100%;
+  }
+
+  .program-card__actions,
+  .program-form .form-footer {
+    display: grid;
+  }
+
+  .program-weekdays {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .program-weekdays label:last-child {
+    grid-column: 1 / -1;
   }
 }
 
