@@ -33,6 +33,7 @@ class DemoProvider:
         discover_uploads: bool = True,
         refresh_channel_statistics: bool = True,
         channel_context: ChannelData | None = None,
+        initial_lookback_hours: int | None = None,
     ) -> CollectionBatch:
         del (
             cursor,
@@ -40,6 +41,7 @@ class DemoProvider:
             discover_uploads,
             refresh_channel_statistics,
             channel_context,
+            initial_lookback_hours,
         )
         if not self.enabled:
             raise AppError(

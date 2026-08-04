@@ -51,9 +51,13 @@ For a configured channel:
    `duplicate_resolved_channel` before batch/cursor persistence.
 3. Discover uploads with `playlistItems.list`, `maxResults=50`, the uploads
    playlist ID, pagination, and narrow `fields`.
-4. Walk newest-first until the persisted last-seen-video high-water boundary is
-   reached. The initial backfill is bounded to four playlist pages. Incremental
-   traversal begins with ten pages; if the old boundary is not reached, a
+4. On a channel's first collection, walk newest-first only through
+   `INITIAL_COLLECTION_LOOKBACK_HOURS=24`, stopping as soon as the ordered
+   uploads playlist reaches an older item. A 50-page hard limit fails closed
+   without advancing the cursor if an unusually busy requested window cannot
+   be completed safely. Later collections walk newest-first until the persisted
+   last-seen-video high-water boundary is reached. Incremental traversal begins
+   with ten pages; if the old boundary is not reached, a
    durable pending cursor preserves the old boundary and candidate new
    high-water mark. Later cycles restart at the newest page and expand the scan
    by ten pages at a time, up to 50 pages (2,500 playlist IDs). If the boundary
@@ -115,15 +119,14 @@ centralized scheduler plans upload discovery and channel-total refreshes every
 15 minutes on `Asia/Karachi` quarter-hour boundaries (`:00`, `:15`, `:30`, and
 `:45`). The Settings toggle stops new scheduled jobs for that organization;
 manual refresh remains available. Known public videos are independently
-selected by age:
+selected only inside `ACTIVE_VIDEO_OBSERVATION_HOURS=48`:
 
 | Video age | Refresh interval |
 |---|---:|
 | 0–6 hours | `NEW_VIDEO_REFRESH_MINUTES=15` |
 | 6–24 hours | `VIDEO_REFRESH_6_24_MINUTES=30` |
-| 1–3 days | `VIDEO_REFRESH_1_3D_MINUTES=120` |
-| 3–14 days | `VIDEO_REFRESH_3_14D_MINUTES=360` |
-| Older than 14 days | `OLDER_VIDEO_REFRESH_MINUTES=1440` |
+| 24–48 hours | `VIDEO_REFRESH_1_3D_MINUTES=120` |
+| Older than 48 hours | No automatic statistics refresh |
 
 At most `MAX_REFRESH_VIDEOS_PER_CYCLE=500` age-tier-due videos are selected for
 one channel cycle and IDs are fetched in official API batches of at most 50.
@@ -131,6 +134,15 @@ New uploads are persisted with their first available public-statistics
 observation and then enter the youngest refresh tier. Snapshot times are UTC;
 reports convert to the organization timezone. The system never creates an
 artificial one-hour sample and does not interpolate missing observations.
+Upcoming and in-progress events remain on the youngest lifecycle cadence even
+if their publication timestamp is outside the normal observation horizon.
+Completed events age out normally. Paused channels receive no automatic work.
+
+An administrator can deliberately request a longer one-time historical import
+through the existing channel refresh endpoint by supplying
+`historical_lookback_hours` from 25 through 720. Editors cannot request this
+scope. The request is still quota-estimated, rate-limited, audited, traversed
+through the uploads playlist, and upserted by YouTube video ID.
 
 ## Scheduler ownership and recovery
 

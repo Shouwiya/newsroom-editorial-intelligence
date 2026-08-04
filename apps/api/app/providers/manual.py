@@ -26,6 +26,7 @@ class ManualImportProvider:
         discover_uploads: bool = True,
         refresh_channel_statistics: bool = True,
         channel_context: ChannelData | None = None,
+        initial_lookback_hours: int | None = None,
     ) -> CollectionBatch:
         del (
             cursor,
@@ -33,6 +34,7 @@ class ManualImportProvider:
             discover_uploads,
             refresh_channel_statistics,
             channel_context,
+            initial_lookback_hours,
         )
         matching = [row for row in self.rows if row.channel_youtube_id == youtube_channel_id]
         if not matching:

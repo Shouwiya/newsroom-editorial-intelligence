@@ -272,3 +272,56 @@ Exact next step: complete the separately mandated pre-reset dependency inventory
 row counts, dry-run deletion plan, and fresh verified backup, then perform the
 authorized one-time collection-derived data reset and 24-hour bootstrap. Do not
 delete or replace the permanent database file.
+
+## New UX brief — Milestone 2 verification
+
+- Added a guarded `reset-collection-data` operation with mandatory exact-path
+  verification, read-only dry run, explicit `RESET-COLLECTION-DATA` confirmation,
+  and refusal while collection jobs or operational leases are active.
+- A destructive rehearsal ran only on the disposable
+  `tmp/m2-reset-dryrun-20260804.sqlite3` backup. It passed integrity and
+  foreign-key checks and preserved every protected table count.
+- Stopped the API and worker after confirming zero active jobs and leases. The
+  frontend remained running. Created the corruption-safe permanent-data backup
+  `backups/gnn-before-fresh-data-reset-20260805-004505.sqlite3` (103,981,056
+  bytes, SHA-256 `8b717ca0c040312d2db6029cc9f5fd8dadb8f61ebb986e589f1c90d4606fc81b`).
+  Source and backup integrity were `ok`, and 16 compared table counts matched.
+- The final dry run had no blockers. The authorized one-time reset removed
+  6,680 public videos, 43,316 video-statistic snapshots, 101 channel-statistic
+  snapshots, 423 collection jobs, 14,553 automatic review items plus histories,
+  and 6,674 each of program-match and upload-classification current/history
+  records. All other resettable tables contained zero records.
+- Preserved exactly 2 organizations, 4 users, 5 configured channels, 8 audit
+  records, 9 quota aggregates, and 4,218 YouTube request-ledger records. Quota
+  requests were retained and their deleted job references became null. Program
+  Registry, settings, OAuth configuration, and editorial notes were also
+  preserved (each currently empty). The SQLite file itself was never replaced.
+- Added a configurable 24-hour first-collection cutoff and 48-hour automatic
+  observation horizon. Discovery uses uploads playlists, stops at the cutoff,
+  batches `videos.list`, commits a newest-video high-water cursor, excludes old
+  completed uploads from automatic refresh, and keeps upcoming/in-progress
+  events lifecycle-aware. Administrators can request a quota-checked 25–720 hour
+  historical import later; editors cannot.
+- Before live bootstrap, quota state was normal: 433 units used, 7,567 usable
+  units remaining, 2,000-unit reserve, and no circuit breaker/emergency stop.
+  One scheduler pass queued five jobs; one bounded worker drained the queue from
+  five to zero with five successes and 41 quota units consumed.
+- Fresh bootstrap imported 831 videos and 831 first public-stat observations:
+  ARY News 245, Dunya News 139, GNN 81, Geo News 186, and SAMAA TV 180. Every
+  channel received one channel-stat snapshot, fresh timestamps, and a durable
+  cursor. The oldest upload was 23.985 hours old at bootstrap; no older upload
+  was imported. Duplicate video and snapshot groups were both zero.
+- Post-reset/bootstrap integrity is `ok`, foreign-key violations are zero, and
+  the schema remains `20260804_0011`. Authenticated live checks returned 200 for
+  Today and Video Explorer at `http://127.0.0.1:3000`; the synthetic demo banner
+  was absent. API, frontend, worker, and scheduler are running from the root
+  environment with five of five channels fresh and queue depth zero.
+- Canonical verification passed: npm production audit found 0 vulnerabilities,
+  `pip check` found no broken requirements, frontend lint/typecheck/build and
+  136 tests passed, backend Ruff/mypy and 224 tests passed, fresh migration/drift
+  and Compose checks passed, and Playwright finished with 17 passed and 2
+  intentional project skips.
+
+Exact next step: implement Milestone 3 role-specific navigation and server-side
+vendor-cost authorization without changing channel, collection, or credential
+configuration.

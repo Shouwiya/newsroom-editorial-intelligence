@@ -5,7 +5,7 @@ import logging
 import random
 import re
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from typing import Any
 
@@ -30,9 +30,13 @@ MAX_INCREMENTAL_PAGES = 10
 MAX_BACKLOG_PAGES = 50
 
 
-def playlist_page_budget(cursor: str | None) -> int:
+def playlist_page_budget(
+    cursor: str | None,
+    *,
+    initial_lookback_hours: int | None = None,
+) -> int:
     if not cursor:
-        return INITIAL_BACKFILL_PAGES
+        return MAX_BACKLOG_PAGES if initial_lookback_hours is not None else INITIAL_BACKFILL_PAGES
     if cursor.startswith(PENDING_CURSOR_PREFIX):
         try:
             previous_pages = int(cursor.rsplit(":", 1)[1])
@@ -100,6 +104,7 @@ class YouTubeOfficialProvider:
         backoff_base_seconds: float = 0.15,
         backoff_max_seconds: float = 60.0,
         request_context: QuotaRequestContext | None = None,
+        initial_lookback_hours: int | None = None,
     ) -> None:
         # Celery configures the process root logger independently of FastAPI.
         # Keep dependency request logging below INFO in workers so query-string
@@ -113,6 +118,7 @@ class YouTubeOfficialProvider:
         self.backoff_base_seconds = backoff_base_seconds
         self.backoff_max_seconds = backoff_max_seconds
         self.request_context = request_context or QuotaRequestContext()
+        self.initial_lookback_hours = initial_lookback_hours
         quota_session = getattr(quota, "session", None)
         quota_settings = getattr(quota, "settings", None)
         self.breakers = (
@@ -364,6 +370,7 @@ class YouTubeOfficialProvider:
         discover_uploads: bool = True,
         refresh_channel_statistics: bool = True,
         channel_context: ChannelData | None = None,
+        initial_lookback_hours: int | None = None,
     ) -> CollectionBatch:
         self.endpoint_usage = {}
         self.quota_consumed = 0
@@ -394,13 +401,28 @@ class YouTubeOfficialProvider:
         # Page tokens are short-lived traversal state, not durable cursors. Every
         # cycle starts at the newest page and walks until the last committed video
         # boundary. This prevents a multi-page channel from hiding fresh uploads.
-        boundary_video_id, pending_high_water_id, page_limit = _cursor_state(cursor)
+        historical_override = initial_lookback_hours is not None
+        lookback_hours = (
+            initial_lookback_hours
+            if historical_override
+            else self.initial_lookback_hours
+            if cursor is None
+            else None
+        )
+        initial_cutoff = (
+            now - timedelta(hours=lookback_hours) if lookback_hours is not None else None
+        )
+        effective_cursor = None if historical_override else cursor
+        boundary_video_id, pending_high_water_id, page_limit = _cursor_state(effective_cursor)
+        if initial_cutoff is not None:
+            page_limit = MAX_BACKLOG_PAGES
         page_token: str | None = None
         playlist_items: list[dict[str, Any]] = []
         first_video_id: str | None = None
         boundary_found = False
         more_pages_available = False
         pages_fetched = 0
+        cutoff_reached = False
         if discover_uploads:
             assert resolved_playlist is not None
             for _ in range(page_limit):
@@ -429,7 +451,27 @@ class YouTubeOfficialProvider:
                 ]
                 if first_video_id is None and page_items:
                     first_video_id = page_items[0].get("contentDetails", {}).get("videoId")
-                playlist_items.extend(page_items)
+                if initial_cutoff is not None:
+                    eligible_items: list[dict[str, Any]] = []
+                    for page_item in page_items:
+                        snippet_published_at = page_item.get("contentDetails", {}).get(
+                            "videoPublishedAt"
+                        ) or page_item.get("snippet", {}).get("publishedAt")
+                        if isinstance(snippet_published_at, str):
+                            try:
+                                if parse_youtube_datetime(snippet_published_at) < initial_cutoff:
+                                    cutoff_reached = True
+                                    continue
+                            except ValueError:
+                                # Preserve an item with malformed provider metadata so
+                                # videos.list can establish its authoritative timestamp.
+                                pass
+                        eligible_items.append(page_item)
+                    playlist_items.extend(eligible_items)
+                    if cutoff_reached:
+                        break
+                else:
+                    playlist_items.extend(page_items)
                 if boundary_video_id and any(
                     item.get("contentDetails", {}).get("videoId") == boundary_video_id
                     for item in page_items
@@ -442,6 +484,23 @@ class YouTubeOfficialProvider:
                     break
                 assert isinstance(next_page_token, str)
                 page_token = next_page_token
+        if (
+            initial_cutoff is not None
+            and not cutoff_reached
+            and more_pages_available
+            and pages_fetched >= MAX_BACKLOG_PAGES
+        ):
+            raise AppError(
+                "youtube_initial_window_too_large",
+                "The requested initial collection window exceeded the safe traversal limit. "
+                "The channel cursor was not advanced.",
+                status_code=503,
+                details={
+                    "pages_scanned": pages_fetched,
+                    "maximum_pages": MAX_BACKLOG_PAGES,
+                    "lookback_hours": lookback_hours,
+                },
+            )
         if (
             boundary_video_id
             and not boundary_found
@@ -618,6 +677,9 @@ class YouTubeOfficialProvider:
                             "pages_fetched": pages_fetched,
                             "boundary_found": boundary_found,
                             "bounded_page_limit": page_limit,
+                            "initial_cutoff": (
+                                initial_cutoff.isoformat() if initial_cutoff is not None else None
+                            ),
                         },
                         "format_classification": {
                             "version": VIDEO_FORMAT_CLASSIFICATION_VERSION,
@@ -738,6 +800,7 @@ class YouTubeOwnedAnalyticsProvider:
         discover_uploads: bool = True,
         refresh_channel_statistics: bool = True,
         channel_context: ChannelData | None = None,
+        initial_lookback_hours: int | None = None,
     ) -> CollectionBatch:
         del (
             youtube_channel_id,
@@ -747,6 +810,7 @@ class YouTubeOwnedAnalyticsProvider:
             discover_uploads,
             refresh_channel_statistics,
             channel_context,
+            initial_lookback_hours,
         )
         if not self.configured:
             raise CredentialRequiredError(

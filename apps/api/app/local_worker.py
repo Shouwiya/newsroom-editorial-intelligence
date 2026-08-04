@@ -69,6 +69,7 @@ def _provider_for_job(
         max_attempts=settings.provider_max_attempts,
         backoff_base_seconds=settings.provider_backoff_base_seconds,
         backoff_max_seconds=settings.provider_backoff_max_seconds,
+        initial_lookback_hours=settings.initial_collection_lookback_hours,
     )
 
 
@@ -173,6 +174,13 @@ async def execute_collection_job(
                 if isinstance(raw_refresh_video_ids, list)
                 else None
             )
+            raw_initial_lookback_hours = scope.get("initial_lookback_hours")
+            initial_lookback_hours = (
+                raw_initial_lookback_hours
+                if isinstance(raw_initial_lookback_hours, int)
+                and not isinstance(raw_initial_lookback_hours, bool)
+                else None
+            )
             raw_quota_class = scope.get("quota_class")
             quota_class = (
                 cast(QuotaClass, raw_quota_class)
@@ -209,6 +217,7 @@ async def execute_collection_job(
                     discover_uploads=discover_uploads,
                     refresh_channel_statistics=refresh_channel_statistics,
                     refresh_video_ids=refresh_video_ids,
+                    initial_lookback_hours=initial_lookback_hours,
                     quota_class=quota_class,
                 )
             except Exception as exc:

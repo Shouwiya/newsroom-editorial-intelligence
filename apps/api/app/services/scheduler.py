@@ -150,11 +150,19 @@ def _due_for_slot(
 def _estimated_quota_cost(
     channel: Channel,
     *,
+    settings: Settings,
     discover_uploads: bool,
     refresh_channel_statistics: bool,
     refresh_video_ids: list[str],
 ) -> int:
-    playlist_pages = playlist_page_budget(channel.collector_cursor) if discover_uploads else 0
+    playlist_pages = (
+        playlist_page_budget(
+            channel.collector_cursor,
+            initial_lookback_hours=settings.initial_collection_lookback_hours,
+        )
+        if discover_uploads
+        else 0
+    )
     channel_lookup_cost = int(
         refresh_channel_statistics or (discover_uploads and not channel.uploads_playlist_id)
     )
@@ -201,6 +209,7 @@ def due_collection_for_channel(
     estimated_cost = (
         _estimated_quota_cost(
             channel,
+            settings=settings,
             discover_uploads=discover_uploads,
             refresh_channel_statistics=refresh_channel_statistics,
             refresh_video_ids=refresh_video_ids,

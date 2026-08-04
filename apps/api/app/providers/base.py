@@ -85,4 +85,5 @@ class Provider(Protocol):
         discover_uploads: bool = True,
         refresh_channel_statistics: bool = True,
         channel_context: ChannelData | None = None,
+        initial_lookback_hours: int | None = None,
     ) -> CollectionBatch: ...

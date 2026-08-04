@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.config import Settings
@@ -241,6 +241,7 @@ def due_public_video_refresh_ids(
         select(
             Video.youtube_video_id,
             Video.published_at,
+            Video.event_state,
             Video.source_audit,
             Video.provenance,
             latest_snapshot.c.last_observed_at,
@@ -254,10 +255,14 @@ def due_public_video_refresh_ids(
         .where(
             Video.channel_id == channel.id,
             Video.availability_status == AvailabilityStatus.AVAILABLE,
+            or_(
+                Video.published_at
+                >= observed_now - timedelta(hours=settings.active_video_observation_hours),
+                Video.event_state.in_((EventState.UPCOMING, EventState.IN_PROGRESS)),
+            ),
         )
-        # Work from the least recently observed records, not merely the newest
-        # uploads. This keeps the bounded candidate scan fair to the long tail
-        # instead of permanently starving old videos behind a large catalog.
+        # Within the active observation horizon, work from the least recently
+        # observed records so the bounded scan stays fair across recent uploads.
         .order_by(
             latest_valid_snapshot.c.last_valid_observed_at.asc().nulls_first(),
             Video.published_at.desc(),
@@ -269,6 +274,7 @@ def due_public_video_refresh_ids(
     for (
         youtube_video_id,
         published_at,
+        event_state,
         source_audit,
         provenance,
         last_observed_at,
@@ -278,16 +284,13 @@ def due_public_video_refresh_ids(
             0.0,
             (observed_now - ensure_utc(published_at)).total_seconds() / 3600,
         )
-        if age_hours < 6:
+        lifecycle_active = event_state in {EventState.UPCOMING, EventState.IN_PROGRESS}
+        if lifecycle_active or age_hours < 6:
             interval_minutes = settings.new_video_refresh_minutes
         elif age_hours < 24:
             interval_minutes = settings.video_refresh_6_24_minutes
-        elif age_hours < 24 * 3:
-            interval_minutes = settings.video_refresh_1_3d_minutes
-        elif age_hours < 24 * 14:
-            interval_minutes = settings.video_refresh_3_14d_minutes
         else:
-            interval_minutes = settings.older_video_refresh_minutes
+            interval_minutes = settings.video_refresh_1_3d_minutes
         classification_stale = (
             provenance == Provenance.YOUTUBE_PUBLIC
             and classification_version(source_audit) != VIDEO_FORMAT_CLASSIFICATION_VERSION
@@ -875,6 +878,7 @@ async def collect_channel(
     refresh_channel_statistics: bool | None = None,
     refresh_video_ids: list[str] | None = None,
     quota_class: QuotaClass | None = None,
+    initial_lookback_hours: int | None = None,
 ) -> CollectionJob:
     existing = session.scalar(
         select(CollectionJob).where(
@@ -982,7 +986,16 @@ async def collect_channel(
         )
         if hasattr(provider, "quota"):
             playlist_pages = (
-                playlist_page_budget(channel.collector_cursor) if should_discover_uploads else 0
+                playlist_page_budget(
+                    None if initial_lookback_hours is not None else channel.collector_cursor,
+                    initial_lookback_hours=(
+                        initial_lookback_hours
+                        if initial_lookback_hours is not None
+                        else settings.initial_collection_lookback_hours
+                    ),
+                )
+                if should_discover_uploads
+                else 0
             )
             channel_lookup_cost = int(
                 should_refresh_channel_statistics
@@ -1042,6 +1055,8 @@ async def collect_channel(
             collect_arguments["refresh_channel_statistics"] = should_refresh_channel_statistics
         if accepts_collection_scope or "channel_context" in collect_parameters:
             collect_arguments["channel_context"] = channel_context
+        if accepts_collection_scope or "initial_lookback_hours" in collect_parameters:
+            collect_arguments["initial_lookback_hours"] = initial_lookback_hours
         batch = await _await_with_lock_renewal(
             provider.collect(**collect_arguments),  # type: ignore[arg-type]
             handle=lock_handle,

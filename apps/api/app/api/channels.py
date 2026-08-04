@@ -381,6 +381,12 @@ def refresh_channel(
     ],
 ) -> object:
     channel = get_channel_for_org(db, editor.organization_id, channel_id)
+    if payload.historical_lookback_hours is not None and editor.role != Role.ADMINISTRATOR:
+        raise AppError(
+            "historical_collection_forbidden",
+            "Only an administrator can request a longer historical import.",
+            status_code=403,
+        )
     provider = provider_for(
         session=db,
         settings=request.app.state.settings,
@@ -395,6 +401,7 @@ def refresh_channel(
         provider_name=provider.name,
         requested_priority=payload.priority,
         correlation_id=request.state.correlation_id,
+        historical_lookback_hours=payload.historical_lookback_hours,
     )
     response.status_code = 202 if decision.outcome == "accepted" else 200
     return decision.job

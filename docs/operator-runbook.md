@@ -58,6 +58,31 @@ records the reset boundary and defers non-critical work.
 `alembic current` must report `20260804_0011 (head)`. Only run `seed-demo` in
 an explicit `DEMO_MODE=true` evaluation environment.
 
+## Guarded collection-data reset
+
+The reset command never deletes or replaces the SQLite file. Stop every worker
+and scheduler, confirm no collection request is running, create and integrity-
+check an online SQLite backup, and then run the dry-run from `apps/api`:
+
+```powershell
+python -m app.cli reset-collection-data --dry-run --expected-database-path "D:\Omar version of gormet news\data\gnn-editorial.sqlite3"
+```
+
+Review every delete/update/preserved count. Execution requires the same exact
+path plus `--execute --confirm RESET-COLLECTION-DATA`. It deletes only public
+collection-derived videos and dependent observations/assignments, automatic
+review items, collection jobs, derived recommendations/topics/reports, public
+channel snapshots, expired leases, and transient service heartbeats. It resets
+public channel cursors/freshness so the next collection uses the configured
+24-hour initial window. Organizations, users, configured channels, Program
+Registry data, settings, OAuth configuration, audit logs, quota aggregates, and
+the per-request quota ledger are preserved. Quota requests formerly linked to
+deleted jobs are retained with a null job reference.
+
+The command refuses execution while a collection job is running or an
+unexpired operational lease exists. Never use the permanent database for reset
+tests; the automated suite uses an isolated temporary database.
+
 Owned Analytics is a separate manual operation after an administrator
 completes OAuth. Use **Collect owned analytics now** in Settings for the
 default bounds or invoke:

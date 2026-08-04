@@ -3,8 +3,10 @@ from __future__ import annotations
 import argparse
 import asyncio
 import getpass
+import json
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from pathlib import Path
 
 from sqlalchemy import or_, select
 
@@ -17,6 +19,11 @@ from app.models import Channel, Organization, User
 from app.security import hash_password, verify_password
 from app.seed import seed_database
 from app.services.collection import collect_channel
+from app.services.collection_reset import (
+    RESET_CONFIRMATION,
+    build_collection_reset_plan,
+    execute_collection_reset,
+)
 from app.services.reports import generate_report
 
 
@@ -53,7 +60,34 @@ def _parser() -> argparse.ArgumentParser:
         choices=[tier.value for tier in PriorityTier],
         help="Optionally collect only channels in one priority tier.",
     )
+    reset_collection = commands.add_parser(
+        "reset-collection-data",
+        help="Dry-run or execute the guarded public YouTube collection-data reset.",
+    )
+    reset_mode = reset_collection.add_mutually_exclusive_group(required=True)
+    reset_mode.add_argument("--dry-run", action="store_true")
+    reset_mode.add_argument("--execute", action="store_true")
+    reset_collection.add_argument("--expected-database-path", required=True)
+    reset_collection.add_argument("--confirm")
     return parser
+
+
+def _verified_sqlite_path(database_url: str, expected_path: str) -> Path:
+    if not database_url.startswith("sqlite:///") or ":memory:" in database_url:
+        raise SystemExit("Collection reset is available only for a file-backed SQLite database.")
+    configured = Path(database_url.removeprefix("sqlite:///"))
+    if not configured.is_absolute():
+        configured = Path.cwd() / configured
+    configured = configured.resolve()
+    expected = Path(expected_path).resolve()
+    if configured != expected:
+        raise SystemExit(
+            "Database path mismatch: "
+            f"configured '{configured}' does not equal expected '{expected}'."
+        )
+    if not configured.is_file():
+        raise SystemExit(f"Configured database does not exist: '{configured}'.")
+    return configured
 
 
 def _create_admin(database: Database, *, email: str, name: str, organization_slug: str) -> None:
@@ -155,6 +189,34 @@ def main(argv: Sequence[str] | None = None) -> None:
     arguments = _parser().parse_args(argv)
     settings = get_settings()
     database = Database(settings.database_url)
+    if arguments.command == "reset-collection-data":
+        database_path = _verified_sqlite_path(
+            settings.database_url,
+            arguments.expected_database_path,
+        )
+        with database.session() as session:
+            if arguments.dry_run:
+                plan = build_collection_reset_plan(session)
+                payload = {
+                    "mode": "dry-run",
+                    "database_path": str(database_path),
+                    **plan.as_dict(),
+                }
+            else:
+                if arguments.confirm != RESET_CONFIRMATION:
+                    raise SystemExit(f"Execution requires --confirm {RESET_CONFIRMATION}.")
+                plan = execute_collection_reset(
+                    session,
+                    confirmation=arguments.confirm,
+                )
+                session.commit()
+                payload = {
+                    "mode": "executed",
+                    "database_path": str(database_path),
+                    **plan.as_dict(),
+                }
+        print(json.dumps(payload, indent=2, sort_keys=True))
+        return
     if arguments.command in {"seed", "bootstrap", "seed-demo"}:
         if arguments.command == "seed-demo" and not settings.demo_mode:
             raise SystemExit("seed-demo requires DEMO_MODE=true.")

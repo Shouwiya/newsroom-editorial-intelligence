@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import func, select
 
-from app.enums import AvailabilityStatus, JobStatus, Provenance, Role
+from app.enums import AvailabilityStatus, EventState, JobStatus, Provenance, Role
 from app.local_worker import run_local_worker_cycle
 from app.models import (
     Channel,
@@ -487,7 +487,7 @@ def test_public_refresh_scheduler_uses_video_age_tiers(
             now=now,
         )
 
-    assert due_ids == ["new-due", "day-two-due", "older-due"]
+    assert due_ids == ["new-due", "day-two-due"]
 
 
 def test_public_refresh_scheduler_prioritizes_classification_backfill(
@@ -510,7 +510,7 @@ def test_public_refresh_scheduler_prioritizes_classification_backfill(
             title="Previously collected video",
             description="",
             tags=[],
-            published_at=now - timedelta(days=7),
+            published_at=now - timedelta(days=1),
             duration_seconds=120,
             thumbnails={},
             metadata_hash="a" * 64,
@@ -523,7 +523,7 @@ def test_public_refresh_scheduler_prioritizes_classification_backfill(
             title="Current classification",
             description="",
             tags=[],
-            published_at=now - timedelta(days=7),
+            published_at=now - timedelta(days=1),
             duration_seconds=120,
             thumbnails={},
             metadata_hash="b" * 64,
@@ -556,7 +556,7 @@ def test_public_refresh_scheduler_prioritizes_classification_backfill(
     assert due_ids == ["stale-classification"]
 
 
-def test_public_refresh_scheduler_does_not_starve_old_catalog_records(
+def test_public_refresh_scheduler_keeps_active_lifecycle_events_due(
     harness: AppHarness,
 ) -> None:
     now = datetime(2026, 7, 30, 12, tzinfo=UTC)
@@ -605,6 +605,7 @@ def test_public_refresh_scheduler_does_not_starve_old_catalog_records(
             description="",
             tags=[],
             published_at=now - timedelta(days=365),
+            event_state=EventState.UPCOMING,
             duration_seconds=60,
             thumbnails={},
             metadata_hash="f" * 64,

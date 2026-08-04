@@ -163,6 +163,7 @@ class ChannelRefreshRequest(StrictModel):
     provider: str = Field(default="auto", pattern="^(auto|demo|youtube_official)$")
     priority: str = Field(default="standard", pattern="^(low|standard|high)$")
     idempotency_key: str | None = Field(default=None, min_length=8, max_length=200)
+    historical_lookback_hours: int | None = Field(default=None, ge=25, le=24 * 30)
 
 
 class ChannelPublic(ORMModel):

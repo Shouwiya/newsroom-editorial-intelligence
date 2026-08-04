@@ -287,6 +287,7 @@ def _estimated_cost(
     channel: Channel,
     provider_name: str,
     now: datetime,
+    historical_lookback_hours: int | None = None,
 ) -> tuple[int, list[str]]:
     # Demo and manual providers never call the public YouTube Data API. Keeping
     # them outside the quota budget is important for onboarding and tests, and
@@ -300,7 +301,14 @@ def _estimated_cost(
         channel=channel,
         now=now,
     )
-    playlist_pages = playlist_page_budget(channel.collector_cursor)
+    playlist_pages = playlist_page_budget(
+        None if historical_lookback_hours is not None else channel.collector_cursor,
+        initial_lookback_hours=(
+            historical_lookback_hours
+            if historical_lookback_hours is not None
+            else settings.initial_collection_lookback_hours
+        ),
+    )
     # One channel lookup, one playlistItems call and at most one videos call per
     # playlist page, plus batches for separately due known videos.
     return (
@@ -330,9 +338,16 @@ def request_manual_refresh(
     requested_priority: str,
     correlation_id: str,
     now: datetime | None = None,
+    historical_lookback_hours: int | None = None,
 ) -> ManualRefreshDecision:
     """Enforce all manual-refresh policy before creating one durable queued job."""
     observed_at = ensure_utc(now or datetime.now(UTC))
+    if historical_lookback_hours is not None and actor.role != Role.ADMINISTRATOR:
+        raise AppError(
+            "historical_collection_forbidden",
+            "Only an administrator can request a longer historical import.",
+            status_code=403,
+        )
     if actor.role not in {Role.EDITOR, Role.ADMINISTRATOR}:
         _reject(
             session,
@@ -359,6 +374,7 @@ def request_manual_refresh(
         channel=channel,
         provider_name=provider_name,
         now=observed_at,
+        historical_lookback_hours=historical_lookback_hours,
     )
 
     active_job = session.scalar(
@@ -524,6 +540,7 @@ def request_manual_refresh(
             "discover_uploads": True,
             "refresh_channel_statistics": True,
             "refresh_video_ids": refresh_video_ids,
+            "initial_lookback_hours": historical_lookback_hours,
             "quota_class": quota_class,
             "manual_request_token": request_token,
             "requested_at": observed_at.isoformat(),

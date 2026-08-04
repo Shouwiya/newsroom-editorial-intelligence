@@ -56,6 +56,47 @@ def test_viewer_cannot_request_manual_collection(harness: AppHarness) -> None:
         assert session.scalar(select(func.count(YouTubeQuotaRequest.id))) == 0
 
 
+def test_only_administrator_can_queue_longer_historical_import(
+    harness: AppHarness,
+) -> None:
+    harness.settings.youtube_daily_quota = 1_000
+    with harness.session() as session:
+        organization = create_organization(session, slug="historical-import")
+        create_user(
+            session,
+            organization,
+            email="historical-admin@example.test",
+            role=Role.ADMINISTRATOR,
+        )
+        create_user(
+            session,
+            organization,
+            email="historical-editor@example.test",
+            role=Role.EDITOR,
+        )
+        channel = _public_channel(session, organization, "HISTORICAL")
+        session.commit()
+        channel_id = channel.id
+
+    editor_csrf = login(harness.client, "historical-editor@example.test")
+    forbidden = harness.client.post(
+        f"/api/channels/{channel_id}/refresh",
+        json={"historical_lookback_hours": 168},
+        headers={"X-CSRF-Token": editor_csrf},
+    )
+    assert forbidden.status_code == 403
+
+    admin_csrf = login(harness.client, "historical-admin@example.test")
+    accepted = harness.client.post(
+        f"/api/channels/{channel_id}/refresh",
+        json={"historical_lookback_hours": 168},
+        headers={"X-CSRF-Token": admin_csrf},
+    )
+    assert accepted.status_code == 202, accepted.text
+    scope = accepted.json()["result"]["collection_scope"]
+    assert scope["initial_lookback_hours"] == 168
+
+
 def test_repeated_editor_clicks_join_one_organization_job(
     harness: AppHarness,
 ) -> None:

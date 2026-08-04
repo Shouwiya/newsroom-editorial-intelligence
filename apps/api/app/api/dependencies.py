@@ -47,6 +47,7 @@ def provider_for(
     return YouTubeOfficialProvider(
         api_key=settings.youtube_api_key,
         quota=QuotaService(session, settings),
+        initial_lookback_hours=settings.initial_collection_lookback_hours,
     )
 
 

@@ -153,6 +153,24 @@ class Settings(BaseSettings):
         ),
     )
     discovery_interval_minutes: int = Field(default=15, ge=1, le=1440)
+    initial_collection_lookback_hours: int = Field(
+        default=24,
+        ge=1,
+        le=24 * 30,
+        validation_alias=AliasChoices(
+            "INITIAL_COLLECTION_LOOKBACK_HOURS",
+            "GNN_INITIAL_COLLECTION_LOOKBACK_HOURS",
+        ),
+    )
+    active_video_observation_hours: int = Field(
+        default=48,
+        ge=1,
+        le=24 * 30,
+        validation_alias=AliasChoices(
+            "ACTIVE_VIDEO_OBSERVATION_HOURS",
+            "GNN_ACTIVE_VIDEO_OBSERVATION_HOURS",
+        ),
+    )
     new_video_refresh_minutes: int = Field(default=15, ge=1, le=360)
     video_refresh_6_24_minutes: int = Field(default=30, ge=1, le=720)
     video_refresh_1_3d_minutes: int = Field(default=120, ge=1, le=2_880)

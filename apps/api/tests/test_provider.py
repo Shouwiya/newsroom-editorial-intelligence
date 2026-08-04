@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime, timedelta
 
 import httpx
 
@@ -9,6 +10,10 @@ from app.providers.youtube import YouTubeOfficialProvider, playlist_page_budget
 from app.services.quota import QuotaService
 
 from .conftest import AppHarness
+
+
+def _youtube_time(value: datetime) -> str:
+    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
 def test_official_provider_uses_playlist_and_batched_video_endpoints(
@@ -107,6 +112,100 @@ def test_official_provider_uses_playlist_and_batched_video_endpoints(
             }
             assert batch.next_cursor == "video:video-1"
             assert "search.list" not in batch.endpoint_usage
+
+    asyncio.run(run())
+
+
+def test_initial_collection_stops_at_cutoff_and_does_not_fetch_old_details(
+    harness: AppHarness,
+) -> None:
+    now = datetime.now(UTC).replace(microsecond=0)
+    requested_page_tokens: list[str | None] = []
+    detail_ids: list[str] = []
+
+    def playlist_item(video_id: str, published_at: datetime) -> dict[str, object]:
+        published = _youtube_time(published_at)
+        return {
+            "snippet": {
+                "title": video_id,
+                "description": "",
+                "publishedAt": published,
+                "thumbnails": {},
+            },
+            "contentDetails": {"videoId": video_id, "videoPublishedAt": published},
+        }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/channels"):
+            return httpx.Response(
+                200,
+                json={
+                    "items": [
+                        {
+                            "id": "UC_CUTOFF",
+                            "snippet": {"title": "Cutoff channel"},
+                            "contentDetails": {"relatedPlaylists": {"uploads": "UU_CUTOFF"}},
+                            "statistics": {},
+                        }
+                    ]
+                },
+            )
+        if request.url.path.endswith("/playlistItems"):
+            requested_page_tokens.append(request.url.params.get("pageToken"))
+            return httpx.Response(
+                200,
+                json={
+                    "nextPageToken": "must-not-be-requested",
+                    "items": [
+                        playlist_item("recent-video", now - timedelta(hours=1)),
+                        playlist_item("old-video", now - timedelta(hours=25)),
+                    ],
+                },
+            )
+        if request.url.path.endswith("/videos"):
+            detail_ids.extend(request.url.params["id"].split(","))
+            return httpx.Response(
+                200,
+                json={
+                    "items": [
+                        {
+                            "id": "recent-video",
+                            "snippet": {
+                                "title": "Recent video",
+                                "description": "",
+                                "publishedAt": _youtube_time(now - timedelta(hours=1)),
+                                "thumbnails": {},
+                                "liveBroadcastContent": "none",
+                            },
+                            "contentDetails": {"duration": "PT2M"},
+                            "statistics": {"viewCount": "10"},
+                            "status": {"uploadStatus": "processed", "privacyStatus": "public"},
+                        }
+                    ]
+                },
+            )
+        return httpx.Response(404)
+
+    async def run() -> None:
+        with harness.session() as session:
+            quota = QuotaService(session, harness.settings)
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+                batch = await YouTubeOfficialProvider(
+                    api_key="test-key",
+                    quota=quota,
+                    client=client,
+                    initial_lookback_hours=24,
+                ).collect(
+                    youtube_channel_id="UC_CUTOFF",
+                    uploads_playlist_id=None,
+                    cursor=None,
+                )
+
+        assert requested_page_tokens == [None]
+        assert detail_ids == ["recent-video"]
+        assert [video.youtube_video_id for video in batch.videos] == ["recent-video"]
+        assert batch.next_cursor == "video:recent-video"
+        assert batch.videos[0].raw_audit["discovery"]["initial_cutoff"] is not None
 
     asyncio.run(run())
 
