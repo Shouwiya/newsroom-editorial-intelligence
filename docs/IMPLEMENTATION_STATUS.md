@@ -19,7 +19,8 @@ Branch: `feature/reporting-intelligence-roadmap`
 - [x] Phase 5: add ordered deterministic video-to-program matching, manual correction,
   provenance/history, registry-rule management, collection integration, UI, and tests.
 - [ ] Phase 6+: continue only after earlier phases pass full quality gates.
-- [ ] Run temporary Alembic upgrade/check, backend/frontend quality gates, start commands, and clean-status verification.
+- [x] Run temporary Alembic upgrade/check and backend/frontend quality gates.
+- [ ] Reconfirm start commands and clean status at final handoff.
 
 ## Phase 1 verification
 
@@ -115,6 +116,9 @@ Phase 4 milestone commit: `151f3a4 Add audited program registry`.
   downgraded to `20260804_0007`, re-upgraded, and passed `alembic check` again.
 - The permanent SQLite database was not opened or changed.
 
-Exact next step: run all backend and frontend quality gates for the Phase 5 milestone, commit
-it, then start Phase 6 with a generic audited review-item model that reuses unresolved match
-and live-event evidence without mutating canonical registry data automatically.
+Phase 5 milestone commit: `da2daee Add deterministic program matching`.
+
+Repository-wide Ruff formatter cleanup: `90c2750 Apply backend formatter`.
+
+Exact next step: start Phase 6 with a generic audited review-item model that reuses unresolved
+match and live-event evidence without mutating canonical registry data automatically.
