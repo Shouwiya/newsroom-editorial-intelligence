@@ -17,9 +17,13 @@ from app.enums import (
 from app.models import (
     Channel,
     DerivedVideoMetric,
+    Program,
+    ProgramAlias,
     Video,
+    VideoProgramMatch,
     VideoStatisticSnapshot,
 )
+from app.search import normalize_search_text
 
 from .conftest import AppHarness, create_organization, create_user, login
 
@@ -30,6 +34,12 @@ def _replace_cursor_payload(cursor: str, **changes: object) -> str:
     payload.update(changes)
     encoded = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode()
     return base64.urlsafe_b64encode(encoded).decode().rstrip("=")
+
+
+def test_search_normalization_is_nfkc_casefolded_and_punctuation_safe() -> None:
+    assert normalize_search_text("  ＬＩＶＥ — Leader’s   نقطۂ، نظر  ") == (
+        "live leader s نقطۂ نظر"
+    )
 
 
 def _seed_video_explorer(
@@ -241,6 +251,172 @@ def _seed_video_explorer(
         }
     login(harness.client, "video-explorer@example.test")
     return identifiers
+
+
+def _seed_search_records(harness: AppHarness) -> dict[str, str]:
+    now = datetime.now(UTC)
+    with harness.session() as session:
+        organization = create_organization(session, slug="video-search")
+        create_user(
+            session,
+            organization,
+            email="video-search@example.test",
+            role=Role.EDITOR,
+        )
+        alpha = Channel(
+            organization_id=organization.id,
+            youtube_channel_id="UC_SEARCH_ALPHA",
+            name="Alpha—News",
+            kind=ChannelKind.COMPETITOR,
+            priority=PriorityTier.HIGH,
+            synthetic=True,
+            provenance=Provenance.DEMO,
+        )
+        beta = Channel(
+            organization_id=organization.id,
+            youtube_channel_id="UC_SEARCH_BETA",
+            name="Beta News",
+            kind=ChannelKind.COMPETITOR,
+            priority=PriorityTier.STANDARD,
+            synthetic=True,
+            provenance=Provenance.DEMO,
+        )
+        session.add_all([alpha, beta])
+        session.flush()
+
+        definitions = (
+            ("upper", alpha, "YT-LIVE-EXACT", "LIVE — پاکستان کی تازہ خبریں", 1),
+            ("lower", beta, "yt-live-lower", "live: Punjab update", 2),
+            ("punctuation", alpha, "yt-punctuation", "Election—2026: update", 3),
+            ("apostrophe", alpha, "yt-apostrophe", "Leader’s briefing", 4),
+            ("program", alpha, "yt-program", "Evening newsroom briefing", 5),
+            ("unrelated", beta, "yt-unrelated", "Morning weather update", 6),
+        )
+        videos: dict[str, Video] = {}
+        for key, channel, youtube_id, title, age_hours in definitions:
+            video = Video(
+                channel_id=channel.id,
+                youtube_video_id=youtube_id,
+                title=title,
+                description="Search coverage fixture",
+                tags=[],
+                published_at=now - timedelta(hours=age_hours),
+                duration_seconds=120,
+                thumbnails={},
+                video_type=VideoType.STANDARD,
+                metadata_hash=key.ljust(64, "s"),
+                source_audit={},
+                synthetic=True,
+                provenance=Provenance.DEMO,
+            )
+            session.add(video)
+            session.flush()
+            videos[key] = video
+
+        program = Program(
+            organization_id=organization.id,
+            channel_id=alpha.id,
+            canonical_name="Nadeem-Malik Live",
+            normalized_name="nadeem-malik live",
+            is_active=True,
+        )
+        program.aliases = [
+            ProgramAlias(
+                alias="نقطۂ، نظر",
+                normalized_alias="نقطۂ، نظر",
+                language="ur",
+            )
+        ]
+        session.add(program)
+        session.flush()
+        session.add(
+            VideoProgramMatch(
+                video_id=videos["program"].id,
+                program_id=program.id,
+                method="approved_rule",
+                confidence=0.9,
+                evidence={"rule": "search-fixture"},
+                review_status="auto_matched",
+                matched_at=now,
+            )
+        )
+        session.commit()
+        identifiers = {
+            "alpha": alpha.id,
+            "beta": beta.id,
+            **{key: video.id for key, video in videos.items()},
+        }
+    login(harness.client, "video-search@example.test")
+    return identifiers
+
+
+def test_search_normalizes_case_mixed_urdu_punctuation_and_apostrophes(
+    harness: AppHarness,
+) -> None:
+    identifiers = _seed_search_records(harness)
+
+    live = harness.client.get("/api/videos", params={"q": "live"})
+    assert live.status_code == 200, live.text
+    assert [item["id"] for item in live.json()["items"]] == [
+        identifiers["upper"],
+        identifiers["lower"],
+        identifiers["program"],
+    ]
+
+    checks = {
+        "پاکستان کی تازہ": "upper",
+        "Election 2026": "punctuation",
+        "Leader's briefing": "apostrophe",
+        "Alpha News": "upper",
+        "NADEEM MALIK": "program",
+        "نقطۂ نظر": "program",
+    }
+    for query, expected in checks.items():
+        response = harness.client.get("/api/videos", params={"q": query})
+        assert response.status_code == 200, response.text
+        ids = [item["id"] for item in response.json()["items"]]
+        assert identifiers[expected] in ids, query
+
+    description_only = harness.client.get("/api/videos", params={"q": "Search coverage fixture"})
+    assert description_only.status_code == 200, description_only.text
+    assert description_only.json()["items"] == []
+
+
+def test_search_exact_video_id_filters_pagination_and_clear(
+    harness: AppHarness,
+) -> None:
+    identifiers = _seed_search_records(harness)
+
+    exact = harness.client.get("/api/videos", params={"q": "YT-LIVE-EXACT"})
+    assert exact.status_code == 200, exact.text
+    assert [item["id"] for item in exact.json()["items"]] == [identifiers["upper"]]
+
+    filtered = harness.client.get(
+        "/api/videos",
+        params={"q": "live", "channels": identifiers["alpha"]},
+    )
+    assert filtered.status_code == 200, filtered.text
+    assert [item["id"] for item in filtered.json()["items"]] == [
+        identifiers["upper"],
+        identifiers["program"],
+    ]
+
+    first = harness.client.get("/api/videos", params={"q": "live", "limit": 1})
+    assert first.status_code == 200, first.text
+    first_page = first.json()
+    assert first_page["total"] == 3
+    assert first_page["next_cursor"]
+    second = harness.client.get(
+        "/api/videos",
+        params={"q": "live", "limit": 1, "cursor": first_page["next_cursor"]},
+    )
+    assert second.status_code == 200, second.text
+    assert second.json()["total"] == 3
+    assert second.json()["items"][0]["id"] != first_page["items"][0]["id"]
+
+    cleared = harness.client.get("/api/videos")
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["total"] == 6
 
 
 def test_last_48_hours_and_publication_sorts(harness: AppHarness) -> None:

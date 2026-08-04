@@ -12,7 +12,7 @@ from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, Request, Response
-from sqlalchemy import String, and_, case, cast, func, or_, select
+from sqlalchemy import String, and_, case, cast, false, func, or_, select
 from sqlalchemy.orm import aliased, selectinload
 from sqlalchemy.sql import Select
 
@@ -34,9 +34,12 @@ from app.models import (
     DerivedVideoMetric,
     EditorialNote,
     OwnedAnalyticsSnapshot,
+    Program,
+    ProgramAlias,
     Topic,
     User,
     Video,
+    VideoProgramMatch,
     VideoStatisticSnapshot,
     VideoTopic,
 )
@@ -50,6 +53,7 @@ from app.schemas import (
     MetricPublic,
     SnapshotPublic,
 )
+from app.search import normalize_search_text
 from app.security import CurrentUser, require_csrf, require_minimum_role
 from app.services.collection import organization_live_derivation_allowed
 from app.services.collection_freshness import collection_freshness_summary
@@ -422,29 +426,56 @@ def _video_statement(
         statement = statement.where(Video.provenance == provenance)
     if synthetic is not None:
         statement = statement.where(Video.synthetic == synthetic)
-    if q:
-        pattern = f"%{q.strip()}%"
+    query = q.strip() if q else ""
+    if query:
+        normalized_query = normalize_search_text(query)
         topic_search = (
             select(VideoTopic.id)
             .join(Topic, Topic.id == VideoTopic.topic_id)
             .where(
                 VideoTopic.video_id == Video.id,
                 or_(
-                    Topic.canonical_label.ilike(pattern),
-                    cast(Topic.alternate_labels, String).ilike(pattern),
-                    cast(Topic.named_entities, String).ilike(pattern),
+                    Topic.canonical_label.icontains(query, autoescape=True),
+                    cast(Topic.alternate_labels, String).icontains(query, autoescape=True),
+                    cast(Topic.named_entities, String).icontains(query, autoescape=True),
                 ),
             )
             .exists()
         )
         if not live_topic_derivation_allowed:
             topic_search = topic_search.where(Video.provenance.in_(SAFE_DERIVED_PROVENANCE))
+        program_search = (
+            select(VideoProgramMatch.id)
+            .join(Program, Program.id == VideoProgramMatch.program_id)
+            .outerjoin(ProgramAlias, ProgramAlias.program_id == Program.id)
+            .where(
+                VideoProgramMatch.video_id == Video.id,
+                Program.organization_id == organization_id,
+                or_(
+                    Program.search_name_normalized.contains(normalized_query, autoescape=True),
+                    ProgramAlias.search_alias_normalized.contains(
+                        normalized_query, autoescape=True
+                    ),
+                ),
+            )
+            .exists()
+        )
+        normalized_text_search = (
+            or_(
+                Video.search_title_normalized.contains(normalized_query, autoescape=True),
+                Channel.search_name_normalized.contains(normalized_query, autoescape=True),
+                program_search,
+            )
+            if normalized_query
+            else false()
+        )
         statement = statement.where(
             or_(
-                Video.title.ilike(pattern),
-                Video.description.ilike(pattern),
-                Channel.name.ilike(pattern),
-                Channel.handle.ilike(pattern),
+                Video.id == query,
+                Video.youtube_video_id == query,
+                normalized_text_search,
+                Channel.handle.icontains(query, autoescape=True),
+                Channel.youtube_channel_id == query,
                 topic_search,
             )
         )

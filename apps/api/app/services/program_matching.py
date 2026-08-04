@@ -21,6 +21,7 @@ from app.models import (
     VideoProgramMatchHistory,
 )
 from app.schemas import ProgramMatchRuleCreate
+from app.search import normalize_search_text
 from app.services.review_queue import sync_video_review_items
 
 
@@ -34,12 +35,7 @@ class MatchDecision:
 
 
 def normalize_match_text(value: str) -> str:
-    value = unicodedata.normalize("NFKC", value).casefold()
-    characters = [
-        " " if unicodedata.category(character)[0] in {"P", "S", "Z"} else character
-        for character in value
-    ]
-    return " ".join("".join(characters).split())
+    return normalize_search_text(value)
 
 
 def _safe_regex(pattern: str) -> re.Pattern[str]:

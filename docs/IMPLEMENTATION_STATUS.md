@@ -408,3 +408,52 @@ aware tooltip behavior without changing collection or channel configuration.
 Exact next step: implement Milestone 5 deterministic server-side English and
 Urdu search normalization for title, channel, program name, and aliases, while
 preserving all existing filters and pagination semantics.
+
+## New UX brief — Milestone 5 verification
+
+- Diagnosed the misleading live search behavior. SQLite's legacy case handling
+  was not a sufficient multilingual contract, and matching boilerplate YouTube
+  descriptions made `live` return 865 mostly irrelevant records. Search is now
+  limited to the user-facing inventory contract: original title, channel name,
+  assigned approved program name/alias, exact internal or YouTube video ID,
+  channel handle/ID, and policy-permitted topic labels.
+- Added stored comparison text for video titles, channel names, program names,
+  and program aliases. It uses Unicode NFKC, case folding, punctuation/symbol/
+  separator normalization, and collapsed whitespace. Source titles and all
+  other display text remain byte-for-byte unchanged by search.
+- Search remains a server-side substring query and composes with existing
+  channel, time, format, provenance, policy, sorting, export, and cursor
+  pagination behavior. User wildcard characters are escaped rather than being
+  interpreted as SQL wildcard instructions.
+- Added coverage for uppercase and lowercase LIVE, full-width NFKC text, mixed
+  English/Urdu, punctuation, straight/curly apostrophes, channel names,
+  assigned program canonical names and aliases, exact video IDs, combined
+  filters, cursor pagination, and clearing the query to restore all results.
+  The complete backend suite passes with 229 tests.
+- A clean temporary SQLite database upgraded through `20260804_0013` and
+  Alembic reported no model drift. Before the permanent schema migration, an
+  online backup was written to
+  `backups/gnn-before-migration-0013-20260805-015847.sqlite3` (103,981,056
+  bytes, SHA-256
+  `5595c32584efdd218e3d5906ff11ad103c5c6ec8027151f0628e488332901419`).
+  Source and backup integrity were `ok`; the backup contained 5 channels, 0
+  programs, 0 program aliases, and 862 videos at revision `20260804_0012`.
+- The worker safely drained the already queued refresh jobs before migration,
+  importing four newly discovered videos. The permanent database is now at
+  `20260804_0013` with 5 channels and 866 videos; all normalized fields are
+  populated, integrity is `ok`, and foreign-key violations are zero. No record
+  was deleted or reset.
+- Authenticated live verification returned 28 results for `live`, all 28 with
+  visibly matching title text, and one exact match for an exact YouTube video
+  ID. These were stored-database queries and made no YouTube provider request.
+  API readiness is 200, the queue is empty, the local worker/scheduler is
+  healthy, and the frontend remains available on port 3000.
+- Canonical verification passed: npm production audit found 0 vulnerabilities,
+  `pip check` found no broken requirements, frontend ESLint/typecheck/build and
+  143 tests passed, backend Ruff/mypy and 229 tests passed, a fresh temporary
+  database upgraded through `20260804_0013` with no drift, Compose validation
+  passed, and Playwright finished with 18 passes and 3 intentional project
+  skips.
+
+Exact next step: implement Milestone 6 Program Registry Simple Mode and
+evidence-backed candidate assistance without silently creating programs.

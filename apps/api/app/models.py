@@ -20,7 +20,7 @@ from sqlalchemy import (
     Time,
     UniqueConstraint,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from app.db import Base
 from app.enums import (
@@ -40,6 +40,7 @@ from app.enums import (
     Role,
     VideoType,
 )
+from app.search import normalize_search_text
 
 
 def new_id() -> str:
@@ -131,6 +132,7 @@ class Channel(TimestampMixin, Base):
     )
     youtube_channel_id: Mapped[str] = mapped_column(String(128), nullable=False)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
+    search_name_normalized: Mapped[str] = mapped_column(Text, nullable=False)
     handle: Mapped[str | None] = mapped_column(String(120))
     thumbnail_url: Mapped[str | None] = mapped_column(String(2048))
     description: Mapped[str | None] = mapped_column(Text)
@@ -179,6 +181,13 @@ class Channel(TimestampMixin, Base):
     snapshots: Mapped[list[ChannelStatisticSnapshot]] = relationship(
         back_populates="channel", cascade="all, delete-orphan"
     )
+
+    @validates("name")
+    def normalize_search_name(self, key: str, value: str) -> str:
+        del key
+        self.search_name_normalized = normalize_search_text(value)
+        return value
+
     programs: Mapped[list[Program]] = relationship(
         back_populates="channel", cascade="all, delete-orphan"
     )
@@ -236,6 +245,7 @@ class Program(TimestampMixin, Base):
     )
     canonical_name: Mapped[str] = mapped_column(String(240), nullable=False)
     normalized_name: Mapped[str] = mapped_column(String(240), nullable=False)
+    search_name_normalized: Mapped[str] = mapped_column(Text, nullable=False)
     official_youtube_playlist_id: Mapped[str | None] = mapped_column(String(128))
     official_youtube_playlist_url: Mapped[str | None] = mapped_column(String(2048))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, index=True)
@@ -264,6 +274,12 @@ class Program(TimestampMixin, Base):
         back_populates="program", cascade="all, delete-orphan"
     )
 
+    @validates("canonical_name")
+    def normalize_search_name(self, key: str, value: str) -> str:
+        del key
+        self.search_name_normalized = normalize_search_text(value)
+        return value
+
 
 class ProgramAlias(TimestampMixin, Base):
     __tablename__ = "program_aliases"
@@ -278,9 +294,16 @@ class ProgramAlias(TimestampMixin, Base):
     )
     alias: Mapped[str] = mapped_column(String(240), nullable=False)
     normalized_alias: Mapped[str] = mapped_column(String(240), nullable=False)
+    search_alias_normalized: Mapped[str] = mapped_column(Text, nullable=False)
     language: Mapped[str | None] = mapped_column(String(24))
 
     program: Mapped[Program] = relationship(back_populates="aliases")
+
+    @validates("alias")
+    def normalize_search_alias(self, key: str, value: str) -> str:
+        del key
+        self.search_alias_normalized = normalize_search_text(value)
+        return value
 
 
 class ProgramHost(TimestampMixin, Base):
@@ -572,6 +595,7 @@ class Video(TimestampMixin, Base):
     )
     youtube_video_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     title: Mapped[str] = mapped_column(String(500), nullable=False)
+    search_title_normalized: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)
     tags: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     category_id: Mapped[str | None] = mapped_column(String(32))
@@ -640,6 +664,12 @@ class Video(TimestampMixin, Base):
     topics: Mapped[list[VideoTopic]] = relationship(
         back_populates="video", cascade="all, delete-orphan"
     )
+
+    @validates("title")
+    def normalize_search_title(self, key: str, value: str) -> str:
+        del key
+        self.search_title_normalized = normalize_search_text(value)
+        return value
 
 
 class CollectionJob(TimestampMixin, Base):
