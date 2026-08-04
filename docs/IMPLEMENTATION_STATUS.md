@@ -13,7 +13,7 @@ Branch: `feature/reporting-intelligence-roadmap`
 
 - [x] Phase 1: separate event type, lifecycle state, and classification source; add admin confirmation, filters, CSV fields, safe backfill, UI, and tests.
 - [x] Phase 2: replace user-facing average views/hour with observation-based 15m/1h/6h/24h/checkpoint metrics and age buckets.
-- [ ] Phase 3: verify/fix the requested mobile workflows at supported widths.
+- [x] Phase 3: verify/fix the currently implemented mobile workflows at supported widths.
 - [ ] Phase 4+: continue only after earlier phases pass full quality gates.
 - [ ] Run temporary Alembic upgrade/check, backend/frontend quality gates, start commands, and clean-status verification.
 
@@ -40,3 +40,22 @@ Phase 1 milestone commit: `2355fc2 Clarify live event types and review provenanc
 
 Exact next step: run the full Phase 2 gates, commit the milestone, then verify the mobile V2
 workflows at the requested viewport widths and fix only demonstrated usability defects.
+
+Phase 2 milestone commit: `6f346b7 Replace hourly averages with observation windows`.
+
+## Phase 3 verification
+
+- Playwright checked 360px, 390px, 430px, 768px, and 1440px across Today, Video Explorer,
+  Competitors, Settings, System Health, and Reports: 2 tests passed.
+- The focused 360px flow covers navigation, 44px touch targets, Video Explorer cards, and
+  video detail without visible page overflow.
+- Fixed long health-diagnostic overflow, constrained service evidence at desktop widths, and
+  excluded closed methodology/raw-data contents from layout.
+- Program Registry and review-queue mobile checks remain dependent on Phases 4 and 6 because
+  those routes do not exist yet.
+- The in-app browser runtime was unavailable, so the repository's Playwright installation was
+  used against an isolated migrated copy of the inactive local database. Demo mode remained
+  disabled and the permanent database was untouched.
+
+Exact next step: run the Phase 3 production build, commit the milestone, then implement the
+Program Registry schema and API before building its management UI.

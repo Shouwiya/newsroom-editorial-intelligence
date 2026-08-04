@@ -307,6 +307,10 @@ describe("Video Explorer list table", () => {
     expect(screen.queryByRole("columnheader", { name: /^Likes/ })).toBeNull();
     expect(screen.getByText("1,234")).toBeVisible();
     expect(screen.getByText("Source correction")).toBeVisible();
+    expect(screen.getByText("1,234").closest("td")).toHaveAttribute(
+      "data-label",
+      "Current views"
+    );
     expect(screen.getByRole("link", { name: /Latest bulletinGNN/ })).toHaveAttribute(
       "href",
       "/videos/video-1?return_to=%2Fvideos%3Fwindow%3D48h%26cursor%3Dopaque"

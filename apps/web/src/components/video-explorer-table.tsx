@@ -384,46 +384,48 @@ export function VideoExplorerTable({
                       </span>
                     </a>
                   </th>
-                  <td>
+                  <td data-label="Published">
                     <span className="stacked-cell">
                       <Timestamp value={video.published_at} fallback="Unknown" />
                       <small>{formatAge(video.age_seconds)} old</small>
                     </span>
                   </td>
-                  <td className="numeric">{metricValue(video.views)}</td>
-                  <td className="numeric">
+                  <td className="numeric" data-label="Current views">
+                    {metricValue(video.views)}
+                  </td>
+                  <td className="numeric" data-label="Recent pace - 15m">
                     <ObservationMetricCell
                       metric={video.observation_metrics?.recent_pace_15m}
                       value={video.recent_pace_15m}
                       rate
                     />
                   </td>
-                  <td className="numeric">
+                  <td className="numeric" data-label="Sustained pace - 1h">
                     <ObservationMetricCell
                       metric={video.observation_metrics?.sustained_pace_1h}
                       value={video.sustained_pace_1h}
                       rate
                     />
                   </td>
-                  <td className="numeric">
+                  <td className="numeric" data-label="Views gained - 6h">
                     <ObservationMetricCell
                       metric={video.observation_metrics?.views_gained_6h}
                       value={video.views_gained_6h}
                     />
                   </td>
-                  <td className="numeric">
+                  <td className="numeric" data-label="Views gained - 24h">
                     <ObservationMetricCell
                       metric={video.observation_metrics?.views_gained_24h}
                       value={video.views_gained_24h}
                     />
                   </td>
-                  <td>
+                  <td data-label="Event type">
                     {video.event_type_label ?? sentenceCase(video.format)}
                     {video.event_type_review_required ? (
                       <span className="table-cell-note">Review required</span>
                     ) : null}
                   </td>
-                  <td>
+                  <td data-label="Last refreshed">
                     <span className="stacked-cell">
                       <span>
                         Statistics last refreshed{" "}
@@ -452,13 +454,13 @@ export function VideoExplorerTable({
                     </span>
                   </td>
                   {shown("likes") ? (
-                    <td className="numeric">{metricValue(video.likes)}</td>
+                    <td className="numeric" data-label="Likes">{metricValue(video.likes)}</td>
                   ) : null}
                   {shown("comments") ? (
-                    <td className="numeric">{metricValue(video.comments)}</td>
+                    <td className="numeric" data-label="Comments">{metricValue(video.comments)}</td>
                   ) : null}
                   {shown("recent_velocity") ? (
-                    <td className="numeric">
+                    <td className="numeric" data-label="Recent velocity">
                       {video.recent_velocity === null ||
                       video.recent_velocity === undefined
                         ? "Not available"
@@ -466,7 +468,7 @@ export function VideoExplorerTable({
                     </td>
                   ) : null}
                   {shown("relative_performance") ? (
-                    <td>
+                    <td data-label="Relative performance">
                       {video.relative_performance === null ||
                       video.relative_performance === undefined
                         ? "Not available"
@@ -474,10 +476,10 @@ export function VideoExplorerTable({
                     </td>
                   ) : null}
                   {shown("momentum") ? (
-                    <td>{sentenceCase(video.momentum ?? "insufficient_data")}</td>
+                    <td data-label="Momentum">{sentenceCase(video.momentum ?? "insufficient_data")}</td>
                   ) : null}
                   {shown("topic") ? (
-                    <td>{video.topic ?? "Unclassified"}</td>
+                    <td data-label="Topic">{video.topic ?? "Unclassified"}</td>
                   ) : null}
                 </tr>
               );

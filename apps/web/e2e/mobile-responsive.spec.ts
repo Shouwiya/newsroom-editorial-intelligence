@@ -11,20 +11,33 @@ async function signIn(page: Page) {
   await expect(page).toHaveURL("/");
 }
 
-async function expectNoPageOverflow(page: Page) {
+async function expectNoPageOverflow(page: Page, context: string) {
   const dimensions = await page.evaluate(() => ({
     viewport: window.innerWidth,
     document: document.documentElement.scrollWidth,
-    body: document.body.scrollWidth
+    offenders: [...document.querySelectorAll<HTMLElement>("body *")]
+      .filter((element) => {
+        if (element.closest(".table-scroll")) return false;
+        const bounds = element.getBoundingClientRect();
+        return bounds.right > window.innerWidth + 1;
+      })
+      .slice(0, 5)
+      .map((element) => ({
+        tag: element.tagName.toLowerCase(),
+        className: element.className,
+        text: element.textContent?.trim().slice(0, 80)
+      }))
   }));
 
-  expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport + 1);
-  expect(dimensions.body).toBeLessThanOrEqual(dimensions.viewport + 1);
+  const evidence = `${context}: ${JSON.stringify(dimensions.offenders)}`;
+  expect(dimensions.document, evidence).toBeLessThanOrEqual(dimensions.viewport + 1);
+  expect(dimensions.offenders, evidence).toEqual([]);
 }
 
 test("core newsroom screens remain usable at the supported phone and tablet widths", async ({
   page
 }, testInfo) => {
+  test.setTimeout(120_000);
   test.skip(
     testInfo.project.name !== "chromium",
     "Exact responsive-width coverage runs once in the desktop Chromium project."
@@ -36,14 +49,21 @@ test("core newsroom screens remain usable at the supported phone and tablet widt
 
   await signIn(page);
 
-  for (const width of [360, 390, 430, 768]) {
+  for (const width of [360, 390, 430, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
 
-    for (const path of ["/", "/videos", "/settings", "/system/health"]) {
+    for (const path of [
+      "/",
+      "/videos",
+      "/competitors",
+      "/settings",
+      "/system/health",
+      "/reports"
+    ]) {
       await page.goto(path);
       await expect(page.getByRole("main")).toBeVisible();
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      await expectNoPageOverflow(page);
+      await expectNoPageOverflow(page, `${path} at ${width}px`);
     }
   }
 });
@@ -76,7 +96,7 @@ test("mobile navigation, filters, and wide data remain touch-accessible", async 
   await expect(page.getByRole("button", { name: /More filters/ })).toBeVisible();
   await expect(
     page.getByText("Swipe horizontally to view more columns", { exact: true }).first()
-  ).toBeVisible();
+  ).toBeHidden();
 
   const tableRegion = page.getByRole("region", { name: "Video Explorer results" });
   await expect(tableRegion).toBeVisible();
@@ -84,6 +104,21 @@ test("mobile navigation, filters, and wide data remain touch-accessible", async 
     clientWidth: element.clientWidth,
     scrollWidth: element.scrollWidth
   }));
-  expect(scrollability.scrollWidth).toBeGreaterThan(scrollability.clientWidth);
-  await expectNoPageOverflow(page);
+  expect(scrollability.scrollWidth).toBeLessThanOrEqual(scrollability.clientWidth + 1);
+  await expect(page.locator(".data-table--video-explorer tbody tr").first()).toBeVisible();
+  await expect(
+    page.locator('.data-table--video-explorer td[data-label="Current views"]').first()
+  ).toBeVisible();
+  for (const control of [menu, page.getByRole("button", { name: /More filters/ })]) {
+    const size = await control.boundingBox();
+    expect(size?.width ?? 0).toBeGreaterThanOrEqual(44);
+    expect(size?.height ?? 0).toBeGreaterThanOrEqual(44);
+  }
+  await expectNoPageOverflow(page, "/videos interaction at 360px");
+
+  await page.locator(".data-table--video-explorer tbody .video-cell").first().click();
+  await expect(page).toHaveURL(/\/videos\/.+/);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Back to Video Explorer results/ })).toBeVisible();
+  await expectNoPageOverflow(page, "/videos/[id] at 360px");
 });
