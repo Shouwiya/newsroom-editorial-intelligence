@@ -25,7 +25,13 @@ from app.models import (
     Video,
 )
 from app.schemas import ModelTrainRequest, SettingsUpdate
-from app.security import CurrentUser, require_csrf, require_minimum_role
+from app.security import (
+    ORGANIZATION_ADMIN_ROLES,
+    CurrentUser,
+    require_any_role,
+    require_csrf,
+    require_minimum_role,
+)
 from app.services.oauth import (
     exchange_authorization_code,
     find_youtube_credential,
@@ -118,6 +124,8 @@ def get_system_status(
         settings,
         organization_id=administrator.organization_id,
     )
+    if administrator.role != Role.PLATFORM_ADMIN:
+        result.pop("quota", None)
     result["collection"] = collection_status(
         db,
         settings,
@@ -137,7 +145,7 @@ def get_collection_status(
         db,
         settings,
         actor=user,
-        include_admin_details=user.role == Role.ADMINISTRATOR,
+        include_admin_details=user.role in ORGANIZATION_ADMIN_ROLES,
     )
 
 
@@ -145,12 +153,12 @@ def get_collection_status(
 def get_quota(
     db: DbSession,
     settings: RequestSettings,
-    administrator: Annotated[
+    platform_administrator: Annotated[
         User,
-        Depends(require_minimum_role(Role.ADMINISTRATOR)),
+        Depends(require_any_role(Role.PLATFORM_ADMIN)),
     ],
 ) -> dict[str, Any]:
-    del administrator
+    del platform_administrator
     status = QuotaService(db, settings).status()
     return {
         "date": status.usage_date.isoformat(),
@@ -215,12 +223,17 @@ def get_quota(
 def get_costs(
     db: DbSession,
     settings: RequestSettings,
-    executive: Annotated[User, Depends(require_minimum_role(Role.EXECUTIVE))],
+    platform_administrator: Annotated[
+        User,
+        Depends(require_any_role(Role.PLATFORM_ADMIN)),
+    ],
 ) -> dict[str, Any]:
     quota = QuotaService(db, settings).status()
     report_count = int(
         db.scalar(
-            select(func.count(Report.id)).where(Report.organization_id == executive.organization_id)
+            select(func.count(Report.id)).where(
+                Report.organization_id == platform_administrator.organization_id
+            )
         )
         or 0
     )
@@ -235,15 +248,15 @@ def get_costs(
                 "category": "YouTube API quota",
                 "current_usage": quota.used_units,
                 "unit": "quota units",
-                "estimated_cost": 0,
+                "estimated_cost": None,
                 "budget": quota.daily_budget,
-                "status": quota.level,
+                "status": "quota_only_not_monetary",
             },
             {
                 "category": "Hosted language model",
                 "current_usage": 0,
                 "unit": "tokens",
-                "estimated_cost": 0,
+                "estimated_cost": None,
                 "budget": settings.monthly_model_budget_usd,
                 "status": "disabled",
             },

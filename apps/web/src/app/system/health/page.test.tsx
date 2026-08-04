@@ -100,7 +100,7 @@ describe("System Health role boundaries", () => {
     }
   );
 
-  it("shows administrator evidence and treats percent_used as a 0 to 100 value", async () => {
+  it("shows organization administrators service evidence without provider quota", async () => {
     apiGetMock
       .mockResolvedValueOnce({
         ok: true,
@@ -110,6 +110,54 @@ describe("System Health role boundaries", () => {
           name: "Administrator",
           email: "admin@example.test",
           role: "administrator",
+          is_active: true
+        },
+        status: 200
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: collectionStatus,
+        status: 200
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          generated_at: "2026-07-30T09:00:00Z",
+          overall_status: "healthy",
+          services: [],
+          collector_last_success: "2026-07-30T08:45:00Z",
+          report_last_success: "2026-07-30T08:00:00Z",
+          queue_depth: 0,
+          error_rate: 0,
+          failed_jobs: 0,
+          stale_channels: 0,
+          collection: null
+        },
+        status: 200
+      });
+
+    render(await SystemHealthPage());
+
+    expect(
+      screen.getByRole("heading", { name: "Administrator system evidence" })
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("heading", { name: "YouTube API quota" })
+    ).not.toBeInTheDocument();
+    expect(apiGetMock).toHaveBeenCalledTimes(3);
+    expect(apiGetMock).not.toHaveBeenCalledWith("/system/quota");
+  });
+
+  it("shows platform-owner quota evidence and treats percent_used as a 0 to 100 value", async () => {
+    apiGetMock
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          id: "admin-1",
+          organization_id: "org-1",
+          name: "Administrator",
+          email: "admin@example.test",
+          role: "platform_admin",
           is_active: true
         },
         status: 200

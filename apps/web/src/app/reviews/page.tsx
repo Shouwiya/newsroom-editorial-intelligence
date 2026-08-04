@@ -52,8 +52,10 @@ export default async function ReviewsPage({
     apiGet<AuthenticatedUser>("/auth/me")
   ]);
   const canSync =
-    userResult.ok && ["editor", "administrator"].includes(userResult.data.role);
-  const canDecide = userResult.ok && userResult.data.role === "administrator";
+    userResult.ok &&
+    ["editor", "administrator", "platform_admin"].includes(userResult.data.role);
+  const canDecide =
+    userResult.ok && ["administrator", "platform_admin"].includes(userResult.data.role);
 
   return (
     <>

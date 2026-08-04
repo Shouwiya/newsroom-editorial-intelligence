@@ -4,6 +4,7 @@ from enum import StrEnum
 
 
 class Role(StrEnum):
+    PLATFORM_ADMIN = "platform_admin"
     ADMINISTRATOR = "administrator"
     EXECUTIVE = "executive"
     EDITOR = "editor"

@@ -97,12 +97,15 @@ def get_current_user(
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
+ORGANIZATION_ADMIN_ROLES = frozenset({Role.ADMINISTRATOR, Role.PLATFORM_ADMIN})
+
 ROLE_ACCESS = {
     Role.VIEWER: set(Role),
-    Role.ANALYST: {Role.ANALYST, Role.EDITOR, Role.ADMINISTRATOR},
-    Role.EDITOR: {Role.EDITOR, Role.ADMINISTRATOR},
-    Role.EXECUTIVE: {Role.EXECUTIVE, Role.ADMINISTRATOR},
-    Role.ADMINISTRATOR: {Role.ADMINISTRATOR},
+    Role.ANALYST: {Role.ANALYST, Role.EDITOR, *ORGANIZATION_ADMIN_ROLES},
+    Role.EDITOR: {Role.EDITOR, *ORGANIZATION_ADMIN_ROLES},
+    Role.EXECUTIVE: {Role.EXECUTIVE, *ORGANIZATION_ADMIN_ROLES},
+    Role.ADMINISTRATOR: set(ORGANIZATION_ADMIN_ROLES),
+    Role.PLATFORM_ADMIN: {Role.PLATFORM_ADMIN},
 }
 
 
@@ -119,7 +122,8 @@ def require_minimum_role(minimum: Role) -> Callable[[CurrentUser], User]:
 
 def require_any_role(*allowed: Role) -> Callable[[CurrentUser], User]:
     def dependency(user: CurrentUser) -> User:
-        if user.role not in allowed:
+        platform_admin_allowed = user.role == Role.PLATFORM_ADMIN and Role.ADMINISTRATOR in allowed
+        if user.role not in allowed and not platform_admin_allowed:
             raise PermissionDeniedError()
         return user
 

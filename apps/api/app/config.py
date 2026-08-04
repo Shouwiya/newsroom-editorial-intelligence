@@ -273,13 +273,13 @@ class Settings(BaseSettings):
         default=True,
         validation_alias=AliasChoices("SMTP_USE_TLS", "GNN_SMTP_USE_TLS"),
     )
-    monthly_model_budget_usd: float = Field(
-        default=0,
+    monthly_model_budget_usd: float | None = Field(
+        default=None,
         ge=0,
         validation_alias=AliasChoices("MONTHLY_MODEL_BUDGET_USD", "GNN_MONTHLY_MODEL_BUDGET_USD"),
     )
-    monthly_operating_budget_usd: float = Field(
-        default=100,
+    monthly_operating_budget_usd: float | None = Field(
+        default=None,
         ge=0,
         validation_alias=AliasChoices(
             "MONTHLY_OPERATING_BUDGET_USD", "GNN_MONTHLY_OPERATING_BUDGET_USD"

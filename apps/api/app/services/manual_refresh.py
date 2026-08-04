@@ -14,6 +14,7 @@ from app.errors import AppError
 from app.metrics import ensure_utc
 from app.models import AuditLog, Channel, CollectionJob, User
 from app.providers.youtube import playlist_page_budget
+from app.security import ORGANIZATION_ADMIN_ROLES
 from app.services.collection import due_public_video_refresh_ids
 from app.services.job_queue import enqueue_collection_job
 from app.services.quota import QuotaClass, QuotaService
@@ -42,7 +43,7 @@ def manual_refresh_capability(
 ) -> dict[str, object]:
     """Return a safe, read-only manual-refresh capability summary."""
     observed_at = ensure_utc(now or datetime.now(UTC))
-    if actor.role not in {Role.EDITOR, Role.ADMINISTRATOR}:
+    if actor.role not in {Role.EDITOR, *ORGANIZATION_ADMIN_ROLES}:
         return {
             "permitted": False,
             "state": "unavailable",
@@ -342,13 +343,13 @@ def request_manual_refresh(
 ) -> ManualRefreshDecision:
     """Enforce all manual-refresh policy before creating one durable queued job."""
     observed_at = ensure_utc(now or datetime.now(UTC))
-    if historical_lookback_hours is not None and actor.role != Role.ADMINISTRATOR:
+    if historical_lookback_hours is not None and actor.role not in ORGANIZATION_ADMIN_ROLES:
         raise AppError(
             "historical_collection_forbidden",
             "Only an administrator can request a longer historical import.",
             status_code=403,
         )
-    if actor.role not in {Role.EDITOR, Role.ADMINISTRATOR}:
+    if actor.role not in {Role.EDITOR, *ORGANIZATION_ADMIN_ROLES}:
         _reject(
             session,
             actor=actor,
@@ -365,7 +366,9 @@ def request_manual_refresh(
         )
 
     effective_priority = (
-        "high" if actor.role == Role.ADMINISTRATOR and requested_priority == "high" else "standard"
+        "high"
+        if actor.role in ORGANIZATION_ADMIN_ROLES and requested_priority == "high"
+        else "standard"
     )
     quota_class: QuotaClass = "admin_emergency" if effective_priority == "high" else "standard"
     estimated_cost, refresh_video_ids = _estimated_cost(

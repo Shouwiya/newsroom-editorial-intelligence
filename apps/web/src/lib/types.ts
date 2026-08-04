@@ -492,7 +492,8 @@ export type UserRole =
   | "analyst"
   | "editor"
   | "executive"
-  | "administrator";
+  | "administrator"
+  | "platform_admin";
 
 export interface AuthenticatedUser {
   id: Identifier;

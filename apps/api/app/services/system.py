@@ -238,7 +238,7 @@ def collection_status(
             now=observed_at,
         ),
     }
-    if include_admin_details and actor.role == Role.ADMINISTRATOR:
+    if include_admin_details and actor.role in {Role.ADMINISTRATOR, Role.PLATFORM_ADMIN}:
         queue_length = int(
             session.scalar(
                 select(func.count(CollectionJob.id)).where(

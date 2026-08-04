@@ -325,3 +325,49 @@ delete or replace the permanent database file.
 Exact next step: implement Milestone 3 role-specific navigation and server-side
 vendor-cost authorization without changing channel, collection, or credential
 configuration.
+
+## New UX brief — Milestone 3 verification
+
+- The normal newsroom rail now prioritizes exactly Today, Competitors, Videos,
+  Topics, Reports, and Actions. Recommendations and Alerts are grouped as
+  Advanced; Program Registry, Review Queue, System Health, Compliance, and
+  Setup are role-gated administration links rather than primary workflows.
+- Added the explicit `platform_admin` role. It inherits organization-admin
+  capabilities, while platform accounts remain invisible and unmanageable to
+  ordinary organization administrators. No existing account was promoted or
+  recreated; the permanent database currently has zero platform-admin users.
+- Cost Control navigation, page data loading, `/api/system/costs`, and detailed
+  `/api/system/quota` are platform-admin only. Organization administrators
+  retain tenant-scoped service availability and freshness evidence, but their
+  system-status response omits detailed provider quota. Direct endpoint calls
+  from the existing organization administrator return 403.
+- Removed placeholder monetary values. Optional approved budgets default to
+  unavailable, and uninstrumented/provider-quota items return no inferred
+  dollar cost. The ignored root `.env`, credentials, channels, collection
+  policy, and compliance gates were not changed.
+- Added role-boundary tests for navigation, direct cost/quota endpoints,
+  system-health disclosure, platform-account management, and the restricted
+  Cost Control page. Updated the responsive browser expectation to the new
+  concise Videos label.
+- Canonical verification passed: npm production audit found 0 vulnerabilities,
+  `pip check` found no broken requirements, frontend ESLint/typecheck/build and
+  141 tests passed, backend Ruff/mypy and 226 tests passed, a fresh temporary
+  database upgraded through `20260804_0012` with no drift, Compose validation
+  passed, and Playwright finished with 17 passed and 2 intentional project
+  skips.
+- Before the permanent `0011 -> 0012` migration, an online SQLite backup was
+  written to `backups/gnn-before-migration-0012-20260805-011423.sqlite3`
+  (103,981,056 bytes, SHA-256
+  `b13eb00f57ac85174d2697d8b41216a3373779c45351e61eae832bf8117acadf`).
+  Source and backup integrity were `ok`, and eight compared table counts
+  matched. The migrated database is at `20260804_0012`, integrity is `ok`, and
+  foreign-key violations are zero. Collection jobs legitimately advanced as
+  the scheduler queued and completed five due refreshes; all 15 jobs succeeded.
+- Authenticated live checks at `http://127.0.0.1:3000` returned the six primary
+  links, hid Cost Control from the organization administrator, and showed no
+  synthetic-demo banner. API readiness is 200 and the restarted local worker
+  and scheduler have healthy current heartbeats.
+
+Exact next step: implement Milestone 4 Video Explorer defaults, essential-column
+view, compact methodology text, explicit preference persistence, and viewport-
+aware tooltip behavior without changing collection or channel configuration.

@@ -43,7 +43,10 @@ export default async function SettingsPage() {
     apiGet<ApiCollection<ChannelSummary> | ChannelSummary[]>("/channels", { limit: 100 })
   ]);
   const isAdministrator =
-    settingsResult.ok && settingsResult.data.user_role === "administrator";
+    settingsResult.ok &&
+    ["administrator", "platform_admin"].includes(
+      settingsResult.data.user_role ?? ""
+    );
   const oauthStatusResult = isAdministrator
     ? await apiGet<YouTubeOAuthStatus>("/oauth/youtube/status")
     : null;

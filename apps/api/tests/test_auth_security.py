@@ -87,6 +87,81 @@ def test_executive_cannot_deliver_a_report(harness: AppHarness) -> None:
     assert response.json()["error"]["code"] == "permission_denied"
 
 
+def test_organization_administrator_cannot_manage_platform_accounts(
+    harness: AppHarness,
+) -> None:
+    with harness.session() as session:
+        organization = create_organization(session, slug="platform-account-boundary")
+        create_user(
+            session,
+            organization,
+            email="organization-admin@example.test",
+            role=Role.ADMINISTRATOR,
+        )
+        platform = create_user(
+            session,
+            organization,
+            email="platform-admin@example.test",
+            role=Role.PLATFORM_ADMIN,
+        )
+        viewer = create_user(
+            session,
+            organization,
+            email="platform-target@example.test",
+            role=Role.VIEWER,
+        )
+        session.commit()
+        platform_id = platform.id
+        viewer_id = viewer.id
+
+    login_response = harness.client.post(
+        "/api/auth/login",
+        json={"email": "organization-admin@example.test", "password": TEST_PASSWORD},
+    )
+    csrf = login_response.json()["csrf_token"]
+    listed = harness.client.get("/api/users")
+    assert listed.status_code == 200, listed.text
+    assert platform_id not in {user["id"] for user in listed.json()}
+
+    created = harness.client.post(
+        "/api/users",
+        json={
+            "name": "Second platform owner",
+            "email": "second-platform@example.test",
+            "password": "AnotherSecurePassword!123",
+            "role": "platform_admin",
+        },
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert created.status_code == 403
+    assert created.json()["error"]["code"] == "platform_role_forbidden"
+
+    promoted = harness.client.patch(
+        f"/api/users/{viewer_id}",
+        json={"role": "platform_admin"},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert promoted.status_code == 403
+    assert promoted.json()["error"]["code"] == "platform_role_forbidden"
+
+    reset = harness.client.post(
+        f"/api/users/{platform_id}/reset-password",
+        json={"new_password": "ReplacementPassword!123"},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert reset.status_code == 403
+    assert reset.json()["error"]["code"] == "platform_role_forbidden"
+
+    platform_login = harness.client.post(
+        "/api/auth/login",
+        json={"email": "platform-admin@example.test", "password": TEST_PASSWORD},
+    )
+    assert platform_login.status_code == 200, platform_login.text
+    platform_list = harness.client.get("/api/users")
+    assert platform_list.status_code == 200, platform_list.text
+    assert platform_id in {user["id"] for user in platform_list.json()}
+
+
 def test_user_can_change_password_and_revoke_the_active_session(
     harness: AppHarness,
 ) -> None:

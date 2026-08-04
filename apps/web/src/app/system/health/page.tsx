@@ -37,15 +37,17 @@ export default async function SystemHealthPage() {
     apiGet<CollectionStatus>("/system/collection-status")
   ]);
   const isAdministrator =
-    userResult.ok && userResult.data.role === "administrator";
+    userResult.ok && ["administrator", "platform_admin"].includes(userResult.data.role);
+  const isPlatformAdministrator =
+    userResult.ok && userResult.data.role === "platform_admin";
 
   let statusResult: ApiResult<SystemStatus> | null = null;
   let quotaResult: ApiResult<QuotaStatus> | null = null;
   if (isAdministrator) {
-    [statusResult, quotaResult] = await Promise.all([
-      apiGet<SystemStatus>("/system/status"),
-      apiGet<QuotaStatus>("/system/quota")
-    ]);
+    statusResult = await apiGet<SystemStatus>("/system/status");
+  }
+  if (isPlatformAdministrator) {
+    quotaResult = await apiGet<QuotaStatus>("/system/quota");
   }
 
   return (
@@ -53,7 +55,7 @@ export default async function SystemHealthPage() {
       <PageHeader
         eyebrow="Operational evidence"
         title="Data and system health"
-        description="Collection freshness and the next planned refresh. Detailed scheduler, service, and quota evidence is restricted to administrators."
+        description="Collection freshness and the next planned refresh. Organization administrators can inspect service operations; provider quota is platform-owner only."
         actions={
           isAdministrator &&
           collectionResult.ok &&
@@ -85,7 +87,7 @@ export default async function SystemHealthPage() {
         <AdministratorSystemEvidence result={statusResult} />
       ) : null}
 
-      {isAdministrator && quotaResult ? (
+      {isPlatformAdministrator && quotaResult ? (
         <Section
           title="YouTube API quota"
           description="Administrative evidence for usable budget, protection thresholds, hourly use, and reset timing."

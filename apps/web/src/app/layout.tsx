@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
+import { apiGet } from "@/lib/api";
+import type { AuthenticatedUser } from "@/lib/types";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -24,12 +26,13 @@ export const viewport: Viewport = {
   ]
 };
 
-export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+  const userResult = await apiGet<AuthenticatedUser>("/auth/me");
   return (
     <html lang="en">
       <body>
         <a className="skip-link" href="#main-content">Skip to main content</a>
-        <AppShell>{children}</AppShell>
+        <AppShell role={userResult.ok ? userResult.data.role : undefined}>{children}</AppShell>
       </body>
     </html>
   );

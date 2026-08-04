@@ -98,10 +98,10 @@ describe("AppShell mobile navigation", () => {
 });
 
 describe("AppShell footer navigation", () => {
-  it("selects Compliance without leaving Settings selected", () => {
+  it("selects Compliance without leaving account settings selected", () => {
     pathnameState.value = "/settings/compliance";
     render(
-      <AppShell>
+      <AppShell role="administrator">
         <p>Compliance content</p>
       </AppShell>
     );
@@ -110,25 +110,60 @@ describe("AppShell footer navigation", () => {
       "aria-current",
       "page"
     );
-    expect(screen.getByRole("link", { name: "Settings" })).not.toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Account settings" })).not.toHaveAttribute(
       "aria-current"
     );
   });
 
-  it("selects Settings only on the exact settings route", () => {
+  it("selects account settings only on the exact settings route", () => {
     pathnameState.value = "/settings";
     render(
-      <AppShell>
+      <AppShell role="administrator">
         <p>Settings content</p>
       </AppShell>
     );
 
-    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Account settings" })).toHaveAttribute(
       "aria-current",
       "page"
     );
     expect(screen.getByRole("link", { name: "Compliance" })).not.toHaveAttribute(
       "aria-current"
     );
+  });
+});
+
+describe("AppShell role boundaries", () => {
+  it("keeps the normal newsroom navigation focused on six primary workflows", () => {
+    render(
+      <AppShell role="viewer">
+        <p>Viewer content</p>
+      </AppShell>
+    );
+
+    for (const name of ["Today", "Competitors", "Videos", "Topics", "Reports", "Actions"]) {
+      expect(screen.getByRole("link", { name })).toBeVisible();
+    }
+    expect(screen.queryByRole("link", { name: "Program registry" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Review queue" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "System health" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Cost control" })).not.toBeInTheDocument();
+  });
+
+  it("shows vendor cost control only to the platform administrator", () => {
+    const { rerender } = render(
+      <AppShell role="administrator">
+        <p>Organization administrator content</p>
+      </AppShell>
+    );
+    expect(screen.getByRole("link", { name: "System health" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Cost control" })).not.toBeInTheDocument();
+
+    rerender(
+      <AppShell role="platform_admin">
+        <p>Platform administrator content</p>
+      </AppShell>
+    );
+    expect(screen.getByRole("link", { name: "Cost control" })).toBeVisible();
   });
 });

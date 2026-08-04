@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { apiGet } from "@/lib/api";
-import type { CostSummary, QuotaStatus } from "@/lib/types";
+import type { AuthenticatedUser, CostSummary, QuotaStatus } from "@/lib/types";
 import { formatCompactNumber, formatCurrency, formatPercent } from "@/lib/format";
 import {
   EmptyState,
@@ -18,6 +18,23 @@ import {
 export const metadata: Metadata = { title: "Cost control" };
 
 export default async function CostControlPage() {
+  const userResult = await apiGet<AuthenticatedUser>("/auth/me");
+  if (!userResult.ok || userResult.data.role !== "platform_admin") {
+    return (
+      <>
+        <PageHeader
+          eyebrow="Restricted platform evidence"
+          title="Cost control"
+          description="Provider quota and vendor operating-cost evidence is available only to the platform owner."
+        />
+        <Notice tone="neutral" title="Platform-owner access required">
+          Organization administrators can review availability and collection freshness in
+          System health without access to vendor costs or global budgets.
+        </Notice>
+      </>
+    );
+  }
+
   const [costResult, quotaResult] = await Promise.all([
     apiGet<CostSummary>("/system/costs"),
     apiGet<QuotaStatus>("/system/quota")

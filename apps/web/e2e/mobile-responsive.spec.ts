@@ -90,7 +90,7 @@ test("mobile navigation, filters, and wide data remain touch-accessible", async 
   await menu.click();
   const drawer = page.getByRole("dialog", { name: "Primary" });
   await expect(drawer).toBeVisible();
-  await drawer.getByRole("link", { name: "Video explorer" }).click();
+  await drawer.getByRole("link", { name: "Videos" }).click();
   await expect(page).toHaveURL(/\/videos$/);
   await expect(page.getByRole("button", { name: "Open navigation" })).toBeVisible();
 

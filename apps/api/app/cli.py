@@ -46,6 +46,12 @@ def _parser() -> argparse.ArgumentParser:
     admin.add_argument("--email", required=True)
     admin.add_argument("--name", default="GNN Administrator")
     admin.add_argument("--organization-slug", default="gourmet-news-network")
+    admin.add_argument(
+        "--role",
+        choices=[Role.ADMINISTRATOR.value, Role.PLATFORM_ADMIN.value],
+        default=Role.ADMINISTRATOR.value,
+        help="Create an organization administrator or explicit platform owner.",
+    )
     reset_password = commands.add_parser(
         "reset-password",
         help="Reset a local user's password interactively and revoke existing sessions.",
@@ -90,7 +96,14 @@ def _verified_sqlite_path(database_url: str, expected_path: str) -> Path:
     return configured
 
 
-def _create_admin(database: Database, *, email: str, name: str, organization_slug: str) -> None:
+def _create_admin(
+    database: Database,
+    *,
+    email: str,
+    name: str,
+    organization_slug: str,
+    role: Role,
+) -> None:
     password = getpass.getpass("New administrator password: ")
     confirmation = getpass.getpass("Confirm password: ")
     if password != confirmation:
@@ -112,7 +125,7 @@ def _create_admin(database: Database, *, email: str, name: str, organization_slu
                 name=name.strip(),
                 email=normalized_email,
                 password_hash=hash_password(password),
-                role=Role.ADMINISTRATOR,
+                role=role,
             )
         )
         session.commit()
@@ -230,6 +243,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             email=arguments.email,
             name=arguments.name,
             organization_slug=arguments.organization_slug,
+            role=Role(arguments.role),
         )
         return
     if arguments.command == "reset-password":

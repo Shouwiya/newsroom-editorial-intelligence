@@ -29,6 +29,7 @@ from app.schemas import (
     JobPublic,
 )
 from app.security import (
+    ORGANIZATION_ADMIN_ROLES,
     CurrentUser,
     require_any_role,
     require_csrf,
@@ -381,7 +382,10 @@ def refresh_channel(
     ],
 ) -> object:
     channel = get_channel_for_org(db, editor.organization_id, channel_id)
-    if payload.historical_lookback_hours is not None and editor.role != Role.ADMINISTRATOR:
+    if (
+        payload.historical_lookback_hours is not None
+        and editor.role not in ORGANIZATION_ADMIN_ROLES
+    ):
         raise AppError(
             "historical_collection_forbidden",
             "Only an administrator can request a longer historical import.",

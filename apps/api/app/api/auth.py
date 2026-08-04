@@ -23,6 +23,7 @@ from app.schemas import (
 from app.security import (
     ACCESS_COOKIE_NAME,
     CSRF_COOKIE_NAME,
+    ORGANIZATION_ADMIN_ROLES,
     CurrentUser,
     create_access_token,
     hash_password,
@@ -45,10 +46,10 @@ def _ensure_active_administrator_remains(
     """Serialize administrator removal and keep every organization recoverable."""
     remains_administrator = (
         requested_role if requested_role is not None else target.role
-    ) == Role.ADMINISTRATOR and (
+    ) in ORGANIZATION_ADMIN_ROLES and (
         requested_active if requested_active is not None else target.is_active
     )
-    if target.role != Role.ADMINISTRATOR or not target.is_active or remains_administrator:
+    if target.role not in ORGANIZATION_ADMIN_ROLES or not target.is_active or remains_administrator:
         return
     db.scalar(
         select(Organization.id).where(Organization.id == target.organization_id).with_for_update()
@@ -57,7 +58,7 @@ def _ensure_active_administrator_remains(
         db.scalar(
             select(func.count(User.id)).where(
                 User.organization_id == target.organization_id,
-                User.role == Role.ADMINISTRATOR,
+                User.role.in_(ORGANIZATION_ADMIN_ROLES),
                 User.is_active.is_(True),
             )
         )
@@ -197,13 +198,10 @@ def list_users(
     db: DbSession,
     user: Annotated[User, Depends(require_minimum_role(Role.EXECUTIVE))],
 ) -> list[User]:
-    return list(
-        db.scalars(
-            select(User)
-            .where(User.organization_id == user.organization_id)
-            .order_by(User.name, User.id)
-        ).all()
-    )
+    statement = select(User).where(User.organization_id == user.organization_id)
+    if user.role != Role.PLATFORM_ADMIN:
+        statement = statement.where(User.role != Role.PLATFORM_ADMIN)
+    return list(db.scalars(statement.order_by(User.name, User.id)).all())
 
 
 @users_router.post(
@@ -218,6 +216,12 @@ def create_user(
     db: DbSession,
     administrator: Annotated[User, Depends(require_minimum_role(Role.ADMINISTRATOR))],
 ) -> User:
+    if payload.role == Role.PLATFORM_ADMIN and administrator.role != Role.PLATFORM_ADMIN:
+        raise AppError(
+            "platform_role_forbidden",
+            "Only a platform administrator can create a platform administrator account.",
+            status_code=403,
+        )
     existing = db.scalar(select(User).where(User.email == payload.email))
     if existing is not None:
         raise AppError(
@@ -268,6 +272,14 @@ def update_user(
     )
     if target is None:
         raise NotFoundError("User", user_id)
+    if administrator.role != Role.PLATFORM_ADMIN and (
+        target.role == Role.PLATFORM_ADMIN or payload.role == Role.PLATFORM_ADMIN
+    ):
+        raise AppError(
+            "platform_role_forbidden",
+            "Only a platform administrator can manage platform administrator accounts.",
+            status_code=403,
+        )
     if target.id == administrator.id and payload.is_active is False:
         raise AppError(
             "cannot_disable_self",
@@ -332,6 +344,12 @@ def reset_user_password(
     )
     if target is None:
         raise NotFoundError("User", user_id)
+    if target.role == Role.PLATFORM_ADMIN and administrator.role != Role.PLATFORM_ADMIN:
+        raise AppError(
+            "platform_role_forbidden",
+            "Only a platform administrator can reset a platform administrator account.",
+            status_code=403,
+        )
     if target.id == administrator.id:
         raise AppError(
             "use_change_password",

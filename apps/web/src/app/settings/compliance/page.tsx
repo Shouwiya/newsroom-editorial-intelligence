@@ -70,7 +70,7 @@ export default async function CompliancePage() {
             </Section>
 
             <Section title="Retention configuration" description="Public and owned scopes must never inherit one another’s retention period.">
-              {settings.user_role === "administrator" ? (
+              {["administrator", "platform_admin"].includes(settings.user_role ?? "") ? (
                 <ComplianceForm
                   action={updateCompliance}
                   publicRetentionDays={settings.compliance?.retention_days ?? 30}

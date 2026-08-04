@@ -164,8 +164,8 @@ export function OwnedYouTubeOAuthCard({
   const configured = status?.configured ?? runtimeConfigured;
   const connected = status?.connected ?? credentialConnected;
   const usable = status?.usable ?? authorizationUsable;
-  const isAdministrator = userRole === "administrator";
-  const canCollectForRole = ["administrator", "analyst", "editor"].includes(
+  const isAdministrator = ["administrator", "platform_admin"].includes(userRole ?? "");
+  const canCollectForRole = ["administrator", "platform_admin", "analyst", "editor"].includes(
     userRole ?? ""
   );
   const connectionStatus =

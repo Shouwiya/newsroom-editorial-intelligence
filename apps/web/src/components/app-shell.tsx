@@ -25,48 +25,79 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { isDemoBuild } from "@/lib/api";
+import type { UserRole } from "@/lib/types";
 
 interface NavItem {
   href: string;
   label: string;
   icon: typeof LayoutDashboard;
   exact?: boolean;
+  roles?: UserRole[];
 }
 
 const navigation: Array<{ label: string; items: NavItem[] }> = [
   {
-    label: "Briefing",
-    items: [{ href: "/", label: "Today", icon: LayoutDashboard, exact: true }]
-  },
-  {
-    label: "Intelligence",
+    label: "Newsroom",
     items: [
+      { href: "/", label: "Today", icon: LayoutDashboard, exact: true },
       { href: "/competitors", label: "Competitors", icon: Newspaper },
-      { href: "/videos", label: "Video explorer", icon: Video },
-      { href: "/programs", label: "Program registry", icon: BookOpenCheck },
-      { href: "/reviews", label: "Review queue", icon: ListChecks },
-      { href: "/topics", label: "Topic radar", icon: Radar }
+      { href: "/videos", label: "Videos", icon: Video },
+      { href: "/topics", label: "Topics", icon: Radar },
+      { href: "/reports", label: "Reports", icon: FileText },
+      { href: "/actions", label: "Actions", icon: ClipboardList }
     ]
   },
   {
-    label: "Decisions",
+    label: "Advanced",
     items: [
       { href: "/recommendations", label: "Recommendations", icon: ListChecks },
-      { href: "/actions", label: "Action board", icon: ClipboardList }
-    ]
-  },
-  {
-    label: "Reporting",
-    items: [
-      { href: "/reports", label: "Reports", icon: FileText },
       { href: "/alerts", label: "Alerts", icon: Bell }
     ]
   },
   {
-    label: "Operations",
+    label: "Administration",
     items: [
-      { href: "/system/health", label: "System health", icon: Activity },
-      { href: "/system/cost", label: "Cost control", icon: CircleDollarSign }
+      {
+        href: "/programs",
+        label: "Program registry",
+        icon: BookOpenCheck,
+        roles: ["editor", "administrator", "platform_admin"]
+      },
+      {
+        href: "/reviews",
+        label: "Review queue",
+        icon: ListChecks,
+        roles: ["editor", "administrator", "platform_admin"]
+      },
+      {
+        href: "/system/health",
+        label: "System health",
+        icon: Activity,
+        roles: ["administrator", "platform_admin"]
+      },
+      {
+        href: "/settings/compliance",
+        label: "Compliance",
+        icon: ShieldCheck,
+        roles: ["administrator", "platform_admin"]
+      },
+      {
+        href: "/onboarding",
+        label: "Setup guide",
+        icon: BookOpenCheck,
+        roles: ["administrator", "platform_admin"]
+      }
+    ]
+  },
+  {
+    label: "Platform",
+    items: [
+      {
+        href: "/system/cost",
+        label: "Cost control",
+        icon: CircleDollarSign,
+        roles: ["platform_admin"]
+      }
     ]
   }
 ];
@@ -75,7 +106,13 @@ function isCurrent(pathname: string, item: NavItem): boolean {
   return item.exact ? pathname === item.href : pathname.startsWith(item.href);
 }
 
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({
+  children,
+  role
+}: {
+  children: ReactNode;
+  role?: UserRole | (string & {});
+}) {
   const pathname = usePathname();
   const [openPathname, setOpenPathname] = useState<string | null>(null);
   const open = openPathname === pathname;
@@ -219,10 +256,15 @@ export function AppShell({ children }: { children: ReactNode }) {
         </Link>
 
         <nav className="side-nav">
-          {navigation.map((group) => (
+          {navigation.map((group) => {
+            const visibleItems = group.items.filter(
+              (item) => !item.roles || (role ? item.roles.includes(role as UserRole) : false)
+            );
+            if (!visibleItems.length) return null;
+            return (
             <div className="nav-group" key={group.label}>
               <p className="nav-group__label">{group.label}</p>
-              {group.items.map((item) => {
+              {visibleItems.map((item) => {
                 const Icon = item.icon;
                 const current = isCurrent(pathname, item);
                 return (
@@ -240,19 +282,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                 );
               })}
             </div>
-          ))}
+            );
+          })}
         </nav>
 
         <div className="rail-footer">
-          <Link
-            className={`nav-link${pathname.startsWith("/settings/compliance") ? " nav-link--current" : ""}`}
-            href="/settings/compliance"
-            aria-current={pathname.startsWith("/settings/compliance") ? "page" : undefined}
-            onClick={() => setOpenPathname(null)}
-          >
-            <ShieldCheck aria-hidden="true" />
-            <span>Compliance</span>
-          </Link>
           <Link
             className={`nav-link${pathname === "/settings" ? " nav-link--current" : ""}`}
             href="/settings"
@@ -260,11 +294,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             onClick={() => setOpenPathname(null)}
           >
             <Settings aria-hidden="true" />
-            <span>Settings</span>
-          </Link>
-          <Link className="nav-link" href="/onboarding" onClick={() => setOpenPathname(null)}>
-            <BookOpenCheck aria-hidden="true" />
-            <span>Setup guide</span>
+            <span>Account settings</span>
           </Link>
           <SignOutButton />
         </div>

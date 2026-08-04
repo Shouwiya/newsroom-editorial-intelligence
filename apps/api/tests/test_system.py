@@ -253,6 +253,47 @@ def test_system_status_is_administrator_only_and_tenant_scoped(
     assert status["failed_jobs"] == 0
 
 
+def test_vendor_quota_and_costs_are_platform_administrator_only(
+    harness: AppHarness,
+) -> None:
+    with harness.session() as session:
+        organization = create_organization(session, slug="platform-cost-boundary")
+        create_user(
+            session,
+            organization,
+            email="cost-org-admin@example.test",
+            role=Role.ADMINISTRATOR,
+        )
+        create_user(
+            session,
+            organization,
+            email="cost-platform-admin@example.test",
+            role=Role.PLATFORM_ADMIN,
+        )
+        session.commit()
+
+    login(harness.client, "cost-org-admin@example.test")
+    organization_status = harness.client.get("/api/system/status")
+    assert organization_status.status_code == 200, organization_status.text
+    assert "quota" not in organization_status.json()
+    assert harness.client.get("/api/system/quota").status_code == 403
+    assert harness.client.get("/api/system/costs").status_code == 403
+
+    login(harness.client, "cost-platform-admin@example.test")
+    platform_status = harness.client.get("/api/system/status")
+    assert platform_status.status_code == 200, platform_status.text
+    assert "quota" in platform_status.json()
+    quota = harness.client.get("/api/system/quota")
+    assert quota.status_code == 200, quota.text
+    costs = harness.client.get("/api/system/costs")
+    assert costs.status_code == 200, costs.text
+    payload = costs.json()
+    assert payload["estimated_monthly_total"] is None
+    assert payload["monthly_budget"] is None
+    assert all(item["estimated_cost"] is None for item in payload["items"])
+    assert "unavailable" in payload["limitation"].lower()
+
+
 def test_automatic_channel_refresh_setting_controls_scheduler_visibility(
     harness: AppHarness,
 ) -> None:

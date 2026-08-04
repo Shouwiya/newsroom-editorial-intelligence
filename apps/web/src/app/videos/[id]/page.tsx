@@ -133,16 +133,20 @@ export default async function VideoDetailPage({
             : []);
         const canManageEditorialNotes =
           userResult.ok &&
-          ["analyst", "editor", "administrator"].includes(
+          ["analyst", "editor", "administrator", "platform_admin"].includes(
             userResult.data.role
           );
         const canConfirmEventType =
-          userResult.ok && userResult.data.role === "administrator";
+          userResult.ok &&
+          ["administrator", "platform_admin"].includes(userResult.data.role);
         const canEvaluateProgramMatch =
           userResult.ok &&
-          ["editor", "administrator"].includes(userResult.data.role);
+          ["editor", "administrator", "platform_admin"].includes(
+            userResult.data.role
+          );
         const canCorrectProgramMatch =
-          userResult.ok && userResult.data.role === "administrator";
+          userResult.ok &&
+          ["administrator", "platform_admin"].includes(userResult.data.role);
         const programMatchResult = programContext?.[0];
         const programMatch =
           programMatchResult?.ok === true ? programMatchResult.data : null;
