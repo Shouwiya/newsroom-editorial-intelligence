@@ -275,7 +275,7 @@ describe("list page filter contracts", () => {
 
     const videoCalls = apiGetMock.mock.calls.filter(([path]) => path === "/videos");
     expect(videoCalls[0]?.[1]).toEqual(
-      expect.objectContaining({ sort: "-published_at" })
+      expect.objectContaining({ sort: "-sustained_pace_1h" })
     );
     expect(videoCalls[0]?.[1]).not.toHaveProperty("cursor");
     expect(videoCalls[1]?.[1]).toEqual(
@@ -324,10 +324,10 @@ describe("list page filter contracts", () => {
     const videoCalls = apiGetMock.mock.calls.filter(([path]) => path === "/videos");
     expect(videoCalls).toHaveLength(1);
     expect(videoCalls[0]?.[1]).toEqual(
-      expect.objectContaining({ sort: "-published_at" })
+      expect.objectContaining({ sort: "-sustained_pace_1h" })
     );
     expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveValue(
-      "-published_at"
+      "-sustained_pace_1h"
     );
     expect(
       screen.getByRole("option", {

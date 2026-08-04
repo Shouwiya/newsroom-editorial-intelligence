@@ -9,6 +9,7 @@ import type {
   AuthenticatedUser,
   EditorialNote,
   MetricValue,
+  ObservationWindowMetric,
   TrendPoint,
   Video,
   VideoDetail
@@ -118,10 +119,14 @@ export default async function VideoDetailPage({
           settingsResult.ok &&
           settingsResult.data.compliance?.runtime_policy_authorized === true &&
           settingsResult.data.compliance?.advanced_derived_metrics_enabled === true;
-        const interval = video.observation_interval;
+        const observationWindow = video.observation_window;
         const sourceCorrections =
           video.public_observations?.source_corrections ?? {};
-        const hasSourceCorrection = Object.values(sourceCorrections).some(Boolean);
+        const hasSourceCorrection =
+          Object.values(sourceCorrections).some(Boolean) ||
+          Object.values(video.observation_metrics ?? {}).some(
+            (metric) => metric.source_correction === true
+          );
         const observationAverages = {
           views: arithmeticObservationAverage(timeline, "views"),
           likes: arithmeticObservationAverage(timeline, "likes"),
@@ -196,6 +201,11 @@ export default async function VideoDetailPage({
                 <MetricReadout key={metric.label} metric={metric} />
               ))}
             </div>
+            <div className="metric-grid video-detail-checkpoint-metrics">
+              {checkpointVideoMetrics(video).map((metric) => (
+                <MetricReadout key={metric.label} metric={metric} />
+              ))}
+            </div>
 
             <p className="video-detail-calculation-notice">
               {observationCalculationNotice(video)}
@@ -238,16 +248,20 @@ export default async function VideoDetailPage({
                     value: formatNumber(video.observation_count)
                   },
                   {
-                    label: "Calculation interval",
-                    value: interval ? (
+                    label: "Stored observation span",
+                    value: observationWindow ? (
                       <>
-                        <Timestamp value={interval.from} /> to{" "}
-                        <Timestamp value={interval.to} /> (
-                        {formatIntervalHours(interval.hours)})
+                        <Timestamp value={observationWindow.from} /> to{" "}
+                        <Timestamp value={observationWindow.to} /> (
+                        {formatIntervalHours(observationWindow.hours)})
                       </>
                     ) : (
-                      "Not available until two valid observations exist"
+                      "No valid observation span is available"
                     )
+                  },
+                  {
+                    label: "Video age bucket",
+                    value: sentenceCase(video.age_bucket)
                   },
                   {
                     label: "Arithmetic average — views",
@@ -508,61 +522,80 @@ function currentVideoMetrics(video: VideoDetail): MetricValue[] {
 
 function changeVideoMetrics(video: VideoDetail): MetricValue[] {
   const sourceName = videoSourceName(video);
-  const intervalLabel = formatObservationWindow(video);
-  const corrections = video.public_observations?.source_corrections ?? {};
-  const provenance = {
-    source: sourceName,
-    observation_window: intervalLabel,
-    last_updated:
-      video.last_successfully_refreshed_at ??
-      video.provenance?.last_updated ??
-      video.freshness?.observed_at,
-    limitation: observationCalculationNotice(video)
-  };
-  return [
+  const definitions = [
     {
-      label: "Views gained",
-      value: formatRawChange(video.views_gained, corrections.views),
-      provenance: {
-        ...provenance,
-        definition:
-          "Difference between two stored public observations. This may include source corrections made by YouTube."
-      }
+      key: "recent_pace_15m",
+      label: "Recent pace — 15m",
+      definition:
+        "Short-term launch signal calculated from stored observations nearest a 15-minute window.",
+      rate: true
     },
     {
-      label: "Likes change",
-      value: formatRawChange(video.likes_change, corrections.likes),
-      provenance: {
-        ...provenance,
-        definition:
-          "Raw like-count difference between the latest two valid stored public observations."
-      }
+      key: "sustained_pace_1h",
+      label: "Sustained pace — rolling 1h",
+      definition:
+        "View-count change per hour from stored observations nearest a one-hour window; intervals under 30 minutes are not extrapolated.",
+      rate: true
     },
     {
-      label: "Comments change",
-      value: formatRawChange(video.comments_change, corrections.comments),
-      provenance: {
-        ...provenance,
-        definition:
-          "Raw comment-count difference between the latest two valid stored public observations."
-      }
+      key: "views_gained_6h",
+      label: "Views gained — rolling 6h",
+      definition:
+        "Raw view-count change from stored observations nearest a six-hour window.",
+      rate: false
     },
     {
-      label: "Average views/hour",
+      key: "views_gained_24h",
+      label: "Views gained — rolling 24h",
+      definition:
+        "Raw view-count change from stored observations nearest a 24-hour window.",
+      rate: false
+    }
+  ] as const;
+  return definitions.map(({ key, label, definition, rate }) => {
+    const metric = video.observation_metrics?.[key];
+    return {
+      label,
+      value: formatObservationMetric(metric?.value, metric, rate),
+      provenance: {
+        source: sourceName,
+        observation_window: metricWindowLabel(metric),
+        last_updated:
+          video.last_successfully_refreshed_at ??
+          video.provenance?.last_updated ??
+          video.freshness?.observed_at,
+        definition,
+        limitation: `${observationCalculationNotice(video)} ${metricStatusExplanation(metric)}`
+      }
+    };
+  });
+}
+
+function checkpointVideoMetrics(video: VideoDetail): MetricValue[] {
+  const sourceName = videoSourceName(video);
+  return (["6h", "12h", "24h", "48h"] as const).map((key) => {
+    const checkpoint = video.view_checkpoints?.[key];
+    return {
+      label: `Views at approximately ${key}`,
       value:
-        video.average_views_per_hour === null ||
-        video.average_views_per_hour === undefined
-          ? "Not measurable"
-          : `${formatSignedNumber(video.average_views_per_hour, 1)}/h${
-              corrections.views ? " · source correction" : ""
+        checkpoint?.value === null || checkpoint?.value === undefined
+          ? "Not observed"
+          : `${formatNumber(checkpoint.value)}${
+              checkpoint.provisional ? " · provisional" : ""
             }`,
       provenance: {
-        ...provenance,
-        definition:
-          "Average view-count change divided by the time between two observations."
+        source: sourceName,
+        observation_window: checkpoint?.observed_at
+          ? `Observed ${checkpoint.observed_at}`
+          : `No observation within the ${formatIntervalHours(
+              (checkpoint?.tolerance_seconds ?? 0) / 3600
+            )} tolerance`,
+        last_updated: checkpoint?.observed_at ?? video.last_successfully_refreshed_at,
+        definition: `Stored lifetime view count nearest the ${key} publication-age checkpoint. No value is interpolated.`,
+        limitation: observationCalculationNotice(video)
       }
-    }
-  ];
+    };
+  });
 }
 
 function formatAvailableNumber(value: number | null | undefined): string {
@@ -578,16 +611,36 @@ function formatSignedNumber(value: number, maximumFractionDigits = 0): string {
   }).format(value);
 }
 
-function formatRawChange(
+function formatObservationMetric(
   value: number | null | undefined,
-  sourceCorrection?: boolean
+  metric: ObservationWindowMetric | undefined,
+  rate: boolean
 ): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {
-    return "Not measurable";
+    return metric?.status === "provisional" ? "Not measurable · provisional" : "Not measured";
   }
-  return `${formatSignedNumber(value)}${
-    sourceCorrection || value < 0 ? " · source correction" : ""
-  }`;
+  return `${formatSignedNumber(value, rate ? 1 : 0)}${rate ? "/h" : ""}${
+    metric?.source_correction || value < 0 ? " · source correction" : ""
+  }${metric?.provisional ? " · provisional" : ""}`;
+}
+
+function metricWindowLabel(metric: ObservationWindowMetric | undefined): string {
+  if (!metric?.from || !metric.to) return "Required observation window unavailable";
+  return `${metric.from} to ${metric.to} (${formatIntervalHours(
+    (metric.actual_seconds ?? 0) / 3600
+  )})`;
+}
+
+function metricStatusExplanation(metric: ObservationWindowMetric | undefined): string {
+  if (!metric) return "No stored observations are available for this window.";
+  if (metric.reason) return metric.reason;
+  if (metric.source_correction) {
+    return "The raw count decreased and is labelled as a source correction.";
+  }
+  if (metric.provisional) {
+    return "The closest stored interval is outside the preferred target tolerance.";
+  }
+  return "The stored interval is within the preferred target tolerance.";
 }
 
 function formatIntervalHours(hours: number | null | undefined): string {
@@ -597,16 +650,6 @@ function formatIntervalHours(hours: number | null | undefined): string {
   return `${new Intl.NumberFormat("en", {
     maximumFractionDigits: 2
   }).format(hours)} ${hours === 1 ? "hour" : "hours"}`;
-}
-
-function formatObservationWindow(video: VideoDetail): string {
-  const interval = video.observation_interval;
-  if (!interval?.from || !interval.to) {
-    return "Two valid observations required";
-  }
-  return `${interval.from} to ${interval.to} (${formatIntervalHours(
-    interval.hours
-  )})`;
 }
 
 function observationCalculationNotice(video: VideoDetail): string {

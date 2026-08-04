@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from statistics import median
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
@@ -23,6 +23,7 @@ from app.models import (
     VideoStatisticSnapshot,
     VideoTopic,
 )
+from app.observation_metrics import Observation, calculate_observation_metrics
 from app.services.collection import organization_live_derivation_allowed
 from app.video_classification import event_display_label, public_video_format
 
@@ -122,123 +123,70 @@ def public_observation_summary(
     *,
     as_of: datetime | None = None,
 ) -> tuple[VideoStatisticSnapshot | None, dict[str, Any]]:
-    statement = select(
-        VideoStatisticSnapshot,
-        func.count(VideoStatisticSnapshot.id).over().label("observation_count"),
-    ).where(
+    effective_as_of = ensure_utc(as_of or datetime.now(UTC))
+    statement = select(VideoStatisticSnapshot).where(
         VideoStatisticSnapshot.video_id == video.id,
         VideoStatisticSnapshot.source == video.provenance,
         VideoStatisticSnapshot.validity_status == "valid",
+        VideoStatisticSnapshot.observed_at <= effective_as_of,
     )
-    if as_of is not None:
-        statement = statement.where(VideoStatisticSnapshot.observed_at <= ensure_utc(as_of))
-    rows = session.execute(
-        statement.order_by(
-            VideoStatisticSnapshot.observed_at.desc(),
-            VideoStatisticSnapshot.id.desc(),
-        ).limit(2)
-    ).all()
-    snapshots = [row[0] for row in rows]
-    observation_count = int(rows[0][1]) if rows else 0
-    latest = snapshots[0] if snapshots else None
-    previous = snapshots[1] if len(snapshots) > 1 else None
-
-    interval: dict[str, Any] | None = None
-    changes: dict[str, int | None] = {
-        "views": None,
-        "likes": None,
-        "comments": None,
-    }
-    average_views_per_hour: float | None = None
-    state = "insufficient_observations"
-    message: str | None = "Insufficient observations — collect this video again to measure change."
-    if latest is not None and previous is not None:
-        interval_start = ensure_utc(previous.observed_at)
-        interval_end = ensure_utc(latest.observed_at)
-        interval_hours = (interval_end - interval_start).total_seconds() / 3600
-        interval = {
-            "from": interval_start.isoformat(),
-            "to": interval_end.isoformat(),
-            "hours": interval_hours,
-        }
-        for key, attribute in (
-            ("views", "view_count"),
-            ("likes", "like_count"),
-            ("comments", "comment_count"),
-        ):
-            current_value = getattr(latest, attribute)
-            previous_value = getattr(previous, attribute)
-            if current_value is not None and previous_value is not None:
-                changes[key] = int(current_value - previous_value)
-        if interval_hours > 0:
-            state = "available"
-            message = None
-            if changes["views"] is not None:
-                average_views_per_hour = changes["views"] / interval_hours
-        else:
-            state = "insufficient_interval"
-            message = "Stored observations do not contain a positive measurement interval."
-
-    current = {
-        "views": latest.view_count if latest else None,
-        "likes": latest.like_count if latest else None,
-        "comments": latest.comment_count if latest else None,
-    }
-    classifications = {
-        key: (
-            "unavailable"
-            if value is None
-            else "source_correction"
-            if value < 0
-            else "increase"
-            if value > 0
-            else "unchanged"
+    snapshots = list(
+        session.scalars(
+            statement.order_by(
+                VideoStatisticSnapshot.observed_at,
+                VideoStatisticSnapshot.id,
+            )
         )
-        for key, value in changes.items()
-    }
-    return latest, {
-        "state": state,
-        "message": message,
-        "observation_count": observation_count,
-        "observations_used": 2 if previous is not None else observation_count,
-        "current": current,
-        "changes": changes,
-        "average_views_per_hour": average_views_per_hour,
-        "interval": interval,
-        "source": latest.source.value if latest else video.provenance.value,
-        "source_corrections": {
-            key: classification == "source_correction"
-            for key, classification in classifications.items()
-        },
-        "change_classification": classifications,
-        "decrease_semantics": (
-            "Negative changes are retained as YouTube source corrections, "
-            "not interpreted as negative audience activity."
-        ),
-        "calculation_notice": {
-            Provenance.YOUTUBE_PUBLIC: (
-                "Independently calculated from public YouTube API observations. "
-                "Not a YouTube-provided metric."
+    )
+    latest = snapshots[-1] if snapshots else None
+
+    observations = calculate_observation_metrics(
+        [
+            Observation(
+                id=snapshot.id,
+                observed_at=snapshot.observed_at,
+                views=snapshot.view_count,
+                likes=snapshot.like_count,
+                comments=snapshot.comment_count,
+            )
+            for snapshot in snapshots
+        ],
+        published_at=video.published_at,
+        as_of=effective_as_of,
+    )
+    observations.update(
+        {
+            # Compatibility aliases for raw latest-pair likes/comments changes.
+            "changes": observations["latest_pair_changes"],
+            "interval": observations["latest_pair_interval"],
+            "source": latest.source.value if latest else video.provenance.value,
+            "calculation_notice": {
+                Provenance.YOUTUBE_PUBLIC: (
+                    "Independently calculated from public YouTube API observations. "
+                    "Not a YouTube-provided metric."
+                ),
+                Provenance.DEMO: (
+                    "Independently calculated from synthetic demo observations. "
+                    "Not a YouTube-provided metric."
+                ),
+                Provenance.MANUAL: (
+                    "Independently calculated from manual observations. "
+                    "Not a YouTube-provided metric."
+                ),
+                Provenance.GNN_AUTHORIZED: (
+                    "Independently calculated from authorized GNN YouTube Analytics "
+                    "observations. Not a YouTube-provided metric."
+                ),
+            }.get(
+                latest.source if latest else video.provenance,
+                (
+                    "Independently calculated from stored canonical observations. "
+                    "Not a YouTube-provided metric."
+                ),
             ),
-            Provenance.DEMO: (
-                "Independently calculated from synthetic demo observations. "
-                "Not a YouTube-provided metric."
-            ),
-            Provenance.MANUAL: (
-                "Independently calculated from manual observations. Not a YouTube-provided metric."
-            ),
-            Provenance.GNN_AUTHORIZED: (
-                "Independently calculated from authorized GNN YouTube Analytics "
-                "observations. Not a YouTube-provided metric."
-            ),
-        }.get(
-            latest.source if latest else video.provenance,
-            (
-                "Independently calculated from stored canonical observations. "
-                "Not a YouTube-provided metric."
-            ),
-        ),
-    }
+        }
+    )
+    return latest, observations
 
 
 def _thumbnail(video: Video) -> str | None:
@@ -264,6 +212,8 @@ def present_video(
         video,
         as_of=as_of,
     )
+    observation_metrics = observations["metrics"]
+    checkpoints = observations["checkpoints"]
     organization_id = channel.organization_id if channel else ""
     metric = latest_visible_metric(
         session,
@@ -312,17 +262,25 @@ def present_video(
         "youtube_url": f"https://www.youtube.com/watch?v={video.youtube_video_id}",
         "thumbnail_url": _thumbnail(video),
         "published_at": ensure_utc(video.published_at).isoformat(),
-        "age_seconds": max(
-            0,
-            int((datetime.now(UTC) - ensure_utc(video.published_at)).total_seconds()),
-        ),
+        "age_seconds": observations["video_age_seconds"],
+        "age_bucket": observations["video_age_bucket"],
         "views": snapshot.view_count if snapshot else None,
         "likes": snapshot.like_count if snapshot else None,
         "comments": snapshot.comment_count if snapshot else None,
         "views_gained": observations["changes"]["views"],
         "likes_change": observations["changes"]["likes"],
         "comments_change": observations["changes"]["comments"],
-        "average_views_per_hour": observations["average_views_per_hour"],
+        "recent_pace_15m": observation_metrics["recent_pace_15m"]["value"],
+        "sustained_pace_1h": observation_metrics["sustained_pace_1h"]["value"],
+        "views_gained_6h": observation_metrics["views_gained_6h"]["value"],
+        "views_gained_24h": observation_metrics["views_gained_24h"]["value"],
+        "views_at_6h": checkpoints["6h"]["value"],
+        "views_at_12h": checkpoints["12h"]["value"],
+        "views_at_24h": checkpoints["24h"]["value"],
+        "views_at_48h": checkpoints["48h"]["value"],
+        "observation_metrics": observation_metrics,
+        "view_checkpoints": checkpoints,
+        "observation_window": observations["observation_window"],
         "observation_count": observations["observation_count"],
         "observation_interval": observations["interval"],
         "observation_state": observations["state"],

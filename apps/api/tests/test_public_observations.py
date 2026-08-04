@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import csv
 from datetime import UTC, datetime, timedelta
+from io import StringIO
 
 import pytest
 from sqlalchemy import select
@@ -77,7 +79,7 @@ def _seed_public_observations(harness: AppHarness) -> dict[str, str]:
 
         definitions = {
             "positive": [
-                (now - timedelta(hours=2), 100, 10, 5),
+                (now - timedelta(hours=1), 100, 10, 5),
                 (now, 220, 18, 7),
             ],
             "correction": [
@@ -89,7 +91,7 @@ def _seed_public_observations(harness: AppHarness) -> dict[str, str]:
             ],
             "three": [
                 (now - timedelta(hours=3), 0, 5, 1),
-                (now - timedelta(hours=2), 100, 20, 2),
+                (now - timedelta(hours=1), 100, 20, 2),
                 (now, 300, 30, 3),
             ],
         }
@@ -180,10 +182,13 @@ def test_raw_observation_arithmetic_and_insufficient_state(
     assert positive["views_gained"] == 120
     assert positive["likes_change"] == 8
     assert positive["comments_change"] == 2
-    assert positive["average_views_per_hour"] == pytest.approx(60)
+    assert positive["sustained_pace_1h"] == pytest.approx(120)
+    assert positive["recent_pace_15m"] is None
+    assert positive["observation_metrics"]["recent_pace_15m"]["status"] == "provisional"
+    assert positive["observation_metrics"]["sustained_pace_1h"]["status"] == "available"
     assert positive["observation_count"] == 2
     assert positive["observation_state"] == "available"
-    assert positive["observation_interval"]["hours"] == pytest.approx(2)
+    assert positive["observation_interval"]["hours"] == pytest.approx(1)
     assert positive["public_observations"]["source_corrections"] == {
         "views": False,
         "likes": False,
@@ -194,7 +199,8 @@ def test_raw_observation_arithmetic_and_insufficient_state(
     assert correction["views_gained"] == -50
     assert correction["likes_change"] == -5
     assert correction["comments_change"] == -2
-    assert correction["average_views_per_hour"] == pytest.approx(-50)
+    assert correction["sustained_pace_1h"] == pytest.approx(-50)
+    assert correction["observation_metrics"]["sustained_pace_1h"]["status"] == "source_correction"
     assert correction["public_observations"]["source_corrections"] == {
         "views": True,
         "likes": True,
@@ -209,7 +215,7 @@ def test_raw_observation_arithmetic_and_insufficient_state(
     insufficient = items[identifiers["insufficient"]]
     assert insufficient["views"] == 1_000
     assert insufficient["views_gained"] is None
-    assert insufficient["average_views_per_hour"] is None
+    assert insufficient["sustained_pace_1h"] is None
     assert insufficient["observation_count"] == 1
     assert insufficient["observation_state"] == "insufficient_observations"
     assert (
@@ -220,8 +226,8 @@ def test_raw_observation_arithmetic_and_insufficient_state(
     three = items[identifiers["three"]]
     assert three["observation_count"] == 3
     assert three["views_gained"] == 200
-    assert three["observation_interval"]["hours"] == pytest.approx(2)
-    assert three["average_views_per_hour"] == pytest.approx(100)
+    assert three["observation_interval"]["hours"] == pytest.approx(1)
+    assert three["sustained_pace_1h"] == pytest.approx(200)
 
 
 @pytest.mark.parametrize(
@@ -233,14 +239,8 @@ def test_raw_observation_arithmetic_and_insufficient_state(
         ("comments", ["insufficient", "three", "positive", "correction"]),
         ("-views_gained", ["three", "positive", "correction", "insufficient"]),
         ("views_gained", ["correction", "positive", "three", "insufficient"]),
-        (
-            "-average_views_per_hour",
-            ["three", "positive", "correction", "insufficient"],
-        ),
-        (
-            "average_views_per_hour",
-            ["correction", "positive", "three", "insufficient"],
-        ),
+        ("-sustained_pace_1h", ["three", "positive", "correction", "insufficient"]),
+        ("sustained_pace_1h", ["correction", "positive", "three", "insufficient"]),
     ],
 )
 def test_raw_observation_sorts_are_server_side_and_nulls_last(
@@ -254,6 +254,66 @@ def test_raw_observation_sorts_are_server_side_and_nulls_last(
     assert [item["id"] for item in response.json()["items"]] == [
         identifiers[key] for key in expected
     ]
+
+
+def test_recent_15m_sort_uses_nearest_stored_window_in_sqlite(
+    harness: AppHarness,
+) -> None:
+    identifiers = _seed_public_observations(harness)
+    prior_views = {"positive": 190, "correction": 460, "three": 250}
+    with harness.session() as session:
+        for key, views in prior_views.items():
+            video = session.get(Video, identifiers[key])
+            assert video is not None
+            latest_at = session.scalar(
+                select(VideoStatisticSnapshot.observed_at)
+                .where(
+                    VideoStatisticSnapshot.video_id == video.id,
+                    VideoStatisticSnapshot.validity_status == "valid",
+                )
+                .order_by(VideoStatisticSnapshot.observed_at.desc())
+                .limit(1)
+            )
+            assert latest_at is not None
+            _add_snapshot(
+                session,
+                video=video,
+                observed_at=latest_at - timedelta(minutes=15),
+                views=views,
+                likes=None,
+                comments=None,
+            )
+        session.commit()
+
+    response = harness.client.get("/api/videos", params={"sort": "-recent_pace_15m"})
+    assert response.status_code == 200, response.text
+    assert [item["id"] for item in response.json()["items"]] == [
+        identifiers["three"],
+        identifiers["positive"],
+        identifiers["correction"],
+        identifiers["insufficient"],
+    ]
+
+
+def test_csv_includes_observation_windows_checkpoints_and_calculation_label(
+    harness: AppHarness,
+) -> None:
+    identifiers = _seed_public_observations(harness)
+    response = harness.client.get(
+        "/api/videos/export.csv",
+        params={"q": "Public positive", "sort": "-sustained_pace_1h"},
+    )
+    assert response.status_code == 200, response.text
+    rows = list(csv.DictReader(StringIO(response.text)))
+    assert len(rows) == 1
+    assert rows[0]["video_id"] == identifiers["positive"]
+    assert rows[0]["sustained_pace_1h"] == "120.0"
+    assert rows[0]["sustained_pace_1h_status"] == "available"
+    assert rows[0]["video_age_bucket"]
+    assert (
+        rows[0]["calculation_basis"]
+        == "Calculated from stored observations; not provided by YouTube."
+    )
 
 
 def test_raw_change_cursor_is_stable_across_a_new_observation(
@@ -337,7 +397,7 @@ def test_detail_and_timeline_use_valid_deterministic_raw_snapshots(
     assert payload["first_collected_at"]
     assert payload["last_successfully_refreshed_at"]
     assert payload["observation_count"] == 2
-    assert payload["observation_interval"]["hours"] == pytest.approx(2)
+    assert payload["observation_interval"]["hours"] == pytest.approx(1)
     assert [item["views"] for item in payload["timeline"]] == [100, 220]
     assert [item["likes"] for item in payload["timeline"]] == [10, 18]
     assert [item["comments"] for item in payload["timeline"]] == [5, 7]

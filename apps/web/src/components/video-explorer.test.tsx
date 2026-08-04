@@ -25,7 +25,21 @@ const video: Video = {
   likes: 48,
   comments: 12,
   views_gained: -25,
-  average_views_per_hour: -12.5,
+  recent_pace_15m: 120,
+  sustained_pace_1h: -12.5,
+  views_gained_6h: 200,
+  views_gained_24h: null,
+  observation_metrics: {
+    recent_pace_15m: { value: 120, status: "available", actual_seconds: 900 },
+    sustained_pace_1h: {
+      value: -12.5,
+      status: "source_correction",
+      source_correction: true,
+      actual_seconds: 3600
+    },
+    views_gained_6h: { value: 200, status: "available", actual_seconds: 21600 },
+    views_gained_24h: { value: null, status: "unavailable" }
+  },
   observation_count: 2,
   observation_state: "available",
   public_observations: {
@@ -265,10 +279,10 @@ describe("Video Explorer list table", () => {
     render(
       <VideoExplorerTable
         videos={[video]}
-        sort="-views_gained"
+        sort="-sustained_pace_1h"
         sortLinks={{
-          views_gained: "/videos?sort=views_gained",
-          "-views_gained": "/videos?sort=-views_gained"
+          sustained_pace_1h: "/videos?sort=sustained_pace_1h",
+          "-sustained_pace_1h": "/videos?sort=-sustained_pace_1h"
         }}
         derivedEnabled={false}
         returnTo="/videos?window=48h&cursor=opaque"
@@ -279,8 +293,10 @@ describe("Video Explorer list table", () => {
       "Video",
       "Published",
       "Current views",
-      "Views gained",
-      "Avg views/hour",
+      "Recent pace — 15m",
+      "Sustained pace — 1h",
+      "Views gained — 6h",
+      "Views gained — 24h",
       "Event type",
       "Last refreshed"
     ]) {
@@ -295,11 +311,11 @@ describe("Video Explorer list table", () => {
       "href",
       "/videos/video-1?return_to=%2Fvideos%3Fwindow%3D48h%26cursor%3Dopaque"
     );
-    const gained = screen.getByRole("columnheader", { name: /^Views gained/ });
-    expect(gained).toHaveAttribute("aria-sort", "descending");
-    expect(within(gained).getByRole("link")).toHaveAttribute(
+    const sustained = screen.getByRole("columnheader", { name: /^Sustained pace/ });
+    expect(sustained).toHaveAttribute("aria-sort", "descending");
+    expect(within(sustained).getByRole("link")).toHaveAttribute(
       "href",
-      "/videos?sort=views_gained"
+      "/videos?sort=sustained_pace_1h"
     );
   });
 
@@ -345,12 +361,12 @@ describe("Video Explorer list table", () => {
         returnTo="/videos"
       />
     );
-    const info = screen.getByRole("button", { name: "About Views gained" });
+    const info = screen.getByRole("button", { name: "About Sustained pace — 1h" });
     info.focus();
     expect(info).toHaveFocus();
     fireEvent.click(info);
     expect(
-      screen.getByText(/Raw change between the latest two valid stored public observations/)
+      screen.getByText(/nearest a rolling one-hour window/)
     ).toBeVisible();
   });
 
@@ -362,8 +378,10 @@ describe("Video Explorer list table", () => {
           {
             ...video,
             views: null,
-            views_gained: null,
-            average_views_per_hour: null
+            recent_pace_15m: null,
+            sustained_pace_1h: null,
+            views_gained_6h: null,
+            views_gained_24h: null
           }
         ]}
         sort="-published_at"
@@ -372,7 +390,7 @@ describe("Video Explorer list table", () => {
         returnTo="/videos"
       />
     );
-    expect(screen.getAllByText("Not available")).toHaveLength(3);
+    expect(screen.getAllByText("Not available")).toHaveLength(5);
     expect(screen.getByText(/Statistics last refreshed/)).toBeVisible();
     expect(screen.getByText(/Exact time:/).querySelector("time")).toHaveAttribute(
       "datetime",
@@ -383,7 +401,6 @@ describe("Video Explorer list table", () => {
     );
     expect(renderedTimes).toContain("2026-07-30T10:00:00Z");
     expect(renderedTimes).toContain("2026-07-30T11:00:00Z");
-    expect(container).not.toHaveTextContent("—");
   });
 });
 

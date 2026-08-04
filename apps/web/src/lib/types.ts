@@ -168,6 +168,32 @@ export interface PatternSummary {
   sample_size?: number | null;
 }
 
+export interface ObservationWindowMetric {
+  value?: number | null;
+  status?: "available" | "provisional" | "unavailable" | "source_correction" | string;
+  provisional?: boolean;
+  source_correction?: boolean;
+  target_seconds?: number | null;
+  actual_seconds?: number | null;
+  from?: string | null;
+  to?: string | null;
+  raw_change?: number | null;
+  reason?: string | null;
+}
+
+export interface ViewCheckpoint {
+  value?: number | null;
+  status?: "available" | "provisional" | "unavailable" | string;
+  provisional?: boolean;
+  observed_at?: string | null;
+  target_at?: string | null;
+  target_age_seconds?: number | null;
+  actual_age_seconds?: number | null;
+  deviation_seconds?: number | null;
+  tolerance_seconds?: number | null;
+  reason?: string | null;
+}
+
 export interface Video {
   id: Identifier;
   youtube_video_id?: string | null;
@@ -179,13 +205,29 @@ export interface Video {
   thumbnail_url?: string | null;
   published_at?: string | null;
   age_seconds?: number | null;
+  age_bucket?: string | null;
   views?: number | null;
   likes?: number | null;
   comments?: number | null;
   views_gained?: number | null;
   likes_change?: number | null;
   comments_change?: number | null;
-  average_views_per_hour?: number | null;
+  recent_pace_15m?: number | null;
+  sustained_pace_1h?: number | null;
+  views_gained_6h?: number | null;
+  views_gained_24h?: number | null;
+  views_at_6h?: number | null;
+  views_at_12h?: number | null;
+  views_at_24h?: number | null;
+  views_at_48h?: number | null;
+  observation_metrics?: Record<string, ObservationWindowMetric> | null;
+  view_checkpoints?: Record<string, ViewCheckpoint> | null;
+  observation_window?: {
+    from?: string | null;
+    to?: string | null;
+    seconds?: number | null;
+    hours?: number | null;
+  } | null;
   observation_count?: number | null;
   observation_interval?: {
     from?: string | null;
@@ -215,7 +257,16 @@ export interface Video {
       likes?: number | null;
       comments?: number | null;
     } | null;
-    average_views_per_hour?: number | null;
+    metrics?: Record<string, ObservationWindowMetric> | null;
+    checkpoints?: Record<string, ViewCheckpoint> | null;
+    video_age_seconds?: number | null;
+    video_age_bucket?: string | null;
+    observation_window?: {
+      from?: string | null;
+      to?: string | null;
+      seconds?: number | null;
+      hours?: number | null;
+    } | null;
     interval?: {
       from?: string | null;
       to?: string | null;

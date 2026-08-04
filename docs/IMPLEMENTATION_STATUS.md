@@ -12,7 +12,7 @@ Branch: `feature/reporting-intelligence-roadmap`
 ## Ordered implementation checklist
 
 - [x] Phase 1: separate event type, lifecycle state, and classification source; add admin confirmation, filters, CSV fields, safe backfill, UI, and tests.
-- [ ] Phase 2: replace user-facing average views/hour with observation-based 15m/1h/6h/24h/checkpoint metrics and age buckets.
+- [x] Phase 2: replace user-facing average views/hour with observation-based 15m/1h/6h/24h/checkpoint metrics and age buckets.
 - [ ] Phase 3: verify/fix the requested mobile workflows at supported widths.
 - [ ] Phase 4+: continue only after earlier phases pass full quality gates.
 - [ ] Run temporary Alembic upgrade/check, backend/frontend quality gates, start commands, and clean-status verification.
@@ -26,5 +26,17 @@ Branch: `feature/reporting-intelligence-roadmap`
 - Fresh temporary SQLite migration reached `20260804_0006 (head)` and `alembic check`
   reported no pending operations. The permanent database was not opened or changed.
 
-Exact next step: commit Phase 1, then replace the user-facing average views/hour metric with
-deterministic rolling observation windows.
+Phase 1 milestone commit: `2355fc2 Clarify live event types and review provenance`.
+
+## Phase 2 verification
+
+- Pure calculation and SQLite API integration suite: 41 passed.
+- Full backend suite: 192 passed; Ruff and mypy passed.
+- Frontend typecheck passed; Vitest: 116 passed.
+- Frontend lint and Next.js production build passed.
+- Sustained 1h and recent 15m sorts are server-side; missing values sort last.
+- CSV output includes rolling metrics, checkpoint statuses, actual durations, age buckets,
+  and a non-YouTube calculation label.
+
+Exact next step: run the full Phase 2 gates, commit the milestone, then verify the mobile V2
+workflows at the requested viewport widths and fix only demonstrated usability defects.

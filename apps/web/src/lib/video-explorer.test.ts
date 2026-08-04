@@ -24,12 +24,13 @@ describe("video explorer URL and sort state", () => {
   });
 
   it("keeps derived sorts locked while preserving raw sort choices", () => {
-    expect(normalizeVideoSort("-recent_velocity", false)).toBe("-published_at");
+    expect(normalizeVideoSort("-recent_velocity", false)).toBe("-sustained_pace_1h");
     expect(normalizeVideoSort("-relative_performance", false)).toBe(
-      "-published_at"
+      "-sustained_pace_1h"
     );
-    expect(normalizeVideoSort("-momentum", false)).toBe("-published_at");
+    expect(normalizeVideoSort("-momentum", false)).toBe("-sustained_pace_1h");
     expect(normalizeVideoSort("-views", false)).toBe("-views");
+    expect(normalizeVideoSort(undefined, false)).toBe("-sustained_pace_1h");
   });
 
   it("retains filters and sort in pagination URLs", () => {

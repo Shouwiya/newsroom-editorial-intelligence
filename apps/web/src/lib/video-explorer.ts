@@ -15,15 +15,37 @@ export const VIDEO_SORTS = [
   { value: "published_at", label: "Published: oldest first" },
   { value: "-views", label: "Current views: highest first" },
   { value: "views", label: "Current views: lowest first" },
-  { value: "-views_gained", label: "Views gained: highest first" },
-  { value: "views_gained", label: "Views gained: lowest first" },
   {
-    value: "-average_views_per_hour",
-    label: "Average views/hour: highest first"
+    value: "-sustained_pace_1h",
+    label: "Sustained pace — rolling 1h: highest first"
   },
   {
-    value: "average_views_per_hour",
-    label: "Average views/hour: lowest first"
+    value: "sustained_pace_1h",
+    label: "Sustained pace — rolling 1h: lowest first"
+  },
+  {
+    value: "-recent_pace_15m",
+    label: "Recent pace — 15m launch signal: highest first"
+  },
+  {
+    value: "recent_pace_15m",
+    label: "Recent pace — 15m launch signal: lowest first"
+  },
+  {
+    value: "-views_gained_6h",
+    label: "Views gained — rolling 6h: highest first"
+  },
+  {
+    value: "views_gained_6h",
+    label: "Views gained — rolling 6h: lowest first"
+  },
+  {
+    value: "-views_gained_24h",
+    label: "Views gained — rolling 24h: highest first"
+  },
+  {
+    value: "views_gained_24h",
+    label: "Views gained — rolling 24h: lowest first"
   },
   { value: "-likes", label: "Current likes: highest first" },
   { value: "likes", label: "Current likes: lowest first" },
@@ -73,10 +95,12 @@ export function normalizeVideoSort(
   value: string | undefined,
   derivedEnabled: boolean
 ): VideoSort {
-  const candidate = ALL_VIDEO_SORTS.has(value ?? "") ? (value as VideoSort) : "-published_at";
+  const candidate = ALL_VIDEO_SORTS.has(value ?? "")
+    ? (value as VideoSort)
+    : "-sustained_pace_1h";
   const field = candidate.replace(/^-/, "");
   return !derivedEnabled && DERIVED_SORT_FIELDS.has(field)
-    ? "-published_at"
+    ? "-sustained_pace_1h"
     : candidate;
 }
 

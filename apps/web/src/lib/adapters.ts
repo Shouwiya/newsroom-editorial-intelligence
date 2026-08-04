@@ -47,6 +47,38 @@ function display(value: unknown): string {
   return source.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+function observationMetric(value: unknown) {
+  const source = record(value);
+  return {
+    value: number(source.value) ?? null,
+    status: text(source.status) ?? "unavailable",
+    provisional: boolean(source.provisional) ?? false,
+    source_correction: boolean(source.source_correction) ?? false,
+    target_seconds: number(source.target_seconds) ?? null,
+    actual_seconds: number(source.actual_seconds) ?? null,
+    from: text(source.from) ?? null,
+    to: text(source.to) ?? null,
+    raw_change: number(source.raw_change) ?? null,
+    reason: text(source.reason) ?? null
+  };
+}
+
+function viewCheckpoint(value: unknown) {
+  const source = record(value);
+  return {
+    value: number(source.value) ?? null,
+    status: text(source.status) ?? "unavailable",
+    provisional: boolean(source.provisional) ?? false,
+    observed_at: text(source.observed_at) ?? null,
+    target_at: text(source.target_at) ?? null,
+    target_age_seconds: number(source.target_age_seconds) ?? null,
+    actual_age_seconds: number(source.actual_age_seconds) ?? null,
+    deviation_seconds: number(source.deviation_seconds) ?? null,
+    tolerance_seconds: number(source.tolerance_seconds) ?? null,
+    reason: text(source.reason) ?? null
+  };
+}
+
 function detail(value: unknown): string | undefined {
   if (typeof value === "string") return value;
   if (typeof value === "number" || typeof value === "boolean") return String(value);
@@ -237,6 +269,27 @@ function adaptVideo(value: unknown): VideoDetail {
   const observationInterval = record(
     publicObservations.interval ?? source.observation_interval
   );
+  const observationWindow = record(
+    publicObservations.observation_window ?? source.observation_window
+  );
+  const observationMetricsSource = record(
+    publicObservations.metrics ?? source.observation_metrics
+  );
+  const checkpointsSource = record(
+    publicObservations.checkpoints ?? source.view_checkpoints
+  );
+  const observationMetrics = Object.fromEntries(
+    Object.entries(observationMetricsSource).map(([key, value]) => [
+      key,
+      observationMetric(value)
+    ])
+  );
+  const viewCheckpoints = Object.fromEntries(
+    Object.entries(checkpointsSource).map(([key, value]) => [
+      key,
+      viewCheckpoint(value)
+    ])
+  );
   const sourceCorrections = record(publicObservations.source_corrections);
   const ageHours = number(metric.video_age_hours);
   return {
@@ -256,6 +309,8 @@ function adaptVideo(value: unknown): VideoDetail {
     published_at: text(source.published_at) ?? null,
     age_seconds:
       number(source.age_seconds) ?? (ageHours === undefined ? null : ageHours * 3600),
+    age_bucket:
+      text(source.age_bucket) ?? text(publicObservations.video_age_bucket) ?? null,
     views: number(source.views) ?? number(source.view_count) ?? null,
     likes: number(source.likes) ?? number(source.like_count) ?? null,
     comments: number(source.comments) ?? number(source.comment_count) ?? null,
@@ -265,10 +320,28 @@ function adaptVideo(value: unknown): VideoDetail {
       number(source.likes_change) ?? number(observationChanges.likes) ?? null,
     comments_change:
       number(source.comments_change) ?? number(observationChanges.comments) ?? null,
-    average_views_per_hour:
-      number(source.average_views_per_hour) ??
-      number(publicObservations.average_views_per_hour) ??
-      null,
+    recent_pace_15m:
+      number(source.recent_pace_15m) ?? observationMetrics.recent_pace_15m?.value ?? null,
+    sustained_pace_1h:
+      number(source.sustained_pace_1h) ?? observationMetrics.sustained_pace_1h?.value ?? null,
+    views_gained_6h:
+      number(source.views_gained_6h) ?? observationMetrics.views_gained_6h?.value ?? null,
+    views_gained_24h:
+      number(source.views_gained_24h) ?? observationMetrics.views_gained_24h?.value ?? null,
+    views_at_6h: number(source.views_at_6h) ?? viewCheckpoints["6h"]?.value ?? null,
+    views_at_12h: number(source.views_at_12h) ?? viewCheckpoints["12h"]?.value ?? null,
+    views_at_24h: number(source.views_at_24h) ?? viewCheckpoints["24h"]?.value ?? null,
+    views_at_48h: number(source.views_at_48h) ?? viewCheckpoints["48h"]?.value ?? null,
+    observation_metrics: observationMetrics,
+    view_checkpoints: viewCheckpoints,
+    observation_window: Object.keys(observationWindow).length
+      ? {
+          from: text(observationWindow.from) ?? null,
+          to: text(observationWindow.to) ?? null,
+          seconds: number(observationWindow.seconds) ?? null,
+          hours: number(observationWindow.hours) ?? null
+        }
+      : null,
     observation_count:
       number(source.observation_count) ??
       number(publicObservations.observation_count) ??
@@ -301,8 +374,18 @@ function adaptVideo(value: unknown): VideoDetail {
             likes: number(observationChanges.likes) ?? null,
             comments: number(observationChanges.comments) ?? null
           },
-          average_views_per_hour:
-            number(publicObservations.average_views_per_hour) ?? null,
+          metrics: observationMetrics,
+          checkpoints: viewCheckpoints,
+          video_age_seconds: number(publicObservations.video_age_seconds) ?? null,
+          video_age_bucket: text(publicObservations.video_age_bucket) ?? null,
+          observation_window: Object.keys(observationWindow).length
+            ? {
+                from: text(observationWindow.from) ?? null,
+                to: text(observationWindow.to) ?? null,
+                seconds: number(observationWindow.seconds) ?? null,
+                hours: number(observationWindow.hours) ?? null
+              }
+            : null,
           interval: {
             from: text(observationInterval.from) ?? null,
             to: text(observationInterval.to) ?? null,

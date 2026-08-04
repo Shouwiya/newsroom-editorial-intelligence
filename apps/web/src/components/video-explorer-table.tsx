@@ -23,7 +23,7 @@ import {
   idPath,
   sentenceCase
 } from "@/lib/format";
-import type { Video } from "@/lib/types";
+import type { ObservationWindowMetric, Video } from "@/lib/types";
 import type { VideoSort } from "@/lib/video-explorer";
 
 const COLUMN_PREFERENCE_KEY = "gnn.video-explorer.columns.v1";
@@ -262,20 +262,36 @@ export function VideoExplorerTable({
                 information="Latest publicly available lifetime view count reported by the YouTube Data API."
               />
               <ExplorerHeader
-                label="Views gained"
-                field="views_gained"
+                label="Recent pace — 15m"
+                field="recent_pace_15m"
                 sort={sort}
                 sortLinks={sortLinks}
                 numeric
-                information="Raw change between the latest two valid stored public observations. It is independent of the publication-time filter; a negative value can be a YouTube source correction."
+                information="Short-term launch signal calculated from stored observations nearest a 15-minute window. It is not provided by YouTube and may be provisional."
               />
               <ExplorerHeader
-                label="Avg views/hour"
-                field="average_views_per_hour"
+                label="Sustained pace — 1h"
+                field="sustained_pace_1h"
                 sort={sort}
                 sortLinks={sortLinks}
                 numeric
-                information="Views gained divided by the elapsed hours between the latest two valid stored public observations."
+                information="View-count change per hour using stored observations nearest a rolling one-hour window. Intervals shorter than 30 minutes are not extrapolated."
+              />
+              <ExplorerHeader
+                label="Views gained — 6h"
+                field="views_gained_6h"
+                sort={sort}
+                sortLinks={sortLinks}
+                numeric
+                information="Raw view-count change between stored observations nearest a rolling six-hour window. Missing windows remain unavailable."
+              />
+              <ExplorerHeader
+                label="Views gained — 24h"
+                field="views_gained_24h"
+                sort={sort}
+                sortLinks={sortLinks}
+                numeric
+                information="Raw view-count change between stored observations nearest a rolling 24-hour window. Missing windows remain unavailable."
               />
               <th scope="col">
                 <span className="video-header-label">
@@ -357,9 +373,6 @@ export function VideoExplorerTable({
           <tbody>
             {videos.map((video) => {
               const detailHref = `/videos/${idPath(video.id)}?return_to=${encodeURIComponent(returnTo)}`;
-              const viewsCorrection =
-                video.public_observations?.source_corrections?.views === true ||
-                (video.views_gained ?? 0) < 0;
               return (
                 <tr key={video.id}>
                   <th scope="row">
@@ -379,19 +392,30 @@ export function VideoExplorerTable({
                   </td>
                   <td className="numeric">{metricValue(video.views)}</td>
                   <td className="numeric">
-                    <span className="stacked-cell">
-                      <span>{signedCompact(video.views_gained)}</span>
-                      {viewsCorrection ? <small>Source correction</small> : null}
-                      {video.observation_state === "insufficient_observations" ? (
-                        <small>Needs 2 observations</small>
-                      ) : null}
-                    </span>
+                    <ObservationMetricCell
+                      metric={video.observation_metrics?.recent_pace_15m}
+                      value={video.recent_pace_15m}
+                      rate
+                    />
                   </td>
                   <td className="numeric">
-                    {video.average_views_per_hour === null ||
-                    video.average_views_per_hour === undefined
-                      ? "Not available"
-                      : `${formatNumber(video.average_views_per_hour)}/h`}
+                    <ObservationMetricCell
+                      metric={video.observation_metrics?.sustained_pace_1h}
+                      value={video.sustained_pace_1h}
+                      rate
+                    />
+                  </td>
+                  <td className="numeric">
+                    <ObservationMetricCell
+                      metric={video.observation_metrics?.views_gained_6h}
+                      value={video.views_gained_6h}
+                    />
+                  </td>
+                  <td className="numeric">
+                    <ObservationMetricCell
+                      metric={video.observation_metrics?.views_gained_24h}
+                      value={video.views_gained_24h}
+                    />
                   </td>
                   <td>
                     {video.event_type_label ?? sentenceCase(video.format)}
@@ -463,6 +487,42 @@ export function VideoExplorerTable({
       </TableFrame>
     </div>
   );
+}
+
+function ObservationMetricCell({
+  metric,
+  value,
+  rate = false
+}: {
+  metric: ObservationWindowMetric | undefined;
+  value: number | null | undefined;
+  rate?: boolean;
+}) {
+  const sourceCorrection = metric?.source_correction === true || (value ?? 0) < 0;
+  const provisional = metric?.provisional === true;
+  const duration = metric?.actual_seconds;
+  return (
+    <span className="stacked-cell">
+      <span>
+        {value === null || value === undefined
+          ? "Not available"
+          : `${signedCompact(value)}${rate ? "/h" : ""}`}
+      </span>
+      {sourceCorrection ? <small>Source correction</small> : null}
+      {provisional ? <small>Provisional</small> : null}
+      {duration !== null && duration !== undefined ? (
+        <small>{formatObservationDuration(duration)} observed</small>
+      ) : null}
+    </span>
+  );
+}
+
+function formatObservationDuration(seconds: number): string {
+  const minutes = seconds / 60;
+  if (minutes < 60) return `${Math.round(minutes)}m`;
+  return `${new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format(
+    minutes / 60
+  )}h`;
 }
 
 function HeaderInformation({ label, text }: { label: string; text: string }) {

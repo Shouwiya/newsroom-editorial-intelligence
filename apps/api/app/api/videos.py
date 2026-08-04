@@ -44,6 +44,7 @@ from app.models import (
     VideoStatisticSnapshot,
     VideoTopic,
 )
+from app.observation_metrics import Observation, calculate_observation_metrics
 from app.presentation import freshness, latest_visible_metric, present_video
 from app.schemas import (
     EditorialNoteCreate,
@@ -59,7 +60,20 @@ from app.video_classification import public_video_format
 
 router = APIRouter(prefix="/videos", tags=["videos"])
 
-VideoAge = Literal["0_6h", "6_24h", "24_48h", "2_7d"]
+VideoAge = Literal[
+    "0_1h",
+    "1_3h",
+    "3_6h",
+    "6_12h",
+    "12_24h",
+    "1_3d",
+    "3_7d",
+    "7d_plus",
+    "0_6h",
+    "6_24h",
+    "24_48h",
+    "2_7d",
+]
 PublishedWindow = Literal["1h", "6h", "12h", "24h", "48h", "7d", "30d", "custom"]
 VideoSort = Literal[
     "-published_at",
@@ -80,8 +94,14 @@ VideoSort = Literal[
     "comments",
     "-views_gained",
     "views_gained",
-    "-average_views_per_hour",
-    "average_views_per_hour",
+    "-recent_pace_15m",
+    "recent_pace_15m",
+    "-sustained_pace_1h",
+    "sustained_pace_1h",
+    "-views_gained_6h",
+    "views_gained_6h",
+    "-views_gained_24h",
+    "views_gained_24h",
     "-duration",
     "duration",
     "-freshness",
@@ -526,7 +546,44 @@ def _video_statement(
             statement = statement.where(Video.video_type == VideoType(video_format.value))
 
     now = effective_as_of
-    if age == "0_6h":
+    if age == "0_1h":
+        statement = statement.where(
+            Video.published_at >= now - timedelta(hours=1),
+            Video.published_at <= now,
+        )
+    elif age == "1_3h":
+        statement = statement.where(
+            Video.published_at >= now - timedelta(hours=3),
+            Video.published_at < now - timedelta(hours=1),
+        )
+    elif age == "3_6h":
+        statement = statement.where(
+            Video.published_at >= now - timedelta(hours=6),
+            Video.published_at < now - timedelta(hours=3),
+        )
+    elif age == "6_12h":
+        statement = statement.where(
+            Video.published_at >= now - timedelta(hours=12),
+            Video.published_at < now - timedelta(hours=6),
+        )
+    elif age == "12_24h":
+        statement = statement.where(
+            Video.published_at >= now - timedelta(hours=24),
+            Video.published_at < now - timedelta(hours=12),
+        )
+    elif age == "1_3d":
+        statement = statement.where(
+            Video.published_at >= now - timedelta(days=3),
+            Video.published_at < now - timedelta(hours=24),
+        )
+    elif age == "3_7d":
+        statement = statement.where(
+            Video.published_at >= now - timedelta(days=7),
+            Video.published_at < now - timedelta(days=3),
+        )
+    elif age == "7d_plus":
+        statement = statement.where(Video.published_at < now - timedelta(days=7))
+    elif age == "0_6h":
         statement = statement.where(
             Video.published_at >= now - timedelta(hours=6),
             Video.published_at <= now,
@@ -640,27 +697,109 @@ def _snapshot_change_value(column: Any, *, as_of: datetime) -> Any:
     return latest - previous
 
 
-def _average_views_per_hour_value(*, as_of: datetime, dialect_name: str) -> Any:
-    views_change = _snapshot_change_value(
-        VideoStatisticSnapshot.view_count,
-        as_of=as_of,
-    )
+def _subtract_seconds(value: Any, seconds: int, *, dialect_name: str) -> Any:
+    if dialect_name == "sqlite":
+        return func.datetime(value, f"-{seconds} seconds")
+    return value - timedelta(seconds=seconds)
+
+
+def _rolling_view_metric_value(
+    *,
+    as_of: datetime,
+    dialect_name: str,
+    target_seconds: int,
+    minimum_seconds: int,
+    maximum_deviation_seconds: int,
+    rate: bool,
+) -> Any:
     latest_at = _snapshot_value_at_offset(
         VideoStatisticSnapshot.observed_at,
         as_of=as_of,
         offset=0,
     )
-    previous_at = _snapshot_value_at_offset(
-        VideoStatisticSnapshot.observed_at,
+    latest_views = _snapshot_value_at_offset(
+        VideoStatisticSnapshot.view_count,
         as_of=as_of,
-        offset=1,
+        offset=0,
+    )
+    target_at = _subtract_seconds(latest_at, target_seconds, dialect_name=dialect_name)
+    latest_eligible_at = _subtract_seconds(
+        latest_at,
+        minimum_seconds,
+        dialect_name=dialect_name,
+    )
+
+    def candidate_at(*, before_target: bool) -> Any:
+        comparison = (
+            VideoStatisticSnapshot.observed_at <= target_at
+            if before_target
+            else VideoStatisticSnapshot.observed_at >= target_at
+        )
+        ordering = (
+            VideoStatisticSnapshot.observed_at.desc()
+            if before_target
+            else VideoStatisticSnapshot.observed_at.asc()
+        )
+        return (
+            select(VideoStatisticSnapshot.observed_at)
+            .where(
+                VideoStatisticSnapshot.video_id == Video.id,
+                VideoStatisticSnapshot.source == Video.provenance,
+                VideoStatisticSnapshot.validity_status == "valid",
+                VideoStatisticSnapshot.view_count.is_not(None),
+                VideoStatisticSnapshot.observed_at <= as_of,
+                VideoStatisticSnapshot.observed_at <= latest_eligible_at,
+                comparison,
+            )
+            .order_by(ordering, VideoStatisticSnapshot.id.desc())
+            .limit(1)
+            .correlate(Video)
+            .scalar_subquery()
+        )
+
+    before_at = candidate_at(before_target=True)
+    after_at = candidate_at(before_target=False)
+    if dialect_name == "sqlite":
+        before_distance = func.abs(func.julianday(target_at) - func.julianday(before_at))
+        after_distance = func.abs(func.julianday(after_at) - func.julianday(target_at))
+    else:
+        before_distance = func.abs(func.extract("epoch", target_at - before_at))
+        after_distance = func.abs(func.extract("epoch", after_at - target_at))
+    start_at = case(
+        (before_at.is_(None), after_at),
+        (after_at.is_(None), before_at),
+        (before_distance <= after_distance, before_at),
+        else_=after_at,
+    )
+    start_views = (
+        select(VideoStatisticSnapshot.view_count)
+        .where(
+            VideoStatisticSnapshot.video_id == Video.id,
+            VideoStatisticSnapshot.source == Video.provenance,
+            VideoStatisticSnapshot.validity_status == "valid",
+            VideoStatisticSnapshot.observed_at == start_at,
+        )
+        .order_by(VideoStatisticSnapshot.id.desc())
+        .limit(1)
+        .correlate(Video)
+        .scalar_subquery()
     )
     if dialect_name == "sqlite":
-        interval_hours = (func.julianday(latest_at) - func.julianday(previous_at)) * 24.0
+        elapsed_seconds = (func.julianday(latest_at) - func.julianday(start_at)) * 86_400.0
     else:
-        interval_hours = func.extract("epoch", latest_at - previous_at) / 3600.0
+        elapsed_seconds = func.extract("epoch", latest_at - start_at)
+    change = latest_views - start_views
+    value = change / (elapsed_seconds / 3600.0) if rate else change
+    lower_bound = max(minimum_seconds, target_seconds - maximum_deviation_seconds)
+    upper_bound = target_seconds + maximum_deviation_seconds
     return case(
-        (interval_hours > 0, views_change / interval_hours),
+        (
+            and_(
+                elapsed_seconds >= lower_bound,
+                elapsed_seconds <= upper_bound,
+            ),
+            value,
+        ),
         else_=None,
     )
 
@@ -933,10 +1072,41 @@ def _ordered_video_statement(
         value = _latest_snapshot_value(VideoStatisticSnapshot.comment_count, as_of=as_of)
     elif sort in {"-views_gained", "views_gained"}:
         value = _snapshot_change_value(VideoStatisticSnapshot.view_count, as_of=as_of)
-    elif sort in {"-average_views_per_hour", "average_views_per_hour"}:
-        value = _average_views_per_hour_value(
+    elif sort in {"-recent_pace_15m", "recent_pace_15m"}:
+        value = _rolling_view_metric_value(
             as_of=as_of,
             dialect_name=dialect_name,
+            target_seconds=15 * 60,
+            minimum_seconds=5 * 60,
+            maximum_deviation_seconds=10 * 60,
+            rate=True,
+        )
+    elif sort in {"-sustained_pace_1h", "sustained_pace_1h"}:
+        value = _rolling_view_metric_value(
+            as_of=as_of,
+            dialect_name=dialect_name,
+            target_seconds=60 * 60,
+            minimum_seconds=30 * 60,
+            maximum_deviation_seconds=30 * 60,
+            rate=True,
+        )
+    elif sort in {"-views_gained_6h", "views_gained_6h"}:
+        value = _rolling_view_metric_value(
+            as_of=as_of,
+            dialect_name=dialect_name,
+            target_seconds=6 * 60 * 60,
+            minimum_seconds=4 * 60 * 60,
+            maximum_deviation_seconds=2 * 60 * 60,
+            rate=False,
+        )
+    elif sort in {"-views_gained_24h", "views_gained_24h"}:
+        value = _rolling_view_metric_value(
+            as_of=as_of,
+            dialect_name=dialect_name,
+            target_seconds=24 * 60 * 60,
+            minimum_seconds=20 * 60 * 60,
+            maximum_deviation_seconds=4 * 60 * 60,
+            rate=False,
         )
     elif sort in {"-duration", "duration"}:
         value = Video.duration_seconds
@@ -1051,6 +1221,28 @@ def export_videos_csv(
             "views",
             "likes",
             "comments",
+            "recent_pace_15m",
+            "recent_pace_15m_status",
+            "recent_pace_15m_window_seconds",
+            "sustained_pace_1h",
+            "sustained_pace_1h_status",
+            "sustained_pace_1h_window_seconds",
+            "views_gained_6h",
+            "views_gained_6h_status",
+            "views_gained_24h",
+            "views_gained_24h_status",
+            "views_at_6h",
+            "views_at_6h_status",
+            "views_at_12h",
+            "views_at_12h_status",
+            "views_at_24h",
+            "views_at_24h_status",
+            "views_at_48h",
+            "views_at_48h_status",
+            "video_age_seconds",
+            "video_age_bucket",
+            "observation_window_seconds",
+            "calculation_basis",
             "format",
             "event_type",
             "event_state",
@@ -1080,6 +1272,22 @@ def export_videos_csv(
             if canonical_snapshots
             else None
         )
+        performance = calculate_observation_metrics(
+            [
+                Observation(
+                    id=snapshot.id,
+                    observed_at=snapshot.observed_at,
+                    views=snapshot.view_count,
+                    likes=snapshot.like_count,
+                    comments=snapshot.comment_count,
+                )
+                for snapshot in canonical_snapshots
+            ],
+            published_at=video.published_at,
+            as_of=as_of,
+        )
+        metrics = performance["metrics"]
+        checkpoints = performance["checkpoints"]
         writer.writerow(
             [
                 _csv_safe(video.id),
@@ -1091,6 +1299,32 @@ def export_videos_csv(
                 latest.view_count if latest else None,
                 latest.like_count if latest else None,
                 latest.comment_count if latest else None,
+                metrics["recent_pace_15m"]["value"],
+                metrics["recent_pace_15m"]["status"],
+                metrics["recent_pace_15m"]["actual_seconds"],
+                metrics["sustained_pace_1h"]["value"],
+                metrics["sustained_pace_1h"]["status"],
+                metrics["sustained_pace_1h"]["actual_seconds"],
+                metrics["views_gained_6h"]["value"],
+                metrics["views_gained_6h"]["status"],
+                metrics["views_gained_24h"]["value"],
+                metrics["views_gained_24h"]["status"],
+                checkpoints["6h"]["value"],
+                checkpoints["6h"]["status"],
+                checkpoints["12h"]["value"],
+                checkpoints["12h"]["status"],
+                checkpoints["24h"]["value"],
+                checkpoints["24h"]["status"],
+                checkpoints["48h"]["value"],
+                checkpoints["48h"]["status"],
+                performance["video_age_seconds"],
+                performance["video_age_bucket"],
+                (
+                    performance["observation_window"]["seconds"]
+                    if performance["observation_window"]
+                    else None
+                ),
+                "Calculated from stored observations; not provided by YouTube.",
                 public_video_format(video.video_type, video.live_status).value,
                 video.video_type.value,
                 video.event_state.value,

@@ -220,7 +220,7 @@ function activeFilterLinks(
       href: remove({ topic: null })
     });
   }
-  if (sort !== "-published_at") {
+  if (sort !== "-sustained_pace_1h") {
     filters.push({
       key: "sort",
       label: `Sort: ${videoSortLabel(sort)}`,
@@ -355,7 +355,7 @@ export default async function VideosPage({
   const requestedDerived = DERIVED_SORT_FIELDS.has(
     requestedSort.replace(/^-/, "")
   );
-  let sort: VideoSort = requestedDerived ? "-published_at" : requestedSort;
+  let sort: VideoSort = requestedDerived ? "-sustained_pace_1h" : requestedSort;
 
   const filterQueryWithoutSort: Record<string, string> = {};
   const search = getSearchValue(params, "q");
