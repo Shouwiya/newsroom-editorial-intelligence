@@ -462,9 +462,7 @@ def test_public_refresh_scheduler_uses_video_age_tiers(
                 published_at=now - timedelta(hours=age_hours),
                 metadata_hash=video_id.ljust(64, "0"),
                 source_audit={
-                    "format_classification": {
-                        "version": VIDEO_FORMAT_CLASSIFICATION_VERSION
-                    }
+                    "format_classification": {"version": VIDEO_FORMAT_CLASSIFICATION_VERSION}
                 },
                 provenance=Provenance.YOUTUBE_PUBLIC,
             )
@@ -530,9 +528,7 @@ def test_public_refresh_scheduler_prioritizes_classification_backfill(
             thumbnails={},
             metadata_hash="b" * 64,
             source_audit={
-                "format_classification": {
-                    "version": VIDEO_FORMAT_CLASSIFICATION_VERSION
-                }
+                "format_classification": {"version": VIDEO_FORMAT_CLASSIFICATION_VERSION}
             },
             provenance=Provenance.YOUTUBE_PUBLIC,
         )
@@ -587,9 +583,7 @@ def test_public_refresh_scheduler_does_not_starve_old_catalog_records(
                 thumbnails={},
                 metadata_hash=f"{index:064x}"[-64:],
                 source_audit={
-                    "format_classification": {
-                        "version": VIDEO_FORMAT_CLASSIFICATION_VERSION
-                    }
+                    "format_classification": {"version": VIDEO_FORMAT_CLASSIFICATION_VERSION}
                 },
                 provenance=Provenance.YOUTUBE_PUBLIC,
             )
@@ -615,9 +609,7 @@ def test_public_refresh_scheduler_does_not_starve_old_catalog_records(
             thumbnails={},
             metadata_hash="f" * 64,
             source_audit={
-                "format_classification": {
-                    "version": VIDEO_FORMAT_CLASSIFICATION_VERSION
-                }
+                "format_classification": {"version": VIDEO_FORMAT_CLASSIFICATION_VERSION}
             },
             provenance=Provenance.YOUTUBE_PUBLIC,
         )

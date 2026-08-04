@@ -84,12 +84,8 @@ def manual_refresh_capability(
         .limit(1)
     )
     if latest_manual_job is not None:
-        cooldown_basis = ensure_utc(
-            latest_manual_job.finished_at or latest_manual_job.created_at
-        )
-        available_at = cooldown_basis + timedelta(
-            minutes=settings.manual_refresh_cooldown_minutes
-        )
+        cooldown_basis = ensure_utc(latest_manual_job.finished_at or latest_manual_job.created_at)
+        available_at = cooldown_basis + timedelta(minutes=settings.manual_refresh_cooldown_minutes)
         if observed_at < available_at:
             remaining_minutes = max(
                 1,
@@ -131,9 +127,7 @@ def manual_refresh_capability(
         }
 
     quota = QuotaService(session, settings).status(observed_at)
-    if quota.emergency_stop_active or any(
-        breaker.active for breaker in quota.circuit_breakers
-    ):
+    if quota.emergency_stop_active or any(breaker.active for breaker in quota.circuit_breakers):
         reason = next(
             (
                 breaker.reason
@@ -297,10 +291,7 @@ def _estimated_cost(
     # Demo and manual providers never call the public YouTube Data API. Keeping
     # them outside the quota budget is important for onboarding and tests, and
     # prevents synthetic work from blocking real collection.
-    if (
-        provider_name != "youtube_official"
-        or channel.provenance != Provenance.YOUTUBE_PUBLIC
-    ):
+    if provider_name != "youtube_official" or channel.provenance != Provenance.YOUTUBE_PUBLIC:
         return 0, []
 
     refresh_video_ids = due_public_video_refresh_ids(
@@ -359,13 +350,9 @@ def request_manual_refresh(
         )
 
     effective_priority = (
-        "high"
-        if actor.role == Role.ADMINISTRATOR and requested_priority == "high"
-        else "standard"
+        "high" if actor.role == Role.ADMINISTRATOR and requested_priority == "high" else "standard"
     )
-    quota_class: QuotaClass = (
-        "admin_emergency" if effective_priority == "high" else "standard"
-    )
+    quota_class: QuotaClass = "admin_emergency" if effective_priority == "high" else "standard"
     estimated_cost, refresh_video_ids = _estimated_cost(
         session,
         settings=settings,
@@ -403,9 +390,7 @@ def request_manual_refresh(
             estimated_quota_cost=active_job.estimated_quota_cost,
             job_id=active_job.id,
             requested_priority=requested_priority,
-            effective_priority=str(
-                active_job.result.get("priority") or effective_priority
-            ),
+            effective_priority=str(active_job.result.get("priority") or effective_priority),
             reason="active_manual_job",
         )
         session.commit()
@@ -426,12 +411,8 @@ def request_manual_refresh(
         .limit(1)
     )
     if latest_manual_job is not None:
-        cooldown_basis = ensure_utc(
-            latest_manual_job.finished_at or latest_manual_job.created_at
-        )
-        available_at = cooldown_basis + timedelta(
-            minutes=settings.manual_refresh_cooldown_minutes
-        )
+        cooldown_basis = ensure_utc(latest_manual_job.finished_at or latest_manual_job.created_at)
+        available_at = cooldown_basis + timedelta(minutes=settings.manual_refresh_cooldown_minutes)
         if observed_at < available_at:
             elapsed_minutes = max(
                 0,
@@ -509,9 +490,7 @@ def request_manual_refresh(
                 now=observed_at,
             )
         except AppError as exc:
-            outcome = (
-                "delayed" if exc.code == "job_deferred_for_quota" else "rejected"
-            )
+            outcome = "delayed" if exc.code == "job_deferred_for_quota" else "rejected"
             _reject(
                 session,
                 actor=actor,
@@ -555,15 +534,10 @@ def request_manual_refresh(
     )
     stored_scope = job.result.get("collection_scope")
     accepted = (
-        isinstance(stored_scope, dict)
-        and stored_scope.get("manual_request_token") == request_token
+        isinstance(stored_scope, dict) and stored_scope.get("manual_request_token") == request_token
     )
     outcome = "accepted" if accepted else "joined"
-    message = (
-        "Refresh request accepted and queued."
-        if accepted
-        else "Refresh already in progress."
-    )
+    message = "Refresh request accepted and queued." if accepted else "Refresh already in progress."
     job.result = {
         **(job.result or {}),
         "manual_request": {

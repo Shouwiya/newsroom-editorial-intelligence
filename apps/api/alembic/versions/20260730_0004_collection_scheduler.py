@@ -45,9 +45,7 @@ def upgrade() -> None:
         )
 
     with op.batch_alter_table("collection_jobs") as batch:
-        batch.add_column(
-            sa.Column("requested_by_user_id", sa.String(length=36), nullable=True)
-        )
+        batch.add_column(sa.Column("requested_by_user_id", sa.String(length=36), nullable=True))
         batch.add_column(
             sa.Column(
                 "request_origin",
@@ -56,9 +54,7 @@ def upgrade() -> None:
                 nullable=False,
             )
         )
-        batch.add_column(
-            sa.Column("available_at", sa.DateTime(timezone=True), nullable=True)
-        )
+        batch.add_column(sa.Column("available_at", sa.DateTime(timezone=True), nullable=True))
         batch.add_column(
             sa.Column(
                 "estimated_quota_cost",
@@ -119,15 +115,9 @@ def upgrade() -> None:
         sa.Column("response_status", sa.Integer(), nullable=True),
         sa.Column("failure_code", sa.String(length=120), nullable=True),
         sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
-        sa.ForeignKeyConstraint(
-            ["channel_id"], ["channels.id"], ondelete="SET NULL"
-        ),
-        sa.ForeignKeyConstraint(
-            ["collection_job_id"], ["collection_jobs.id"], ondelete="SET NULL"
-        ),
-        sa.ForeignKeyConstraint(
-            ["requesting_user_id"], ["users.id"], ondelete="SET NULL"
-        ),
+        sa.ForeignKeyConstraint(["channel_id"], ["channels.id"], ondelete="SET NULL"),
+        sa.ForeignKeyConstraint(["collection_job_id"], ["collection_jobs.id"], ondelete="SET NULL"),
+        sa.ForeignKeyConstraint(["requesting_user_id"], ["users.id"], ondelete="SET NULL"),
         sa.PrimaryKeyConstraint("id"),
     )
     op.create_index(

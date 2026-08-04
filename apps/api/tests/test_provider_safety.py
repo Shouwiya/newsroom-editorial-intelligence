@@ -148,9 +148,7 @@ def test_quota_response_is_not_retried_and_opens_until_reset(
             assert session.scalar(select(func.count(YouTubeQuotaRequest.id))) == 1
             quota_breaker = next(
                 item
-                for item in CircuitBreakerService(
-                    session, harness.settings
-                ).statuses()
+                for item in CircuitBreakerService(session, harness.settings).statuses()
                 if item.key == "quota"
             )
             assert quota_breaker.active is True

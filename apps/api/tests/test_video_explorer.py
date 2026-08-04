@@ -381,9 +381,7 @@ def test_current_views_duration_and_freshness_sort_server_side(
     assert export.status_code == 200, export.text
     rows = list(csv.DictReader(StringIO(export.text)))
     newest_row = next(row for row in rows if row["video_id"] == identifiers["newest"])
-    completed_row = next(
-        row for row in rows if row["video_id"] == identifiers["livestream"]
-    )
+    completed_row = next(row for row in rows if row["video_id"] == identifiers["livestream"])
     assert newest_row["views"] == "100"
     assert newest_row["format"] == "standard"
     assert completed_row["format"] == "completed_livestream"

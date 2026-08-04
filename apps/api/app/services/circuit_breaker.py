@@ -97,9 +97,7 @@ class CircuitBreakerService:
         for kind in kinds:
             row = self._row(kind)
             if row is None or (
-                row.state == "closed"
-                and row.consecutive_failures == 0
-                and row.reason is None
+                row.state == "closed" and row.consecutive_failures == 0 and row.reason is None
             ):
                 continue
             row.state = "closed"
@@ -155,7 +153,5 @@ class CircuitBreakerService:
                     minutes=self.settings.provider_breaker_cooldown_minutes
                 )
         self.session.commit()
-        status = next(
-            item for item in self.statuses(observed) if item.key == kind
-        )
+        status = next(item for item in self.statuses(observed) if item.key == kind)
         return status

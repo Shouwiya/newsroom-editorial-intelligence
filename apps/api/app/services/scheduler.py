@@ -269,9 +269,7 @@ def plan_due_collection_jobs(
         if organization_ids
         else []
     )
-    disabled_organizations = {
-        row.organization_id for row in refresh_rows if row.value is False
-    }
+    disabled_organizations = {row.organization_id for row in refresh_rows if row.value is False}
     candidates = [
         channel
         for channel in configured_channels

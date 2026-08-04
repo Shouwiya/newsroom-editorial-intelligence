@@ -337,9 +337,7 @@ def test_fifty_dashboard_reads_do_not_create_youtube_requests(
         session.commit()
 
     login(harness.client, "read-only-viewer@example.test")
-    responses = [
-        harness.client.get("/api/system/collection-status") for _ in range(50)
-    ]
+    responses = [harness.client.get("/api/system/collection-status") for _ in range(50)]
     assert all(response.status_code == 200 for response in responses)
     with harness.session() as session:
         assert session.scalar(select(func.count(CollectionJob.id))) == 0

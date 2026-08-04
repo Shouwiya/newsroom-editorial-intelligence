@@ -121,19 +121,23 @@ def collection_status(
         session,
         organization_id=actor.organization_id,
     )
-    due_items = [
-        due
-        for channel in channels
-        if (
-            due := due_collection_for_channel(
-                session,
-                settings=settings,
-                channel=channel,
-                now=observed_at,
+    due_items = (
+        [
+            due
+            for channel in channels
+            if (
+                due := due_collection_for_channel(
+                    session,
+                    settings=settings,
+                    channel=channel,
+                    now=observed_at,
+                )
             )
-        )
-        is not None
-    ] if scheduled_refresh_enabled else []
+            is not None
+        ]
+        if scheduled_refresh_enabled
+        else []
+    )
     due_videos = sum(len(item.refresh_video_ids) for item in due_items)
     active_job = session.scalar(
         select(CollectionJob)
@@ -178,9 +182,7 @@ def collection_status(
 
     scheduler_heartbeat = session.get(ServiceHeartbeat, "scheduler")
     scheduler_heartbeat_at = (
-        ensure_utc(scheduler_heartbeat.observed_at)
-        if scheduler_heartbeat is not None
-        else None
+        ensure_utc(scheduler_heartbeat.observed_at) if scheduler_heartbeat is not None else None
     )
     scheduler_active = (
         scheduler_heartbeat_at is not None
@@ -217,8 +219,7 @@ def collection_status(
         state = "delayed"
         label = "Refresh delayed"
         message = (
-            active_job.error_summary
-            or "Queued collection is delayed by retry or quota protection."
+            active_job.error_summary or "Queued collection is delayed by retry or quota protection."
         )
     elif active_job is not None:
         state = "queued"
@@ -228,8 +229,7 @@ def collection_status(
         state = "delayed"
         label = "Scheduler inactive"
         message = (
-            "Stored data is due for refresh, but no current scheduler heartbeat "
-            "has been recorded."
+            "Stored data is due for refresh, but no current scheduler heartbeat has been recorded."
         )
     elif due_items:
         state = "scheduled"
@@ -247,13 +247,9 @@ def collection_status(
     result: dict[str, Any] = {
         "observed_at": observed_at.isoformat(),
         "data_last_refreshed_at": (
-            data_last_refreshed_at.isoformat()
-            if data_last_refreshed_at is not None
-            else None
+            data_last_refreshed_at.isoformat() if data_last_refreshed_at is not None else None
         ),
-        "next_planned_refresh_at": (
-            next_planned.isoformat() if next_planned is not None else None
-        ),
+        "next_planned_refresh_at": (next_planned.isoformat() if next_planned is not None else None),
         "state": state,
         "label": label,
         "message": message,
@@ -285,9 +281,7 @@ def collection_status(
         )
         result.update(
             {
-                "scheduler_state": (
-                    "active" if scheduler_active else "inactive"
-                ),
+                "scheduler_state": ("active" if scheduler_active else "inactive"),
                 "scheduler_heartbeat_at": (
                     scheduler_heartbeat_at.isoformat()
                     if scheduler_heartbeat_at is not None

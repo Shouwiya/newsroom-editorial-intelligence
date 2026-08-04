@@ -101,11 +101,7 @@ def enqueue_collection_job(
         "provider": provider_name,
         "priority": priority,
         "dispatch": initial_dispatch,
-        **(
-            {"collection_scope": dict(collection_scope)}
-            if collection_scope is not None
-            else {}
-        ),
+        **({"collection_scope": dict(collection_scope)} if collection_scope is not None else {}),
     }
     try:
         session.commit()
@@ -135,8 +131,7 @@ def enqueue_collection_job(
             **(job.result or {}),
             "dispatch": "database_fallback",
             "dispatch_message": (
-                "The broker notification was delayed; the durable database "
-                "job remains pending."
+                "The broker notification was delayed; the durable database job remains pending."
             ),
         }
         session.commit()

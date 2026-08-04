@@ -151,8 +151,7 @@ def get_quota(
         ),
         "reset_at": status.reset_at.isoformat(),
         "warning_thresholds": [
-            round(threshold * 100, 2)
-            for threshold in status.warning_thresholds
+            round(threshold * 100, 2) for threshold in status.warning_thresholds
         ],
         "emergency_stop_percent": round(
             status.emergency_stop_ratio * 100,
@@ -166,9 +165,7 @@ def get_quota(
                 "state": breaker.state,
                 "reason": breaker.reason,
                 "retry_at": (
-                    breaker.retry_at.isoformat()
-                    if breaker.retry_at is not None
-                    else None
+                    breaker.retry_at.isoformat() if breaker.retry_at is not None else None
                 ),
                 "consecutive_failures": breaker.consecutive_failures,
             }
@@ -323,10 +320,9 @@ def get_app_settings(
         "automatic_channel_refresh_enabled": values.get(
             "automatic_channel_refresh_enabled",
             True,
-        ) is not False,
-        "automatic_channel_refresh_interval_minutes": (
-            AUTOMATIC_REFRESH_INTERVAL_MINUTES
-        ),
+        )
+        is not False,
+        "automatic_channel_refresh_interval_minutes": (AUTOMATIC_REFRESH_INTERVAL_MINUTES),
         "automatic_channel_refresh_timezone": AUTOMATIC_REFRESH_TIMEZONE,
         "owned_channel_connected": oauth_connection["usable"],
         "ml_provider": values.get("ml_provider", "deterministic_local"),

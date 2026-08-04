@@ -28,9 +28,7 @@ YOUTUBE_ENDPOINT_COSTS: dict[str, int] = {
 }
 
 QuotaClass = Literal["standard", "discovery", "retry", "admin_emergency"]
-RESERVE_QUOTA_CLASSES: frozenset[QuotaClass] = frozenset(
-    {"discovery", "retry", "admin_emergency"}
-)
+RESERVE_QUOTA_CLASSES: frozenset[QuotaClass] = frozenset({"discovery", "retry", "admin_emergency"})
 
 
 class QuotaExceededError(AppError):
@@ -235,9 +233,7 @@ class QuotaService:
         if used > 0 and elapsed_hours >= (5 / 60):
             units_per_hour = used / elapsed_hours
             hard_remaining = max(0, emergency_limit - used)
-            projected_exhaustion_at = observed + timedelta(
-                hours=hard_remaining / units_per_hour
-            )
+            projected_exhaustion_at = observed + timedelta(hours=hard_remaining / units_per_hour)
 
         breakers = tuple(CircuitBreakerService(self.session, self.settings).statuses(observed))
         protection_active = emergency_active or any(item.active for item in breakers)
@@ -282,11 +278,7 @@ class QuotaService:
                 0,
                 self.settings.youtube_search_daily_limit
                 - next(
-                    (
-                        row.request_count
-                        for row in rows
-                        if row.endpoint == "search.list"
-                    ),
+                    (row.request_count for row in rows if row.endpoint == "search.list"),
                     0,
                 ),
             ),
@@ -321,9 +313,7 @@ class QuotaService:
         if estimated_cost < 0:
             raise ValueError("estimated_cost must not be negative")
         observed = ensure_utc(now or datetime.now(UTC))
-        CircuitBreakerService(self.session, self.settings).ensure_calls_allowed(
-            observed
-        )
+        CircuitBreakerService(self.session, self.settings).ensure_calls_allowed(observed)
         status = self.status(observed)
         effective_class: QuotaClass = (
             quota_class
@@ -354,10 +344,7 @@ class QuotaService:
         # preserved for discovery, bounded retries, and administrator emergency
         # work. Report this as a deferral even when the same request would also
         # cross the hard-stop projection; that keeps reserve behavior explicit.
-        if (
-            effective_class not in RESERVE_QUOTA_CLASSES
-            and projected > status.usable_budget
-        ):
+        if effective_class not in RESERVE_QUOTA_CLASSES and projected > status.usable_budget:
             raise AppError(
                 "job_deferred_for_quota",
                 "Refresh postponed to preserve the API quota reserve.",
@@ -372,9 +359,7 @@ class QuotaService:
 
         if projected > status.emergency_limit_units:
             raise QuotaExceededError(
-                remaining=max(
-                    0, status.emergency_limit_units - status.used_units
-                ),
+                remaining=max(0, status.emergency_limit_units - status.used_units),
                 estimated_cost=estimated_cost,
                 reset_at=status.reset_at,
             )
@@ -391,9 +376,7 @@ class QuotaService:
             raise ValueError(f"Unknown YouTube endpoint cost: {endpoint}")
         if retry_count < 0:
             raise ValueError("retry_count must not be negative")
-        request_context = context or QuotaRequestContext(
-            quota_class="admin_emergency"
-        )
+        request_context = context or QuotaRequestContext(quota_class="admin_emergency")
         target_date = self.quota_date()
         self._lock_daily_budget(target_date)
         if endpoint == "search.list":
@@ -403,16 +386,12 @@ class QuotaService:
                     QuotaUsage.endpoint == "search.list",
                 )
             )
-            if int(existing_search_calls or 0) + 1 > (
-                self.settings.youtube_search_daily_limit
-            ):
+            if int(existing_search_calls or 0) + 1 > (self.settings.youtube_search_daily_limit):
                 raise AppError(
                     "youtube_search_bucket_exhausted",
                     "The separate search.list daily request bucket is exhausted.",
                     status_code=429,
-                    details={
-                        "daily_call_limit": self.settings.youtube_search_daily_limit
-                    },
+                    details={"daily_call_limit": self.settings.youtube_search_daily_limit},
                 )
         self.ensure_job_allowed(
             unit_cost,
@@ -463,9 +442,7 @@ class QuotaService:
         completed_at: datetime | None = None,
     ) -> None:
         request_id = (
-            reservation.request_id
-            if isinstance(reservation, QuotaReservation)
-            else reservation
+            reservation.request_id if isinstance(reservation, QuotaReservation) else reservation
         )
         row = self.session.get(YouTubeQuotaRequest, request_id)
         if row is None:

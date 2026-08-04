@@ -378,22 +378,15 @@ class Settings(BaseSettings):
         ]
         if (
             not normalized_warning_thresholds
-            or any(
-                threshold <= 0 or threshold >= 1
-                for threshold in normalized_warning_thresholds
-            )
+            or any(threshold <= 0 or threshold >= 1 for threshold in normalized_warning_thresholds)
             or normalized_warning_thresholds != sorted(set(normalized_warning_thresholds))
         ):
-            raise ValueError(
-                "quota_warning_thresholds must contain unique ascending percentages"
-            )
+            raise ValueError("quota_warning_thresholds must contain unique ascending percentages")
         self.quota_warning_thresholds = normalized_warning_thresholds
         if self.quota_warning_ratio >= self.quota_critical_ratio:
             raise ValueError("quota_warning_ratio must be below quota_critical_ratio")
         if self.quota_warning_thresholds[-1] >= self.quota_critical_ratio:
-            raise ValueError(
-                "the highest quota warning threshold must be below the emergency stop"
-            )
+            raise ValueError("the highest quota warning threshold must be below the emergency stop")
         if self.provider_backoff_base_seconds > self.provider_backoff_max_seconds:
             raise ValueError(
                 "provider_backoff_base_seconds must not exceed provider_backoff_max_seconds"
