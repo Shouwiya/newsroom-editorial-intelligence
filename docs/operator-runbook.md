@@ -16,6 +16,26 @@ Freshness follows each channel's configured cadence: it remains fresh through
 125% of the interval, delayed through twice the interval, and stale afterward.
 System health applies the same rule to active channels.
 
+Collection freshness is intentionally split into separate evidence:
+
+- latest system collection activity (successful or unsuccessful work);
+- latest successful upload discovery;
+- latest successful collection completion;
+- active-channel fresh, delayed, and overdue counts;
+- each channel's last success and cadence-based grace deadline;
+- latest stored video-statistics observation;
+- worker and scheduler heartbeats.
+
+Paused automatic collection and inactive channels are labeled `Paused` and
+`Inactive`; neither is counted as overdue. A recent global activity timestamp
+does not make an individually overdue channel fresh. Use **View details** in
+Video Explorer or System Health to identify the channel and reason.
+
+Both supported worker topologies recover abandoned `running` jobs after
+`STALE_JOB_MINUTES`. A job with a current execution heartbeat is preserved. The
+database-backed local worker performs this recovery before planning its next
+scheduler cycle so an orphaned row cannot suppress new work for the channel.
+
 ## Common operations
 
 From the repository root:

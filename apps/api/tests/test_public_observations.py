@@ -505,20 +505,36 @@ def test_database_collection_status_uses_schedule_health_and_karachi_timezone(
     assert response.status_code == 200, response.text
     payload = response.json()
     status = payload["collection_status"]
-    assert status["state"] == expected_state
+    expected_freshness = "fresh" if expected_state == "collection_failed" else expected_state
+    assert status["state"] == expected_freshness
     assert payload["data_last_collected"] == status["database_collected_at"]
     assert status["database_collected_at_local"].endswith("+05:00")
     assert status["timezone"] == "Asia/Karachi"
     assert status["age_seconds"] >= 0
-    assert status["schedule_basis"] == {
-        "source": "channel.collection_frequency_minutes",
-        "configured_intervals_minutes": [60],
-        "active_channel_count": 1,
-        "failed_channel_count": 1 if expected_state == "collection_failed" else 0,
-        "delayed_multiplier": 1.25,
-        "stale_multiplier": 2.0,
-        "uses_hardcoded_age_thresholds": False,
-    }
+    assert status["schedule_basis"]["source"] == "channel.collection_frequency_minutes"
+    assert status["schedule_basis"]["configured_intervals_minutes"] == [60]
+    assert status["schedule_basis"]["active_channel_count"] == 1
+    assert status["schedule_basis"]["failed_channel_count"] == (
+        1 if expected_state == "collection_failed" else 0
+    )
+    assert status["schedule_basis"]["fresh_channel_count"] == (
+        1 if expected_freshness == "fresh" else 0
+    )
+    assert status["schedule_basis"]["delayed_channel_count"] == (
+        1 if expected_freshness == "delayed" else 0
+    )
+    assert status["schedule_basis"]["overdue_channel_count"] == (
+        1 if expected_freshness == "stale" else 0
+    )
+    assert status["schedule_basis"]["delayed_multiplier"] == 1.25
+    assert status["schedule_basis"]["stale_multiplier"] == 2
+    assert status["schedule_basis"]["uses_hardcoded_age_thresholds"] is False
+    assert status["latest_system_activity_at"] is not None
+    assert status["latest_successful_collection_at"] is not None
+    assert status["latest_video_statistics_at"] is None
+    assert status["channels"][0]["state"] == (
+        "overdue" if expected_freshness == "stale" else expected_freshness
+    )
     assert status["health_path"] == "/system/health"
     assert status["is_real_time"] is False
 

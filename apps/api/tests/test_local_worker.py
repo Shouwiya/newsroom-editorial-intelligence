@@ -279,6 +279,57 @@ def test_local_worker_does_not_execute_a_job_with_a_live_foreign_lease(
         assert job.status == JobStatus.PENDING
 
 
+def test_local_worker_recovers_an_abandoned_running_job_before_scheduling(
+    harness: AppHarness,
+) -> None:
+    now = datetime(2026, 7, 30, 14, 30, tzinfo=UTC)
+    with harness.session() as session:
+        organization = create_organization(session, slug="local-worker-stale-running")
+        channel = Channel(
+            organization_id=organization.id,
+            youtube_channel_id="UC_LOCAL_WORKER_STALE_RUNNING",
+            name="Abandoned worker channel",
+            provenance=Provenance.YOUTUBE_PUBLIC,
+        )
+        session.add(channel)
+        session.flush()
+        job = CollectionJob(
+            organization_id=organization.id,
+            channel_id=channel.id,
+            request_origin="scheduled",
+            job_type="collect_channel",
+            idempotency_key="scheduled:local-worker-stale-running",
+            status=JobStatus.RUNNING,
+            started_at=now - timedelta(hours=2),
+            available_at=now - timedelta(hours=2),
+            correlation_id="local-worker-stale-running",
+            result={"provider": "youtube_official", "priority": "standard"},
+        )
+        session.add(job)
+        session.commit()
+        job_id = job.id
+
+    result = run_local_worker_cycle(
+        harness.database,
+        settings=harness.settings,
+        owner_token="local-worker-recovery-owner",
+        max_jobs=1,
+        now=now,
+    )
+
+    assert result["stale_jobs_recovered"] == 1
+    assert result["processed"] == 0
+    with harness.session() as session:
+        recovered = session.get(CollectionJob, job_id)
+        assert recovered is not None
+        assert recovered.status == JobStatus.FAILED
+        assert recovered.error_summary == "worker_lost_or_timed_out"
+        assert recovered.result["recovered_by"] == "app.local_worker"
+        heartbeat = session.get(ServiceHeartbeat, "worker")
+        assert heartbeat is not None
+        assert heartbeat.details["stale_jobs_recovered"] == 1
+
+
 def test_permanent_failure_does_not_block_the_next_local_job(
     harness: AppHarness,
 ) -> None:

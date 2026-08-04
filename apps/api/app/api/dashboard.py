@@ -8,7 +8,6 @@ from sqlalchemy import func, select
 
 from app.api.dependencies import DbSession, RequestSettings
 from app.enums import RecommendationStatus
-from app.metrics import ensure_utc
 from app.models import (
     Alert,
     Channel,
@@ -18,7 +17,6 @@ from app.models import (
     Video,
 )
 from app.presentation import (
-    freshness,
     present_alert,
     present_recommendation,
     present_recommendation_outcome,
@@ -30,7 +28,9 @@ from app.services.bounded_presentation import (
     present_channels_bounded,
     present_topic_bounded,
 )
+from app.services.collection_freshness import collection_freshness_summary
 from app.services.quota import QuotaService
+from app.services.scheduler import automatic_refresh_enabled
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
@@ -137,21 +137,15 @@ def dashboard_today(db: DbSession, settings: RequestSettings, user: CurrentUser)
         .order_by(RecommendationOutcome.updated_at.desc())
         .limit(5)
     ).all()
-    channel_freshness = [
-        freshness(
-            channel.last_successfully_refreshed_at,
-            channel.collection_frequency_minutes,
-        )
-        for channel in channels
-    ]
-    stale_channels = sum(item["state"] in {"stale", "unknown"} for item in channel_freshness)
-    oldest_refresh = min(
-        (
-            channel.last_successfully_refreshed_at
-            for channel in channels
-            if channel.last_successfully_refreshed_at is not None
+    collection_freshness = collection_freshness_summary(
+        db,
+        settings,
+        organization_id=user.organization_id,
+        automatic_refresh_enabled=automatic_refresh_enabled(
+            db,
+            organization_id=user.organization_id,
         ),
-        default=None,
+        as_of=now,
     )
     quota = QuotaService(db, settings).status()
     presented_recommendations = [
@@ -171,16 +165,6 @@ def dashboard_today(db: DbSession, settings: RequestSettings, user: CurrentUser)
         for outcome, recommendation in outcomes
     ]
     presented_channels = present_channels_bounded(db, list(channels), settings)
-    worst_freshness = max(
-        channel_freshness,
-        key=lambda item: {
-            "fresh": 0,
-            "delayed": 1,
-            "stale": 2,
-            "unknown": 3,
-        }.get(str(item["state"]), 3),
-        default=freshness(None),
-    )
     return {
         "data_mode": "demo" if settings.demo_mode else "live",
         "fixture_version": "demo-v1" if settings.demo_mode else None,
@@ -192,9 +176,9 @@ def dashboard_today(db: DbSession, settings: RequestSettings, user: CurrentUser)
             "timezone": settings.timezone,
         },
         "freshness": {
-            **worst_freshness,
-            "observed_at": (ensure_utc(oldest_refresh).isoformat() if oldest_refresh else None),
-            "message": f"{stale_channels} active channels are stale or uncollected.",
+            "state": collection_freshness["state"],
+            "observed_at": collection_freshness["observed_at"],
+            "message": collection_freshness["message"],
         },
         "quota_state": "degraded" if quota.degraded else quota.level,
         "top_developments": developments,

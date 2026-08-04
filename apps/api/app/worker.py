@@ -42,6 +42,7 @@ from app.models import (
     VideoStatisticSnapshot,
 )
 from app.services.alert_cooldown import lock_alert_fingerprint
+from app.services.job_recovery import recover_stale_running_jobs
 from app.services.quota import QuotaService
 from app.services.reports import generate_report
 from app.services.retention import resolve_retention_policy
@@ -193,38 +194,13 @@ def reap_stale_jobs() -> dict[str, int]:
     """Fail abandoned RUNNING records so operators can retry the same key safely."""
     database = _database()
     now = datetime.now(UTC)
-    cutoff = now - timedelta(minutes=settings.stale_job_minutes)
-    recovered = 0
     with database.session() as session:
-        jobs = session.scalars(
-            select(CollectionJob).where(
-                CollectionJob.status == JobStatus.RUNNING,
-                CollectionJob.started_at.is_not(None),
-                CollectionJob.started_at < cutoff,
-            )
-        ).all()
-        for job in jobs:
-            raw_heartbeat = job.result.get("heartbeat_at")
-            if isinstance(raw_heartbeat, str):
-                try:
-                    heartbeat_at = ensure_utc(datetime.fromisoformat(raw_heartbeat))
-                except ValueError:
-                    heartbeat_at = None
-                if (
-                    heartbeat_at is not None
-                    and heartbeat_at >= cutoff
-                    and heartbeat_at <= now + timedelta(minutes=1)
-                ):
-                    continue
-            job.status = JobStatus.FAILED
-            job.finished_at = now
-            job.error_summary = "worker_lost_or_timed_out"
-            job.result = {
-                **job.result,
-                "recovered_by": "gnn.reap_stale_jobs",
-                "stale_after_minutes": settings.stale_job_minutes,
-            }
-            recovered += 1
+        recovered = recover_stale_running_jobs(
+            session,
+            settings,
+            now=now,
+            recovered_by="gnn.reap_stale_jobs",
+        )
         session.commit()
     return {"stale_jobs_recovered": recovered}
 

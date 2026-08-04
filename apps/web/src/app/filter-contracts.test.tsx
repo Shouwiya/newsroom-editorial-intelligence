@@ -150,9 +150,22 @@ describe("list page filter contracts", () => {
           data_last_collected: "2026-07-30T08:00:00Z",
           collection_status: {
             state: "fresh",
-            label: "Fresh collection",
+            label: "Collection current",
             database_collected_at: "2026-07-30T08:00:00Z",
-            message: "All active channels are within their configured schedule.",
+            latest_system_activity_at: "2026-07-30T08:05:00Z",
+            latest_successful_discovery_at: "2026-07-30T08:00:00Z",
+            latest_video_statistics_at: "2026-07-30T08:04:00Z",
+            message: "1 of 1 active channels updated within schedule.",
+            channels: [
+              {
+                channel_id: "gnn",
+                channel_name: "GNN",
+                is_active: true,
+                state: "fresh",
+                reason: "Updated within the configured collection schedule.",
+                expected_cadence_minutes: 15
+              }
+            ],
             status_tooltip:
               "Fresh means the database collection is within the configured channel schedule.",
             health_path: "/system/health"
@@ -165,7 +178,10 @@ describe("list page filter contracts", () => {
       await VideosPage({ searchParams: Promise.resolve({}) })
     );
 
-    expect(screen.getByText(/Data last collected/)).toBeVisible();
+    expect(screen.getByText(/Latest successful collection/)).toBeVisible();
+    expect(
+      screen.getByText("1 of 1 active channels updated within schedule.")
+    ).toBeVisible();
     const statusLine = container.querySelector(".video-collection-status");
     expect(statusLine).toHaveTextContent("30 Jul 2026");
     expect(statusLine).toHaveTextContent("PKT");
@@ -175,7 +191,11 @@ describe("list page filter contracts", () => {
       "href",
       "/system/health"
     );
-    fireEvent.click(screen.getByRole("button", { name: "Status details" }));
+    fireEvent.click(screen.getByRole("button", { name: "View details" }));
+    expect(screen.getByText("Latest system activity")).toBeVisible();
+    expect(screen.getByText("Latest successful discovery")).toBeVisible();
+    expect(screen.getByText("Latest video statistics")).toBeVisible();
+    expect(screen.getByText("GNN")).toBeVisible();
     expect(
       screen.getByText(
         "Fresh means the database collection is within the configured channel schedule."

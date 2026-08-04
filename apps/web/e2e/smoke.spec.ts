@@ -62,7 +62,9 @@ test.describe("authenticated newsroom smoke", () => {
     await expect(
       page.getByRole("heading", { name: "Video explorer", level: 1 })
     ).toBeVisible();
-    await expect(page.getByText("Data last collected:", { exact: false })).toBeVisible();
+    await expect(
+      page.getByText("Latest successful collection:", { exact: false })
+    ).toBeVisible();
     await expect(page.getByRole("button", { name: /More filters/ })).toBeVisible();
     await expect(page.getByRole("columnheader", { name: /^Current views/ })).toBeVisible();
     await expect(

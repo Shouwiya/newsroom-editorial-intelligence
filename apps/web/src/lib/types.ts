@@ -748,6 +748,26 @@ export interface ManualRefreshCapability {
   active_job_id?: Identifier | null;
 }
 
+export interface CollectionChannelStatus {
+  channel_id: Identifier;
+  channel_name: string;
+  is_active: boolean;
+  state: string;
+  reason: string;
+  expected_cadence_minutes: number;
+  preferred_due_at?: string | null;
+  overdue_at?: string | null;
+  last_success_at?: string | null;
+  last_discovery_at?: string | null;
+  last_channel_statistics_at?: string | null;
+  last_video_statistics_at?: string | null;
+  latest_attempt?: {
+    state?: string | null;
+    observed_at?: string | null;
+    error?: string | null;
+  } | null;
+}
+
 export interface CollectionStatus {
   observed_at: string;
   data_last_refreshed_at: string | null;
@@ -759,6 +779,20 @@ export interface CollectionStatus {
   automatic_refresh_interval_minutes: number;
   automatic_refresh_timezone: string;
   manual_refresh: ManualRefreshCapability;
+  latest_system_activity_at?: string | null;
+  latest_successful_collection_at?: string | null;
+  latest_successful_discovery_at?: string | null;
+  latest_video_statistics_at?: string | null;
+  active_channel_count?: number | null;
+  fresh_channel_count?: number | null;
+  delayed_channel_count?: number | null;
+  overdue_channel_count?: number | null;
+  paused_channel_count?: number | null;
+  inactive_channel_count?: number | null;
+  failed_attempt_channel_count?: number | null;
+  operation_state?: string | null;
+  operation_message?: string | null;
+  channels?: CollectionChannelStatus[];
 }
 
 export interface SystemCollectionStatus
@@ -766,6 +800,8 @@ export interface SystemCollectionStatus
   manual_refresh?: ManualRefreshCapability | null;
   scheduler_state?: string | null;
   scheduler_heartbeat_at?: string | null;
+  worker_state?: string | null;
+  worker_heartbeat_at?: string | null;
   current_job?:
     | {
         id?: Identifier | null;
@@ -777,9 +813,16 @@ export interface SystemCollectionStatus
     | string
     | null;
   queue_length?: number | null;
+  failed_job_count?: number | null;
   due_channels?: number | null;
   due_videos?: number | null;
   quota_protection_active?: boolean | null;
+  leases?: Array<{
+    lock_key: string;
+    state: string;
+    heartbeat_at?: string | null;
+    expires_at?: string | null;
+  }>;
 }
 
 export interface SystemStatus {
@@ -959,6 +1002,18 @@ export interface ApiCollection<T> {
     database_collected_at?: string | null;
     database_collected_at_local?: string | null;
     latest_statistics_observed_at?: string | null;
+    latest_system_activity_at?: string | null;
+    latest_successful_collection_at?: string | null;
+    latest_successful_discovery_at?: string | null;
+    latest_video_statistics_at?: string | null;
+    active_channel_count?: number | null;
+    fresh_channel_count?: number | null;
+    delayed_channel_count?: number | null;
+    overdue_channel_count?: number | null;
+    paused_channel_count?: number | null;
+    inactive_channel_count?: number | null;
+    failed_attempt_channel_count?: number | null;
+    channels?: CollectionChannelStatus[];
     age_seconds?: number | null;
     timezone?: string | null;
     message?: string | null;

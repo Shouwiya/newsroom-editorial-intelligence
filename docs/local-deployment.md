@@ -48,6 +48,11 @@ the local worker. From `apps/api`, run migrations and start the API:
 ..\..\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
+In this topology, the durable database worker is the queue consumer. If a
+Redis URL is present but Redis is unavailable, `/api/ready` remains ready only
+while a current healthy `database-local-worker` heartbeat exists; Redis is
+still reported as unavailable rather than being presented as healthy.
+
 In a second `apps/api` terminal, run exactly one local worker with scheduler
 ownership:
 

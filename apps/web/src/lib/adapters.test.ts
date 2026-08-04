@@ -16,6 +16,23 @@ describe("FastAPI response adapters", () => {
     const adapted = adaptApiPayload("/system/collection-status", {
       observed_at: "2026-07-30T09:00:00Z",
       data_last_refreshed_at: "2026-07-30T08:45:00Z",
+      latest_system_activity_at: "2026-07-30T08:50:00Z",
+      latest_successful_discovery_at: "2026-07-30T08:45:00Z",
+      latest_video_statistics_at: "2026-07-30T08:48:00Z",
+      active_channel_count: 1,
+      fresh_channel_count: 0,
+      overdue_channel_count: 0,
+      paused_channel_count: 1,
+      channels: [
+        {
+          channel_id: "channel-1",
+          channel_name: "GNN",
+          is_active: true,
+          state: "paused",
+          reason: "Automatic collection is paused for this organization.",
+          expected_cadence_minutes: 15
+        }
+      ],
       next_planned_refresh_at: "2026-07-30T10:00:00Z",
       state: "scheduled",
       label: "Refresh scheduled",
@@ -29,7 +46,7 @@ describe("FastAPI response adapters", () => {
       }
     }) as CollectionStatus;
 
-    expect(adapted).toEqual({
+    expect(adapted).toMatchObject({
       observed_at: "2026-07-30T09:00:00Z",
       data_last_refreshed_at: "2026-07-30T08:45:00Z",
       next_planned_refresh_at: "2026-07-30T10:00:00Z",
@@ -39,6 +56,13 @@ describe("FastAPI response adapters", () => {
       automatic_refresh_enabled: false,
       automatic_refresh_interval_minutes: 15,
       automatic_refresh_timezone: "Asia/Karachi",
+      latest_system_activity_at: "2026-07-30T08:50:00Z",
+      latest_successful_discovery_at: "2026-07-30T08:45:00Z",
+      latest_video_statistics_at: "2026-07-30T08:48:00Z",
+      active_channel_count: 1,
+      fresh_channel_count: 0,
+      overdue_channel_count: 0,
+      paused_channel_count: 1,
       manual_refresh: {
         permitted: false,
         state: "role_restricted",
@@ -47,6 +71,13 @@ describe("FastAPI response adapters", () => {
         active_job_id: null
       }
     });
+    expect(adapted.channels).toEqual([
+      expect.objectContaining({
+        channel_id: "channel-1",
+        channel_name: "GNN",
+        state: "paused"
+      })
+    ]);
   });
 
   it("retains nested collection operations and the backend error-rate ratio", () => {

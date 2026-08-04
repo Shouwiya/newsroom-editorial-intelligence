@@ -44,6 +44,36 @@ def test_redis_readiness_fails_closed_for_unavailable_queue() -> None:
     assert redis_ready("redis://127.0.0.1:1/0") is False
 
 
+def test_readiness_accepts_a_current_database_worker_when_redis_is_unavailable(
+    harness: AppHarness,
+) -> None:
+    harness.settings.redis_url = "redis://127.0.0.1:1/0"
+    with harness.session() as session:
+        heartbeat = session.get(ServiceHeartbeat, "worker")
+        if heartbeat is None:
+            heartbeat = ServiceHeartbeat(
+                service_name="worker",
+                observed_at=datetime.now(UTC),
+                status="healthy",
+                details={"mode": "database-local-worker"},
+            )
+            session.add(heartbeat)
+        else:
+            heartbeat.observed_at = datetime.now(UTC)
+            heartbeat.status = "healthy"
+            heartbeat.details = {"mode": "database-local-worker"}
+        session.commit()
+
+    response = harness.client.get("/api/ready")
+
+    assert response.status_code == 200
+    assert response.json()["checks"] == {
+        "database": "ready",
+        "redis": "unavailable",
+        "database_worker": "ready",
+    }
+
+
 def test_compliance_acceptance_requires_a_recorded_review(
     harness: AppHarness,
 ) -> None:
@@ -243,6 +273,16 @@ def test_automatic_channel_refresh_setting_controls_scheduler_visibility(
                 provenance=Provenance.YOUTUBE_PUBLIC,
             )
         )
+        session.add(
+            Channel(
+                organization_id=organization.id,
+                youtube_channel_id="UC_INACTIVE_REFRESH_SETTING",
+                name="Inactive refresh setting",
+                collection_frequency_minutes=15,
+                is_active=False,
+                provenance=Provenance.YOUTUBE_PUBLIC,
+            )
+        )
         session.commit()
 
     csrf = login(harness.client, "automatic-refresh-admin@example.test")
@@ -266,6 +306,14 @@ def test_automatic_channel_refresh_setting_controls_scheduler_visibility(
     assert collection["state"] == "paused"
     assert collection["automatic_refresh_enabled"] is False
     assert collection["next_planned_refresh_at"] is None
+    assert collection["active_channel_count"] == 1
+    assert collection["paused_channel_count"] == 1
+    assert collection["overdue_channel_count"] == 0
+    assert collection["inactive_channel_count"] == 1
+    assert {item["state"] for item in collection["channels"]} == {
+        "paused",
+        "inactive",
+    }
 
     enabled = harness.client.patch(
         "/api/settings",
@@ -277,5 +325,7 @@ def test_automatic_channel_refresh_setting_controls_scheduler_visibility(
     resumed = harness.client.get("/api/system/collection-status").json()
     assert resumed["automatic_refresh_enabled"] is True
     assert resumed["next_planned_refresh_at"] is not None
+    assert resumed["overdue_channel_count"] == 1
+    assert resumed["inactive_channel_count"] == 1
     next_planned = datetime.fromisoformat(resumed["next_planned_refresh_at"])
     assert next_planned.astimezone(ZoneInfo("Asia/Karachi")).minute in {0, 15, 30, 45}

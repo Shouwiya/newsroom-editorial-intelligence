@@ -21,8 +21,6 @@ from app.enums import (
     AvailabilityStatus,
     EventState,
     EventTypeSource,
-    FreshnessStatus,
-    JobStatus,
     MomentumStatus,
     Provenance,
     Role,
@@ -33,8 +31,6 @@ from app.errors import AppError, NotFoundError
 from app.metrics import ensure_utc
 from app.models import (
     Channel,
-    ChannelStatisticSnapshot,
-    CollectionJob,
     DerivedVideoMetric,
     EditorialNote,
     OwnedAnalyticsSnapshot,
@@ -45,7 +41,7 @@ from app.models import (
     VideoTopic,
 )
 from app.observation_metrics import Observation, calculate_observation_metrics
-from app.presentation import freshness, latest_visible_metric, present_video
+from app.presentation import latest_visible_metric, present_video
 from app.schemas import (
     EditorialNoteCreate,
     EditorialNotePublic,
@@ -56,7 +52,9 @@ from app.schemas import (
 )
 from app.security import CurrentUser, require_csrf, require_minimum_role
 from app.services.collection import organization_live_derivation_allowed
+from app.services.collection_freshness import collection_freshness_summary
 from app.services.review_queue import sync_video_review_items
+from app.services.scheduler import automatic_refresh_enabled
 from app.video_classification import public_video_format
 
 router = APIRouter(prefix="/videos", tags=["videos"])
@@ -845,151 +843,44 @@ def _organization_collection_status(
     organization_id: str,
     as_of: datetime,
 ) -> dict[str, Any]:
-    channels = list(
-        db.scalars(
-            select(Channel).where(
-                Channel.organization_id == organization_id,
-                Channel.is_active.is_(True),
-                Channel.created_at <= as_of,
-            )
-        ).all()
-    )
-    channel_ids = [channel.id for channel in channels]
-    observed_by_channel: dict[str, datetime] = {}
-    if channel_ids:
-        observed_by_channel = {
-            channel_id: ensure_utc(observed_at)
-            for channel_id, observed_at in db.execute(
-                select(
-                    ChannelStatisticSnapshot.channel_id,
-                    func.max(ChannelStatisticSnapshot.observed_at),
-                )
-                .join(Channel, Channel.id == ChannelStatisticSnapshot.channel_id)
-                .where(
-                    ChannelStatisticSnapshot.channel_id.in_(channel_ids),
-                    ChannelStatisticSnapshot.source == Channel.provenance,
-                    ChannelStatisticSnapshot.observed_at <= as_of,
-                )
-                .group_by(ChannelStatisticSnapshot.channel_id)
-            ).all()
-            if observed_at is not None
-        }
-
-    job_time = func.coalesce(
-        CollectionJob.finished_at,
-        CollectionJob.updated_at,
-        CollectionJob.created_at,
-    )
-    jobs = list(
-        db.scalars(
-            select(CollectionJob)
-            .where(
-                CollectionJob.organization_id == organization_id,
-                CollectionJob.job_type == "collect_channel",
-                CollectionJob.created_at <= as_of,
-                job_time <= as_of,
-            )
-            .order_by(job_time.desc(), CollectionJob.id.desc())
-        ).all()
-    )
-    latest_job_by_channel: dict[str, CollectionJob] = {}
-    for job in jobs:
-        if job.channel_id and job.channel_id not in latest_job_by_channel:
-            latest_job_by_channel[job.channel_id] = job
-    successful_job_times = [
-        ensure_utc(job.finished_at)
-        for job in jobs
-        if job.status == JobStatus.SUCCEEDED and job.finished_at is not None
-    ]
-    database_collected_at = max(successful_job_times) if successful_job_times else None
-    statistics_observed_at = max(observed_by_channel.values()) if observed_by_channel else None
-
-    failed_channel_ids: set[str] = set()
-    for channel in channels:
-        latest_channel_job = latest_job_by_channel.get(channel.id)
-        if channel.freshness_status == FreshnessStatus.DEGRADED or (
-            latest_channel_job is not None
-            and latest_channel_job.status in {JobStatus.FAILED, JobStatus.DEAD_LETTER}
-        ):
-            failed_channel_ids.add(channel.id)
-    channel_states: list[str] = []
-    for channel in channels:
-        observed_at = observed_by_channel.get(channel.id)
-        if channel.id in failed_channel_ids:
-            channel_states.append("collection_failed")
-        elif (
-            channel.freshness_status in {FreshnessStatus.STALE, FreshnessStatus.NEVER_COLLECTED}
-            or observed_at is None
-        ):
-            channel_states.append("stale")
-        else:
-            channel_states.append(
-                str(
-                    freshness(
-                        observed_at,
-                        channel.collection_frequency_minutes,
-                        as_of=as_of,
-                        delayed_multiplier=settings.freshness_delayed_multiplier,
-                        stale_multiplier=settings.freshness_stale_multiplier,
-                    )["state"]
-                )
-            )
-
-    if "collection_failed" in channel_states:
-        state = "collection_failed"
-        message = "The latest collection attempt failed for one or more monitored channels."
-    elif "stale" in channel_states or not channel_states:
-        state = "stale"
-        message = "One or more monitored channels are stale or have not been collected."
-    elif "delayed" in channel_states:
-        state = "delayed"
-        message = "One or more monitored channels are past their configured collection time."
-    else:
-        state = "fresh"
-        message = "All monitored channels are within their configured collection schedule."
-
-    age_seconds = (
-        max(0, int((as_of - database_collected_at).total_seconds()))
-        if database_collected_at
-        else None
-    )
-    return {
-        "state": state,
-        "label": state.replace("_", " ").title(),
-        "database_collected_at": (
-            database_collected_at.isoformat() if database_collected_at else None
+    summary = collection_freshness_summary(
+        db,
+        settings,
+        organization_id=organization_id,
+        automatic_refresh_enabled=automatic_refresh_enabled(
+            db,
+            organization_id=organization_id,
         ),
-        "database_collected_at_local": (
-            database_collected_at.astimezone(KARACHI_TIMEZONE).isoformat()
-            if database_collected_at
-            else None
-        ),
-        "latest_statistics_observed_at": (
-            statistics_observed_at.isoformat() if statistics_observed_at else None
-        ),
-        "age_seconds": age_seconds,
-        "timezone": "Asia/Karachi",
-        "message": message,
-        "status_tooltip": (
-            "Fresh, delayed, and stale use the shared cadence freshness rules scaled "
-            "from each channel's configured collection interval. Stored stale health "
-            "or no successful observation is stale. Collection failed means the latest "
-            "channel job failed."
-        ),
-        "schedule_basis": {
-            "source": "channel.collection_frequency_minutes",
-            "configured_intervals_minutes": sorted(
-                {channel.collection_frequency_minutes for channel in channels}
+        as_of=as_of,
+    )
+    successful_at = summary["latest_successful_collection_at"]
+    successful_datetime = datetime.fromisoformat(successful_at) if successful_at else None
+    summary.update(
+        {
+            "database_collected_at": successful_at,
+            "database_collected_at_local": (
+                successful_datetime.astimezone(KARACHI_TIMEZONE).isoformat()
+                if successful_datetime is not None
+                else None
             ),
-            "active_channel_count": len(channels),
-            "failed_channel_count": len(failed_channel_ids),
-            "delayed_multiplier": settings.freshness_delayed_multiplier,
-            "stale_multiplier": settings.freshness_stale_multiplier,
-            "uses_hardcoded_age_thresholds": False,
-        },
-        "health_path": "/system/health",
-        "is_real_time": False,
-    }
+            "latest_statistics_observed_at": summary["latest_video_statistics_at"],
+            "age_seconds": (
+                max(0, int((as_of - successful_datetime).total_seconds()))
+                if successful_datetime is not None
+                else None
+            ),
+            "timezone": "Asia/Karachi",
+            "status_tooltip": (
+                "Fresh, delayed, and overdue are calculated independently for every active "
+                "channel from its configured cadence and grace multipliers. Paused and "
+                "inactive channels are excluded from overdue counts. Activity, discovery, "
+                "successful collection, and video-statistic timestamps are separate."
+            ),
+            "health_path": "/system/health",
+            "is_real_time": False,
+        }
+    )
+    return summary
 
 
 def _require_sort_available(

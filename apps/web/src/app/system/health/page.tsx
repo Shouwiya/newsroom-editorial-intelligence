@@ -106,34 +106,111 @@ export default async function SystemHealthPage() {
 }
 
 function CollectionOverview({ collection }: { collection: CollectionStatus }) {
+  const channels = collection.channels ?? [];
   return (
-    <dl className="health-summary collection-health-summary">
-      <div>
-        <dt>Data last refreshed</dt>
-        <dd>
-          <Timestamp
-            value={collection.data_last_refreshed_at}
-            fallback="No successful collection recorded"
-          />
-        </dd>
-      </div>
-      <div>
-        <dt>Next planned refresh</dt>
-        <dd>
-          <Timestamp
-            value={collection.next_planned_refresh_at}
-            fallback="No refresh currently planned"
-          />
-        </dd>
-      </div>
-      <div>
-        <dt>Refresh status</dt>
-        <dd className="collection-health-summary__status">
-          <StateTag state={collection.state}>{collection.label}</StateTag>
-          <span>{collection.message}</span>
-        </dd>
-      </div>
-    </dl>
+    <div className="collection-health-detail">
+      <dl className="health-summary collection-health-summary">
+        <div>
+          <dt>Latest system activity</dt>
+          <dd>
+            <Timestamp
+              value={collection.latest_system_activity_at}
+              fallback="No collection activity recorded"
+            />
+          </dd>
+        </div>
+        <div>
+          <dt>Latest successful discovery</dt>
+          <dd>
+            <Timestamp
+              value={collection.latest_successful_discovery_at}
+              fallback="No successful discovery recorded"
+            />
+          </dd>
+        </div>
+        <div>
+          <dt>Active channels fresh</dt>
+          <dd>
+            {formatNumber(collection.fresh_channel_count)} /{" "}
+            {formatNumber(collection.active_channel_count)}
+          </dd>
+        </div>
+        <div>
+          <dt>Channels overdue</dt>
+          <dd>{formatNumber(collection.overdue_channel_count)}</dd>
+        </div>
+        <div>
+          <dt>Latest video statistics</dt>
+          <dd>
+            <Timestamp
+              value={collection.latest_video_statistics_at}
+              fallback="No video statistics recorded"
+            />
+          </dd>
+        </div>
+        <div>
+          <dt>Next planned refresh</dt>
+          <dd>
+            <Timestamp
+              value={collection.next_planned_refresh_at}
+              fallback="No refresh currently planned"
+            />
+          </dd>
+        </div>
+        <div>
+          <dt>Freshness status</dt>
+          <dd className="collection-health-summary__status">
+            <StateTag state={collection.state}>{collection.label}</StateTag>
+            <span>{collection.message}</span>
+          </dd>
+        </div>
+        <div>
+          <dt>Collector operation</dt>
+          <dd className="collection-health-summary__status">
+            <StateTag state={collection.operation_state ?? "unknown"} />
+            <span>{collection.operation_message ?? "Operation state unavailable."}</span>
+          </dd>
+        </div>
+      </dl>
+      {channels.length ? (
+        <details className="collection-channel-details">
+          <summary role="button">View channel details</summary>
+          <TableFrame label="Channel collection freshness details">
+            <table>
+              <thead>
+                <tr>
+                  <th>Channel</th>
+                  <th>Status</th>
+                  <th>Last success</th>
+                  <th>Last video statistics</th>
+                  <th>Reason</th>
+                </tr>
+              </thead>
+              <tbody>
+                {channels.map((channel) => (
+                  <tr key={String(channel.channel_id)}>
+                    <td data-label="Channel">{channel.channel_name}</td>
+                    <td data-label="Status">
+                      <StateTag state={channel.state} />
+                    </td>
+                    <td data-label="Last success">
+                      <Timestamp value={channel.last_success_at} fallback="Never" />
+                    </td>
+                    <td data-label="Last video statistics">
+                      <Timestamp
+                        value={channel.last_video_statistics_at}
+                        fallback="Never"
+                      />
+                    </td>
+                    <td data-label="Reason">{channel.reason}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableFrame>
+        </details>
+      ) : null}
+    </div>
   );
 }
 
@@ -237,6 +314,8 @@ function hasOperationalCollectionEvidence(
   return [
     collection.scheduler_state,
     collection.scheduler_heartbeat_at,
+    collection.worker_state,
+    collection.worker_heartbeat_at,
     collection.current_job,
     collection.queue_length,
     collection.due_channels,
@@ -291,6 +370,22 @@ function AdministratorCollectionPanel({
           <dd>
             <Timestamp value={collection.scheduler_heartbeat_at} />
           </dd>
+        </div>
+        <div>
+          <dt>Worker</dt>
+          <dd>
+            <StateTag state={collection.worker_state ?? "unknown"} />
+          </dd>
+        </div>
+        <div>
+          <dt>Worker heartbeat</dt>
+          <dd>
+            <Timestamp value={collection.worker_heartbeat_at} />
+          </dd>
+        </div>
+        <div>
+          <dt>Failed jobs</dt>
+          <dd>{formatNumber(collection.failed_job_count)}</dd>
         </div>
       </dl>
       {collection.quota_protection_active ? (

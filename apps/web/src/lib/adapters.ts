@@ -851,11 +851,32 @@ function adaptSystem(value: unknown): SystemStatus {
           message:
             text(collection.message) ??
             "No current collection scheduling evidence is available.",
+          latest_system_activity_at:
+            text(collection.latest_system_activity_at) ?? null,
+          latest_successful_collection_at:
+            text(collection.latest_successful_collection_at) ?? null,
+          latest_successful_discovery_at:
+            text(collection.latest_successful_discovery_at) ?? null,
+          latest_video_statistics_at:
+            text(collection.latest_video_statistics_at) ?? null,
+          active_channel_count: number(collection.active_channel_count) ?? null,
+          fresh_channel_count: number(collection.fresh_channel_count) ?? null,
+          delayed_channel_count: number(collection.delayed_channel_count) ?? null,
+          overdue_channel_count: number(collection.overdue_channel_count) ?? null,
+          paused_channel_count: number(collection.paused_channel_count) ?? null,
+          inactive_channel_count: number(collection.inactive_channel_count) ?? null,
+          failed_attempt_channel_count:
+            number(collection.failed_attempt_channel_count) ?? null,
+          operation_state: text(collection.operation_state) ?? null,
+          operation_message: text(collection.operation_message) ?? null,
+          channels: adaptCollectionChannels(collection.channels),
           manual_refresh: Object.keys(record(collection.manual_refresh)).length
             ? adaptManualRefresh(collection.manual_refresh)
             : null,
           scheduler_state: text(collection.scheduler_state) ?? null,
           scheduler_heartbeat_at: text(collection.scheduler_heartbeat_at) ?? null,
+          worker_state: text(collection.worker_state) ?? null,
+          worker_heartbeat_at: text(collection.worker_heartbeat_at) ?? null,
           current_job:
             typeof collectionJob === "string"
               ? collectionJob
@@ -870,6 +891,7 @@ function adaptSystem(value: unknown): SystemStatus {
                 : null,
           queue_length:
             number(collection.queue_length) ?? number(collection.queue_depth) ?? null,
+          failed_job_count: number(collection.failed_job_count) ?? null,
           due_channels:
             number(collection.due_channels) ??
             number(collection.channels_due) ??
@@ -881,7 +903,16 @@ function adaptSystem(value: unknown): SystemStatus {
             number(collectionDue.videos) ??
             null,
           quota_protection_active:
-            boolean(collection.quota_protection_active) ?? null
+            boolean(collection.quota_protection_active) ?? null,
+          leases: list(collection.leases).map((item) => {
+            const lease = record(item);
+            return {
+              lock_key: text(lease.lock_key) ?? "unknown",
+              state: text(lease.state) ?? "unknown",
+              heartbeat_at: text(lease.heartbeat_at) ?? null,
+              expires_at: text(lease.expires_at) ?? null
+            };
+          })
         }
       : null
   };
@@ -898,6 +929,37 @@ function adaptManualRefresh(value: unknown): CollectionStatus["manual_refresh"] 
     available_at: text(source.available_at) ?? null,
     active_job_id: text(source.active_job_id) ?? null
   };
+}
+
+function adaptCollectionChannels(value: unknown): CollectionStatus["channels"] {
+  return list(value).map((item) => {
+    const source = record(item);
+    const latestAttempt = record(source.latest_attempt);
+    return {
+      channel_id:
+        (text(source.channel_id) ?? number(source.channel_id) ?? "unknown") as string,
+      channel_name: text(source.channel_name) ?? "Unnamed monitored channel",
+      is_active: boolean(source.is_active) ?? false,
+      state: text(source.state) ?? "unknown",
+      reason: text(source.reason) ?? "No freshness reason is available.",
+      expected_cadence_minutes:
+        number(source.expected_cadence_minutes) ?? 0,
+      preferred_due_at: text(source.preferred_due_at) ?? null,
+      overdue_at: text(source.overdue_at) ?? null,
+      last_success_at: text(source.last_success_at) ?? null,
+      last_discovery_at: text(source.last_discovery_at) ?? null,
+      last_channel_statistics_at:
+        text(source.last_channel_statistics_at) ?? null,
+      last_video_statistics_at: text(source.last_video_statistics_at) ?? null,
+      latest_attempt: Object.keys(latestAttempt).length
+        ? {
+            state: text(latestAttempt.state) ?? null,
+            observed_at: text(latestAttempt.observed_at) ?? null,
+            error: text(latestAttempt.error) ?? null
+          }
+        : null
+    };
+  });
 }
 
 function adaptCollectionStatus(value: unknown): CollectionStatus {
@@ -917,7 +979,25 @@ function adaptCollectionStatus(value: unknown): CollectionStatus {
       number(source.automatic_refresh_interval_minutes) ?? 15,
     automatic_refresh_timezone:
       text(source.automatic_refresh_timezone) ?? "Asia/Karachi",
-    manual_refresh: adaptManualRefresh(source.manual_refresh)
+    manual_refresh: adaptManualRefresh(source.manual_refresh),
+    latest_system_activity_at: text(source.latest_system_activity_at) ?? null,
+    latest_successful_collection_at:
+      text(source.latest_successful_collection_at) ?? null,
+    latest_successful_discovery_at:
+      text(source.latest_successful_discovery_at) ?? null,
+    latest_video_statistics_at:
+      text(source.latest_video_statistics_at) ?? null,
+    active_channel_count: number(source.active_channel_count) ?? null,
+    fresh_channel_count: number(source.fresh_channel_count) ?? null,
+    delayed_channel_count: number(source.delayed_channel_count) ?? null,
+    overdue_channel_count: number(source.overdue_channel_count) ?? null,
+    paused_channel_count: number(source.paused_channel_count) ?? null,
+    inactive_channel_count: number(source.inactive_channel_count) ?? null,
+    failed_attempt_channel_count:
+      number(source.failed_attempt_channel_count) ?? null,
+    operation_state: text(source.operation_state) ?? null,
+    operation_message: text(source.operation_message) ?? null,
+    channels: adaptCollectionChannels(source.channels)
   };
 }
 

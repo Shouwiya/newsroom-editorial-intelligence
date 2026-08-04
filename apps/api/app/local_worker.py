@@ -24,6 +24,7 @@ from app.providers.base import Provider
 from app.providers.demo import DemoProvider
 from app.providers.youtube import YouTubeOfficialProvider
 from app.services.collection import collect_channel
+from app.services.job_recovery import recover_stale_running_jobs
 from app.services.leases import acquire_lease, release_lease
 from app.services.quota import QuotaClass, QuotaService
 from app.services.scheduler import (
@@ -324,6 +325,14 @@ def run_local_worker_cycle(
     if max_jobs < 1:
         raise ValueError("max_jobs must be positive")
     observed_at = ensure_utc(now or datetime.now(UTC))
+    with database.session() as session:
+        stale_jobs_recovered = recover_stale_running_jobs(
+            session,
+            settings,
+            now=observed_at,
+            recovered_by="app.local_worker",
+        )
+        session.commit()
     scheduler_result: dict[str, bool | int | str] | None = None
     if with_scheduler:
         scheduler_result = run_scheduler_cycle(
@@ -389,6 +398,7 @@ def run_local_worker_cycle(
             "deferred": deferred,
             "failed": failed,
             "skipped_locked": skipped_locked,
+            "stale_jobs_recovered": stale_jobs_recovered,
         }
         session.commit()
     return {
@@ -397,6 +407,7 @@ def run_local_worker_cycle(
         "deferred": deferred,
         "failed": failed,
         "skipped_locked": skipped_locked,
+        "stale_jobs_recovered": stale_jobs_recovered,
         "scheduler": scheduler_result,
     }
 

@@ -12,6 +12,26 @@ const apiGetMock = vi.mocked(apiGet);
 const collectionStatus = {
   observed_at: "2026-07-30T09:00:00Z",
   data_last_refreshed_at: "2026-07-30T08:45:00Z",
+  latest_system_activity_at: "2026-07-30T08:50:00Z",
+  latest_successful_discovery_at: "2026-07-30T08:45:00Z",
+  latest_video_statistics_at: "2026-07-30T08:48:00Z",
+  active_channel_count: 1,
+  fresh_channel_count: 1,
+  overdue_channel_count: 0,
+  operation_state: "waiting",
+  operation_message: "No collection work is currently due.",
+  channels: [
+    {
+      channel_id: "channel-1",
+      channel_name: "GNN",
+      is_active: true,
+      state: "fresh",
+      reason: "Updated within the configured collection schedule.",
+      expected_cadence_minutes: 15,
+      last_success_at: "2026-07-30T08:45:00Z",
+      last_video_statistics_at: "2026-07-30T08:48:00Z"
+    }
+  ],
   next_planned_refresh_at: "2026-07-30T10:00:00Z",
   state: "scheduled",
   label: "Refresh scheduled",
@@ -54,10 +74,17 @@ describe("System Health role boundaries", () => {
 
       render(await SystemHealthPage());
 
-      expect(screen.getByText("Data last refreshed")).toBeVisible();
+      expect(screen.getByText("Latest system activity")).toBeVisible();
+      expect(screen.getByText("Latest successful discovery")).toBeVisible();
+      expect(screen.getByText("Active channels fresh")).toBeVisible();
+      expect(screen.getByText("Channels overdue")).toBeVisible();
       expect(screen.getByText("Next planned refresh")).toBeVisible();
-      expect(screen.getByText("Refresh status")).toBeVisible();
+      expect(screen.getByText("Freshness status")).toBeVisible();
       expect(screen.getByText("Refresh scheduled")).toBeVisible();
+      expect(screen.getByText("Collector operation")).toBeVisible();
+      expect(
+        screen.getByRole("button", { name: "View channel details" })
+      ).toBeVisible();
       expect(
         screen.queryByRole("heading", { name: "Administrator system evidence" })
       ).not.toBeInTheDocument();

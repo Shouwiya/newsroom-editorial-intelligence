@@ -671,9 +671,12 @@ function CollectionStatusLine({
   if (!result?.ok) return null;
   const collection = collectionFromPayload(result.data);
   const status = collection.collection_status;
-  const collectedAt =
-    status?.database_collected_at ?? collection.data_last_collected ?? null;
-  if (!status && !collectedAt) return null;
+  const latestSuccessful =
+    status?.latest_successful_collection_at ??
+    status?.database_collected_at ??
+    collection.data_last_collected ??
+    null;
+  if (!status && !latestSuccessful) return null;
   const state = status?.state ?? "unknown";
   const statusDetail =
     status?.status_tooltip ??
@@ -686,26 +689,62 @@ function CollectionStatusLine({
     >
       <span className="video-collection-status__dot" aria-hidden="true" />
       <strong>{status?.label ?? "Collection status"}</strong>
+      {status?.message ? <span>{status.message}</span> : null}
       <span>
-        Data last collected:{" "}
-        {collectedAt && formatPktTimestamp(collectedAt) ? (
+        Latest successful collection:{" "}
+        {latestSuccessful && formatPktTimestamp(latestSuccessful) ? (
           <>
-            <time dateTime={collectedAt} title={new Date(collectedAt).toISOString()}>
-              {formatPktTimestamp(collectedAt)}
+            <time
+              dateTime={latestSuccessful}
+              title={new Date(latestSuccessful).toISOString()}
+            >
+              {formatPktTimestamp(latestSuccessful)}
             </time>{" "}
-            · {relativeTimestamp(collectedAt)}
+            · {relativeTimestamp(latestSuccessful)}
           </>
         ) : (
           "time unavailable"
         )}
       </span>
-      {status?.message ? <span>{status.message}</span> : null}
       <details className="video-collection-status__details">
         <summary role="button">
           <Info aria-hidden="true" />
-          Status details
+          View details
         </summary>
-        <p>{statusDetail}</p>
+        <div className="video-collection-status__panel">
+          <dl>
+            {[
+              ["Latest system activity", status?.latest_system_activity_at],
+              ["Latest successful discovery", status?.latest_successful_discovery_at],
+              ["Latest video statistics", status?.latest_video_statistics_at]
+            ].map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>
+                  {value && formatPktTimestamp(value) ? (
+                    <time dateTime={value} title={new Date(value).toISOString()}>
+                      {formatPktTimestamp(value)} · {relativeTimestamp(value)}
+                    </time>
+                  ) : (
+                    "Not recorded"
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {status?.channels?.length ? (
+            <ul className="video-collection-status__channels">
+              {status.channels.map((channel) => (
+                <li key={String(channel.channel_id)}>
+                  <strong>{channel.channel_name}</strong>
+                  <span>{channel.state.replaceAll("_", " ")}</span>
+                  <span>{channel.reason}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <p>{statusDetail}</p>
+        </div>
       </details>
       <a href={status?.health_path ?? "/system/health"}>System Health</a>
     </div>

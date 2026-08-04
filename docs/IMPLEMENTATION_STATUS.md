@@ -228,3 +228,47 @@ artifact workflow, then implement Phase 9 familiar and normalized Excel exports 
 persisted report snapshot with zero YouTube quota. The separate one-time permanent
 collection-data reset from the newer UX brief has not started and still requires the
 mandated verified backup, dependency inspection, row-count inventory, and dry-run plan.
+
+## New UX brief — Milestone 1 verification
+
+- Replaced the ambiguous collection timestamp with separate latest activity,
+  successful collection, successful discovery, and video-statistics evidence.
+- Added cadence-based fresh, grace-window, and overdue counts plus per-channel
+  last-success/reason details. Paused and inactive channels never count as overdue.
+- Video Explorer now uses the requested concise summary and **View details** control;
+  System Health shows the same source-of-truth channel evidence.
+- Administrator status now exposes worker/scheduler heartbeats, durable queue depth,
+  failed job count, due channels/videos, quota protection, circuit breakers, and
+  active/expired collection leases without exposing credentials.
+- Local readiness recognizes a current healthy database-backed worker when optional
+  Redis is unavailable; Redis remains visibly unavailable and was not configured.
+- Stale-running job recovery is shared by Celery and the database-backed local
+  worker. The local worker runs recovery before scheduling, preventing an abandoned
+  `running` row from blocking that channel indefinitely while preserving jobs with
+  a current execution heartbeat.
+- Root runtime configuration points to
+  `sqlite:///D:/Omar version of gormet news/data/gnn-editorial.sqlite3`; one logical
+  API process and one logical local worker with scheduler use that configuration.
+- Live verification after restart: API alive, database worker ready, worker active,
+  scheduler active, queue empty, five active channels, four fresh, one overdue.
+  GNN is the overdue channel; a recent global collection belonged to other channels,
+  which explains the formerly contradictory stale banner.
+- The pre-existing permanent database was one migration behind the running code.
+  Before upgrading it, an online SQLite backup was written to
+  `backups/gnn-before-migration-0011-20260805-000801.sqlite3` and passed
+  `PRAGMA integrity_check`. The existing `0010 -> 0011` schema migration then
+  completed, `alembic check` passed, the live database passed integrity again, and
+  its report row count remained zero. No collection data was reset.
+- Spreadsheet Phase 9 remains blocked because this session does not expose the
+  spreadsheet skill's required `load_workspace_dependencies` / `@oai/artifact-tool`
+  runtime. No substitute Excel library was used.
+- Canonical verification passed: npm production audit found 0 vulnerabilities,
+  `pip check` found no broken requirements, frontend lint/typecheck/build and 136
+  tests passed, backend Ruff/mypy and 220 tests passed, a fresh temporary database
+  upgraded through `0011` with no drift, Compose validation passed, and Playwright
+  finished with 17 passed and 2 intentional project skips.
+
+Exact next step: complete the separately mandated pre-reset dependency inventory,
+row counts, dry-run deletion plan, and fresh verified backup, then perform the
+authorized one-time collection-derived data reset and 24-hour bootstrap. Do not
+delete or replace the permanent database file.

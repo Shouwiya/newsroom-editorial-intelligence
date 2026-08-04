@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import hmac
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 from urllib.parse import urlencode
 from uuid import uuid4
@@ -20,6 +20,7 @@ from app.models import (
     ModelVersion,
     Organization,
     Report,
+    ServiceHeartbeat,
     User,
     Video,
 )
@@ -67,7 +68,16 @@ def health() -> dict[str, str]:
 def ready(response: Response, db: DbSession, settings: RequestSettings) -> dict[str, Any]:
     database_state = database_ready(db)
     queue_state = redis_ready(settings.redis_url)
-    ready_state = database_state and queue_state is not False
+    now = datetime.now(UTC)
+    worker = db.get(ServiceHeartbeat, "worker")
+    database_worker_ready = bool(
+        worker is not None
+        and worker.status == "healthy"
+        and worker.details.get("mode") == "database-local-worker"
+        and now - worker.observed_at.replace(tzinfo=worker.observed_at.tzinfo or UTC)
+        <= timedelta(seconds=180)
+    )
+    ready_state = database_state and (queue_state is not False or database_worker_ready)
     if not ready_state:
         response.status_code = 503
     return {
@@ -81,9 +91,17 @@ def ready(response: Response, db: DbSession, settings: RequestSettings) -> dict[
                 if queue_state is None
                 else "unavailable"
             ),
+            **(
+                {"database_worker": "ready" if database_worker_ready else "unavailable"}
+                if queue_state is False
+                else {}
+            ),
         },
         "note": (
-            "Redis may be intentionally disabled only for zero-service development; "
+            "The durable database worker is active; Redis is not required for this "
+            "local process topology."
+            if queue_state is False and database_worker_ready
+            else "Redis may be intentionally disabled only for zero-service development; "
             "worker heartbeats are reported by /api/system/status."
         ),
     }

@@ -1763,19 +1763,61 @@ tbody tr:hover > * {
   width: 0.9rem;
 }
 
-.video-collection-status__details > p {
+.video-collection-status__panel {
   position: absolute;
   z-index: 20;
   top: calc(100% + var(--space-1));
   right: 0;
-  width: min(28rem, calc(100vw - 3rem));
+  width: min(38rem, calc(100vw - 3rem));
   margin: 0;
   border: 1px solid var(--color-border);
   background: var(--color-surface);
   box-shadow: var(--shadow-medium);
-  padding: var(--space-2);
+  padding: var(--space-3);
   color: var(--color-text);
   line-height: 1.5;
+}
+
+.video-collection-status__panel dl,
+.video-collection-status__channels {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.video-collection-status__panel dl > div,
+.video-collection-status__channels li {
+  display: grid;
+  grid-template-columns: minmax(9rem, 0.8fr) minmax(12rem, 1.2fr);
+  gap: var(--space-1) var(--space-3);
+  align-items: baseline;
+}
+
+.video-collection-status__panel dt,
+.video-collection-status__channels strong {
+  font-weight: 800;
+}
+
+.video-collection-status__panel dd,
+.video-collection-status__panel p {
+  margin: 0;
+}
+
+.video-collection-status__channels {
+  margin-top: var(--space-3);
+  padding: var(--space-3) 0 0;
+  border-top: 1px solid var(--color-border);
+  list-style: none;
+}
+
+.video-collection-status__channels li > span:last-child {
+  grid-column: 2;
+  color: var(--color-text-muted);
+}
+
+.video-collection-status__panel > p {
+  margin-top: var(--space-3);
+  color: var(--color-text-muted);
 }
 
 .video-explorer-table {
@@ -2928,7 +2970,15 @@ textarea::placeholder {
 }
 
 .collection-health-summary {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.collection-health-summary > div:nth-child(4n) {
+  border-right: 0;
+}
+
+.collection-health-summary > div:nth-child(-n + 4) {
+  border-bottom: 1px solid var(--color-border);
 }
 
 .collection-health-summary__status {
@@ -2940,6 +2990,21 @@ textarea::placeholder {
 
 .collection-health-summary__status > span:last-child {
   color: var(--color-text-muted);
+}
+
+.collection-channel-details {
+  margin-top: var(--space-4);
+}
+
+.collection-channel-details > summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--color-info);
+  font-weight: 800;
+}
+
+.collection-channel-details[open] > summary {
+  margin-bottom: var(--space-3);
 }
 
 .collection-operations {
@@ -4566,11 +4631,20 @@ summary {
     width: 100%;
   }
 
-  .video-collection-status__details > p {
+  .video-collection-status__panel {
     position: static;
     width: 100%;
     margin-top: var(--space-2);
     box-shadow: none;
+  }
+
+  .video-collection-status__panel dl > div,
+  .video-collection-status__channels li {
+    grid-template-columns: 1fr;
+  }
+
+  .video-collection-status__channels li > span:last-child {
+    grid-column: 1;
   }
 
   .format-result-section__header {
