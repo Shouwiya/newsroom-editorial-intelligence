@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { VideoTable } from "@/components/data-views";
 import {
@@ -81,6 +81,8 @@ function renderControls(
 describe("Video Explorer controls", () => {
   beforeEach(() => {
     window.localStorage.clear();
+    document.cookie = "gnn_video_explorer_window=; Path=/; Max-Age=0";
+    document.cookie = "gnn_video_explorer_sort=; Path=/; Max-Age=0";
   });
 
   it("exposes the precise 48-hour window and custom Karachi date range", () => {
@@ -93,6 +95,22 @@ describe("Video Explorer controls", () => {
     expect(screen.getByLabelText("From date")).toBeRequired();
     expect(screen.getByLabelText("Through date")).toBeRequired();
     expect(screen.getByText("Dates are interpreted in Asia/Karachi.")).toBeVisible();
+  });
+
+  it("remembers window and sort preferences only after an explicit change", () => {
+    renderControls({ window: "24h", sort: "-published_at" });
+
+    expect(document.cookie).not.toContain("gnn_video_explorer_window");
+    expect(document.cookie).not.toContain("gnn_video_explorer_sort");
+    fireEvent.change(screen.getByRole("combobox", { name: "Published within" }), {
+      target: { value: "48h" }
+    });
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), {
+      target: { value: "-views" }
+    });
+
+    expect(document.cookie).toContain("gnn_video_explorer_window=48h");
+    expect(document.cookie).toContain("gnn_video_explorer_sort=-views");
   });
 
   it("exposes event type, lifecycle state, and confidence filters", () => {
@@ -116,7 +134,7 @@ describe("Video Explorer controls", () => {
   it("searches and selects several monitored channels into one API value", () => {
     const { container } = renderControls();
     fireEvent.click(
-      screen.getByText("All monitored channels", { selector: "strong" })
+      screen.getByText("All active monitored channels", { selector: "strong" })
     );
     fireEvent.change(screen.getByRole("searchbox", { name: "Search channels" }), {
       target: { value: "news" }
@@ -137,18 +155,18 @@ describe("Video Explorer controls", () => {
     renderControls({ derivedEnabled: false });
     fireEvent.click(screen.getByRole("button", { name: "More filters" }));
     expect(
-      screen.getByRole("option", { name: /Recent velocity: highest first.*unavailable/ })
+      screen.getByRole("option", { name: /Recent velocity — highest first.*unavailable/ })
     ).toBeDisabled();
     expect(
-      screen.getByRole("option", { name: /Recent velocity: lowest first.*unavailable/ })
+      screen.getByRole("option", { name: /Recent velocity — lowest first.*unavailable/ })
     ).toBeDisabled();
     expect(
       screen.getByRole("option", {
-        name: /Relative performance: highest first.*unavailable/
+        name: /Relative performance — highest first.*unavailable/
       })
     ).toBeDisabled();
     expect(
-      screen.getByRole("option", { name: /Momentum: strongest first.*unavailable/ })
+      screen.getByRole("option", { name: /Momentum — strongest first.*unavailable/ })
     ).toBeDisabled();
     expect(
       screen.getByText(/Missing derived values are not treated as zero/)
@@ -175,7 +193,7 @@ describe("Video Explorer controls", () => {
       "freshness"
     );
     expect(
-      screen.getByRole("option", { name: "Freshness: oldest snapshot first" })
+      screen.getByRole("option", { name: "Last refreshed — oldest first" })
     ).toHaveProperty("selected", true);
   });
 
@@ -274,15 +292,15 @@ describe("Video Explorer controls", () => {
 });
 
 describe("Video Explorer list table", () => {
-  it("uses the compact raw-metric default columns and preserves the return URL", () => {
+  it("uses the essential default columns and preserves the return URL", () => {
     window.localStorage.clear();
     render(
       <VideoExplorerTable
         videos={[video]}
-        sort="-sustained_pace_1h"
+        sort="-published_at"
         sortLinks={{
-          sustained_pace_1h: "/videos?sort=sustained_pace_1h",
-          "-sustained_pace_1h": "/videos?sort=-sustained_pace_1h"
+          published_at: "/videos?sort=published_at",
+          "-published_at": "/videos?sort=-published_at"
         }}
         derivedEnabled={false}
         returnTo="/videos?window=48h&cursor=opaque"
@@ -291,13 +309,11 @@ describe("Video Explorer list table", () => {
 
     for (const heading of [
       "Video",
+      "Channel",
       "Published",
       "Current views",
-      "Recent pace — 15m",
-      "Sustained pace — 1h",
       "Views gained — 6h",
       "Views gained — 24h",
-      "Event type",
       "Last refreshed"
     ]) {
       expect(
@@ -306,20 +322,23 @@ describe("Video Explorer list table", () => {
     }
     expect(screen.queryByRole("columnheader", { name: /^Likes/ })).toBeNull();
     expect(screen.getByText("1,234")).toBeVisible();
-    expect(screen.getByText("Source correction")).toBeVisible();
+    expect(screen.queryByRole("columnheader", { name: /^Recent 15m/ })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: /^Sustained 1h/ })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: /^Event provenance/ })).toBeNull();
+    expect(screen.queryByText("Source correction")).toBeNull();
     expect(screen.getByText("1,234").closest("td")).toHaveAttribute(
       "data-label",
       "Current views"
     );
-    expect(screen.getByRole("link", { name: /Latest bulletinGNN/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Latest bulletin/ })).toHaveAttribute(
       "href",
       "/videos/video-1?return_to=%2Fvideos%3Fwindow%3D48h%26cursor%3Dopaque"
     );
-    const sustained = screen.getByRole("columnheader", { name: /^Sustained pace/ });
-    expect(sustained).toHaveAttribute("aria-sort", "descending");
-    expect(within(sustained).getByRole("link")).toHaveAttribute(
+    const published = screen.getByRole("columnheader", { name: /^Published/ });
+    expect(published).toHaveAttribute("aria-sort", "descending");
+    expect(within(published).getByRole("link")).toHaveAttribute(
       "href",
-      "/videos?sort=sustained_pace_1h"
+      "/videos?sort=published_at"
     );
   });
 
@@ -335,7 +354,12 @@ describe("Video Explorer list table", () => {
     const { unmount } = render(<VideoExplorerTable {...props} />);
     fireEvent.click(screen.getByRole("button", { name: "Columns" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Likes" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Sustained 1h movement" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Correction state" }));
     expect(screen.getByRole("columnheader", { name: /Likes/ })).toBeVisible();
+    expect(screen.getByRole("columnheader", { name: /Sustained 1h/ })).toBeVisible();
+    expect(screen.getByRole("columnheader", { name: /Correction state/ })).toBeVisible();
+    expect(screen.getByText("Source correction recorded")).toBeVisible();
     expect(
       screen.getByRole("checkbox", { name: /Recent velocity.*Policy locked/ })
     ).toBeDisabled();
@@ -354,7 +378,7 @@ describe("Video Explorer list table", () => {
     window.localStorage.clear();
   });
 
-  it("opens raw metric help from a keyboard-focusable control", () => {
+  it("opens raw metric help from a keyboard-focusable control", async () => {
     window.localStorage.clear();
     render(
       <VideoExplorerTable
@@ -365,13 +389,13 @@ describe("Video Explorer list table", () => {
         returnTo="/videos"
       />
     );
-    const info = screen.getByRole("button", { name: "About Sustained pace — 1h" });
+    const info = screen.getByRole("button", { name: "About Current views" });
     info.focus();
     expect(info).toHaveFocus();
     fireEvent.click(info);
-    expect(
-      screen.getByText(/nearest a rolling one-hour window/)
-    ).toBeVisible();
+    await waitFor(() => {
+      expect(screen.getByText(/lifetime view count/)).toBeVisible();
+    });
   });
 
   it("labels missing raw values and exposes relative plus exact refresh time", () => {
@@ -394,7 +418,7 @@ describe("Video Explorer list table", () => {
         returnTo="/videos"
       />
     );
-    expect(screen.getAllByText("Not available")).toHaveLength(5);
+    expect(screen.getAllByText("Not available")).toHaveLength(3);
     expect(screen.getByText(/Statistics last refreshed/)).toBeVisible();
     expect(screen.getByText(/Exact time:/).querySelector("time")).toHaveAttribute(
       "datetime",

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   nextVideoSort,
   normalizeVideoSort,
+  normalizeVideoWindow,
   publishedWindowSentence,
   videoExplorerHref,
   videoSortLabel
@@ -19,18 +20,20 @@ describe("video explorer URL and sort state", () => {
     expect(nextVideoSort("published_at", "published_at")).toBe("-published_at");
     expect(nextVideoSort("-views", "views")).toBe("views");
     expect(nextVideoSort("views", "views")).toBe("-views");
-    expect(videoSortLabel("published_at")).toBe("Published: oldest first");
-    expect(videoSortLabel("views")).toBe("Current views: lowest first");
+    expect(videoSortLabel("published_at")).toBe("Published — oldest first");
+    expect(videoSortLabel("views")).toBe("Current views — lowest first");
   });
 
   it("keeps derived sorts locked while preserving raw sort choices", () => {
-    expect(normalizeVideoSort("-recent_velocity", false)).toBe("-sustained_pace_1h");
+    expect(normalizeVideoSort("-recent_velocity", false)).toBe("-published_at");
     expect(normalizeVideoSort("-relative_performance", false)).toBe(
-      "-sustained_pace_1h"
+      "-published_at"
     );
-    expect(normalizeVideoSort("-momentum", false)).toBe("-sustained_pace_1h");
+    expect(normalizeVideoSort("-momentum", false)).toBe("-published_at");
     expect(normalizeVideoSort("-views", false)).toBe("-views");
-    expect(normalizeVideoSort(undefined, false)).toBe("-sustained_pace_1h");
+    expect(normalizeVideoSort(undefined, false)).toBe("-published_at");
+    expect(normalizeVideoWindow(undefined)).toBe("24h");
+    expect(normalizeVideoWindow("any")).toBe("");
   });
 
   it("retains filters and sort in pagination URLs", () => {

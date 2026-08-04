@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { Download, Info } from "lucide-react";
 import {
   VideoExplorerControls,
@@ -17,9 +18,13 @@ import type {
 } from "@/lib/types";
 import {
   DERIVED_SORT_FIELDS,
+  DEFAULT_VIDEO_SORT,
+  DEFAULT_VIDEO_WINDOW,
   VIDEO_SORTS,
+  VIDEO_SORT_PREFERENCE_COOKIE,
+  VIDEO_WINDOW_PREFERENCE_COOKIE,
   normalizeVideoSort,
-  publishedWindowSentence,
+  normalizeVideoWindow,
   videoExplorerHref,
   videoSortLabel,
   videoWindowLabel,
@@ -98,7 +103,7 @@ function formatSummary(
 }
 
 function channelSummary(ids: string[], channels: ChannelSummary[]): string {
-  if (!ids.length) return "All channels";
+  if (!ids.length) return "All active monitored channels";
   const names = ids.map(
     (id) => channels.find((channel) => String(channel.id) === id)?.name ?? id
   );
@@ -106,13 +111,26 @@ function channelSummary(ids: string[], channels: ChannelSummary[]): string {
   return `${names.length} channels`;
 }
 
+async function savedVideoExplorerPreferences(): Promise<{
+  window?: string;
+  sort?: string;
+}> {
+  try {
+    const store = await cookies();
+    return {
+      window: store.get(VIDEO_WINDOW_PREFERENCE_COOKIE)?.value,
+      sort: store.get(VIDEO_SORT_PREFERENCE_COOKIE)?.value
+    };
+  } catch {
+    // Unit rendering and non-request contexts use the product defaults.
+    return {};
+  }
+}
+
 function activeFilterLinks(
   params: SearchParams,
   {
     search,
-    window,
-    publishedFrom,
-    publishedTo,
     selectedChannels,
     channels,
     format,
@@ -121,13 +139,9 @@ function activeFilterLinks(
     eventTypeSource,
     compareFormats,
     limit,
-    topic,
-    sort
+    topic
   }: {
     search: string;
-    window: string;
-    publishedFrom: string;
-    publishedTo: string;
     selectedChannels: string[];
     channels: ChannelSummary[];
     format: string;
@@ -137,7 +151,6 @@ function activeFilterLinks(
     compareFormats: boolean;
     limit: number;
     topic: string;
-    sort: VideoSort;
   }
 ): ActiveVideoFilter[] {
   const filters: ActiveVideoFilter[] = [];
@@ -148,20 +161,6 @@ function activeFilterLinks(
       key: "search",
       label: `Search: “${search}”`,
       href: remove({ q: null })
-    });
-  }
-  if (window) {
-    filters.push({
-      key: "window",
-      label:
-        window === "custom"
-          ? `Published: ${videoWindowLabel(window, publishedFrom, publishedTo)}`
-          : `Published: ${videoWindowLabel(window)}`,
-      href: remove({
-        window: null,
-        published_from: null,
-        published_to: null
-      })
     });
   }
   if (selectedChannels.length) {
@@ -218,13 +217,6 @@ function activeFilterLinks(
       key: "topic",
       label: `Topic: ${topic}`,
       href: remove({ topic: null })
-    });
-  }
-  if (sort !== "-sustained_pace_1h") {
-    filters.push({
-      key: "sort",
-      label: `Sort: ${videoSortLabel(sort)}`,
-      href: remove({ sort: null })
     });
   }
   return filters;
@@ -327,11 +319,12 @@ export default async function VideosPage({
   searchParams: Promise<SearchParams>;
 }) {
   const params = await searchParams;
-  const [settingsResult, channelsResult] = await Promise.all([
+  const [settingsResult, channelsResult, preferences] = await Promise.all([
     apiGet<AppSettings>("/settings"),
     apiGet<ApiCollection<ChannelSummary> | ChannelSummary[]>("/channels", {
       limit: 200
-    })
+    }),
+    savedVideoExplorerPreferences()
   ]);
   const channels = channelsResult.ok
     ? collectionFromPayload(channelsResult.data).items
@@ -342,7 +335,13 @@ export default async function VideosPage({
     settingsResult.data.compliance?.advanced_derived_metrics_enabled === true;
 
   const selectedChannels = selectedChannelIds(params);
-  const window = getSearchValue(params, "window");
+  const defaultActiveChannels = channels
+    .filter((channel) => channel.active !== false)
+    .map((channel) => String(channel.id));
+  const requestedWindow = Object.hasOwn(params, "window")
+    ? getSearchValue(params, "window")
+    : preferences.window;
+  const window = normalizeVideoWindow(requestedWindow, DEFAULT_VIDEO_WINDOW);
   const publishedFrom = getSearchValue(params, "published_from");
   const publishedTo = getSearchValue(params, "published_to");
   const format = getSearchValue(params, "format");
@@ -351,19 +350,25 @@ export default async function VideosPage({
   const eventTypeSource = getSearchValue(params, "event_type_source");
   const compareFormats = getSearchValue(params, "compare") === "1";
   const limit = pageSize(params);
-  const requestedSort = normalizeVideoSort(getSearchValue(params, "sort"), true);
+  const preferredSort = Object.hasOwn(params, "sort")
+    ? getSearchValue(params, "sort")
+    : preferences.sort;
+  const requestedSort = normalizeVideoSort(preferredSort, true);
   const requestedDerived = DERIVED_SORT_FIELDS.has(
     requestedSort.replace(/^-/, "")
   );
-  let sort: VideoSort = requestedDerived ? "-sustained_pace_1h" : requestedSort;
+  let sort: VideoSort = requestedDerived ? DEFAULT_VIDEO_SORT : requestedSort;
 
   const filterQueryWithoutSort: Record<string, string> = {};
   const search = getSearchValue(params, "q");
   const topic = getSearchValue(params, "topic");
   if (search) filterQueryWithoutSort.q = search;
   if (topic) filterQueryWithoutSort.topic = topic;
-  if (selectedChannels.length) {
-    filterQueryWithoutSort.channels = selectedChannels.join(",");
+  const queriedChannels = selectedChannels.length
+    ? selectedChannels
+    : defaultActiveChannels;
+  if (queriedChannels.length) {
+    filterQueryWithoutSort.channels = queriedChannels.join(",");
   }
   if (window) filterQueryWithoutSort.window = window;
   if (eventType) filterQueryWithoutSort.event_type = eventType;
@@ -462,9 +467,6 @@ export default async function VideosPage({
   };
   const activeFilters = activeFilterLinks(params, {
     search,
-    window,
-    publishedFrom,
-    publishedTo,
     selectedChannels,
     channels,
     format,
@@ -473,8 +475,7 @@ export default async function VideosPage({
     eventTypeSource,
     compareFormats,
     limit,
-    topic,
-    sort
+    topic
   });
   const moreFilterCount =
     Number(window === "custom") +
@@ -574,13 +575,9 @@ export default async function VideosPage({
         />
         <VideoExplorerGuide />
 
-        <div className="video-window-summary" role="status">
-          <strong>{publishedWindowSentence(window, publishedFrom, publishedTo)}</strong>
-          <span>
-            Current views are lifetime totals from the latest public snapshot, not views
-            gained during this publication window.
-          </span>
-        </div>
+        <p className="video-window-summary" role="note">
+          Views are public lifetime totals. Movement columns use stored observations.
+        </p>
 
         <div className="video-results-summary" role="status">
           <span>

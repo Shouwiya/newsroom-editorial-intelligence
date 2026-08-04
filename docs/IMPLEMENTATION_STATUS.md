@@ -371,3 +371,40 @@ configuration.
 Exact next step: implement Milestone 4 Video Explorer defaults, essential-column
 view, compact methodology text, explicit preference persistence, and viewport-
 aware tooltip behavior without changing collection or channel configuration.
+
+## New UX brief — Milestone 4 verification
+
+- Video Explorer now opens to the last 24 hours, newest published video first,
+  across all active monitored channels. The six primary sort choices are Newest,
+  Current views, Views gained 15m, 1h, 6h, and 24h; sustained pace is no longer
+  promoted as the default decision signal.
+- A signed-in browser remembers the time window and sort only after the user
+  explicitly changes either control. URL parameters remain authoritative for
+  shared and bookmarked views, and no preference write occurs on a default page
+  load.
+- The default table is limited to Video, Channel, Published, Current views,
+  Views gained 6h, Views gained 24h, and Last refreshed. Recent/sustained pace,
+  event provenance, classification evidence, observation duration, correction
+  state, engagement, and advanced derived fields remain available through the
+  Columns control or metric help without fabricating unavailable evidence.
+- Replaced the large methodology panel with the compact sentence “Views are
+  public lifetime totals. Movement columns use stored observations.” Detailed
+  definitions remain available from accessible help controls.
+- Replaced table-bound help bubbles with a body-portal tooltip that repositions
+  on scroll/resize, flips above when needed, remains inside the viewport, closes
+  on Escape/outside interaction, and uses `aria-describedby` for the triggering
+  control.
+- Focused Vitest coverage passed (38 tests). Targeted Playwright coverage passed
+  at widths 360, 390, 430, 768, and 1440 pixels, including a tooltip opened from
+  the table's far-right edge; the selected desktop projects completed with 8
+  passes and 3 intentional mobile-project skips.
+- Canonical verification passed: npm production audit found 0 vulnerabilities,
+  `pip check` found no broken requirements, frontend ESLint/typecheck/build and
+  143 tests passed, backend Ruff/mypy and 226 tests passed, a fresh temporary
+  database upgraded through `20260804_0012` with no drift, Compose validation
+  passed, and Playwright finished with 18 passes and 3 intentional project
+  skips.
+
+Exact next step: implement Milestone 5 deterministic server-side English and
+Urdu search normalization for title, channel, program name, and aliases, while
+preserving all existing filters and pagination semantics.

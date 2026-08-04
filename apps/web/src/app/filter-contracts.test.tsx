@@ -43,6 +43,52 @@ describe("list page filter contracts", () => {
   beforeEach(() => {
     apiGetMock.mockReset();
     apiGetMock.mockResolvedValue(successfulCollection);
+    document.cookie = "gnn_video_explorer_window=; Path=/; Max-Age=0";
+    document.cookie = "gnn_video_explorer_sort=; Path=/; Max-Age=0";
+  });
+
+  it("uses the newsroom-safe Video Explorer defaults and active channels", async () => {
+    apiGetMock
+      .mockResolvedValueOnce({
+        ok: true,
+        data: { compliance: { runtime_policy_authorized: false } },
+        status: 200
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          items: [
+            { id: "active-1", name: "Active channel", active: true },
+            { id: "paused-1", name: "Paused channel", active: false }
+          ]
+        },
+        status: 200
+      })
+      .mockResolvedValueOnce(successfulCollection);
+
+    render(await VideosPage({ searchParams: Promise.resolve({}) }));
+
+    expect(apiGetMock).toHaveBeenCalledWith("/videos", {
+      channels: "active-1",
+      window: "24h",
+      sort: "-published_at",
+      limit: "50",
+      cursor: ""
+    });
+    expect(screen.getByRole("combobox", { name: "Published within" })).toHaveValue(
+      "24h"
+    );
+    expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveValue(
+      "-published_at"
+    );
+    expect(
+      screen.getByText("All active monitored channels", { selector: "strong" })
+    ).toBeVisible();
+    expect(
+      screen.getByText(
+        "Views are public lifetime totals. Movement columns use stored observations."
+      )
+    ).toBeVisible();
   });
 
   it("uses channel API names and enum-backed priority values", async () => {
@@ -120,12 +166,7 @@ describe("list page filter contracts", () => {
     expect(searchRemovalUrl.searchParams.get("limit")).toBe("25");
     expect(searchRemovalUrl.searchParams.get("sort")).toBe("-views");
 
-    const sortRemovalHref = screen
-      .getByRole("link", { name: /Remove Sort: Current views: highest first/ })
-      .getAttribute("href");
-    const sortRemovalUrl = new URL(sortRemovalHref!, "http://localhost");
-    expect(sortRemovalUrl.searchParams.has("sort")).toBe(false);
-    expect(sortRemovalUrl.searchParams.has("cursor")).toBe(false);
+    expect(screen.queryByRole("link", { name: /Remove Sort:/ })).toBeNull();
     expect(
       screen.getByRole("button", { name: /More filters.*2 active/ })
     ).toBeVisible();
@@ -295,7 +336,7 @@ describe("list page filter contracts", () => {
 
     const videoCalls = apiGetMock.mock.calls.filter(([path]) => path === "/videos");
     expect(videoCalls[0]?.[1]).toEqual(
-      expect.objectContaining({ sort: "-sustained_pace_1h" })
+      expect.objectContaining({ sort: "-published_at" })
     );
     expect(videoCalls[0]?.[1]).not.toHaveProperty("cursor");
     expect(videoCalls[1]?.[1]).toEqual(
@@ -308,7 +349,7 @@ describe("list page filter contracts", () => {
       "-recent_velocity"
     );
     expect(
-      screen.getByRole("option", { name: "Recent velocity: highest first" })
+      screen.getByRole("option", { name: "Recent velocity — highest first" })
     ).not.toBeDisabled();
   });
 
@@ -344,14 +385,14 @@ describe("list page filter contracts", () => {
     const videoCalls = apiGetMock.mock.calls.filter(([path]) => path === "/videos");
     expect(videoCalls).toHaveLength(1);
     expect(videoCalls[0]?.[1]).toEqual(
-      expect.objectContaining({ sort: "-sustained_pace_1h" })
+      expect.objectContaining({ sort: "-published_at" })
     );
     expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveValue(
-      "-sustained_pace_1h"
+      "-published_at"
     );
     expect(
       screen.getByRole("option", {
-        name: /Recent velocity: highest first.*unavailable/
+        name: /Recent velocity — highest first.*unavailable/
       })
     ).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "More filters" }));

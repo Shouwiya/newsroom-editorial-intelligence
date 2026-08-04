@@ -5,10 +5,10 @@ import {
   ArrowUp,
   ArrowUpDown,
   Columns3,
-  Info,
   LockKeyhole
 } from "lucide-react";
 import { useMemo, useSyncExternalStore } from "react";
+import { FloatingHeaderInformation } from "@/components/floating-header-information";
 import {
   EmptyState,
   FreshnessIndicator,
@@ -24,11 +24,21 @@ import {
   sentenceCase
 } from "@/lib/format";
 import type { ObservationWindowMetric, Video } from "@/lib/types";
-import type { VideoSort } from "@/lib/video-explorer";
+import {
+  VIDEO_SORT_PREFERENCE_COOKIE,
+  rememberVideoExplorerPreference,
+  type VideoSort
+} from "@/lib/video-explorer";
 
 const COLUMN_PREFERENCE_KEY = "gnn.video-explorer.columns.v1";
 const COLUMN_CHANGED_EVENT = "gnn-video-explorer-columns-changed";
 const OPTIONAL_COLUMNS = [
+  "recent_pace_15m",
+  "sustained_pace_1h",
+  "event_provenance",
+  "classification_confidence",
+  "observation_duration",
+  "correction_state",
   "likes",
   "comments",
   "recent_velocity",
@@ -39,6 +49,12 @@ const OPTIONAL_COLUMNS = [
 type OptionalColumn = (typeof OPTIONAL_COLUMNS)[number];
 
 const COLUMN_LABELS: Record<OptionalColumn, string> = {
+  recent_pace_15m: "Recent 15m movement",
+  sustained_pace_1h: "Sustained 1h movement",
+  event_provenance: "Event provenance",
+  classification_confidence: "Classification confidence",
+  observation_duration: "Observation duration",
+  correction_state: "Correction state",
   likes: "Likes",
   comments: "Comments",
   recent_velocity: "Recent velocity",
@@ -196,6 +212,13 @@ export function VideoExplorerTable({
   return (
     <div className="video-explorer-table">
       <div className="video-table-toolbar">
+        <span className="video-table-toolbar__help">
+          Metric definitions
+          <FloatingHeaderInformation
+            label="Video Explorer metrics"
+            text="Views are public lifetime totals. The 6h and 24h columns show raw changes between stored observations; unavailable windows are never estimated."
+          />
+        </span>
         <details className="column-picker">
           <summary className="button button--secondary" role="button">
             <Columns3 aria-hidden="true" />
@@ -246,6 +269,7 @@ export function VideoExplorerTable({
           <thead>
             <tr>
               <th scope="col">Video</th>
+              <th scope="col">Channel</th>
               <ExplorerHeader
                 label="Published"
                 field="published_at"
@@ -260,22 +284,6 @@ export function VideoExplorerTable({
                 sortLinks={sortLinks}
                 numeric
                 information="Latest publicly available lifetime view count reported by the YouTube Data API."
-              />
-              <ExplorerHeader
-                label="Recent pace — 15m"
-                field="recent_pace_15m"
-                sort={sort}
-                sortLinks={sortLinks}
-                numeric
-                information="Short-term launch signal calculated from stored observations nearest a 15-minute window. It is not provided by YouTube and may be provisional."
-              />
-              <ExplorerHeader
-                label="Sustained pace — 1h"
-                field="sustained_pace_1h"
-                sort={sort}
-                sortLinks={sortLinks}
-                numeric
-                information="View-count change per hour using stored observations nearest a rolling one-hour window. Intervals shorter than 30 minutes are not extrapolated."
               />
               <ExplorerHeader
                 label="Views gained — 6h"
@@ -293,15 +301,6 @@ export function VideoExplorerTable({
                 numeric
                 information="Raw view-count change between stored observations nearest a rolling 24-hour window. Missing windows remain unavailable."
               />
-              <th scope="col">
-                <span className="video-header-label">
-                  Event type
-                  <HeaderInformation
-                    label="Event type"
-                    text="The stored public format classification, including upcoming, live-now, and completed livestream states."
-                  />
-                </span>
-              </th>
               <ExplorerHeader
                 label="Last refreshed"
                 field="freshness"
@@ -309,6 +308,70 @@ export function VideoExplorerTable({
                 sortLinks={sortLinks}
                 information="How recently the system successfully refreshed this video's public statistics."
               />
+              {shown("recent_pace_15m") ? (
+                <ExplorerHeader
+                  label="Recent 15m movement"
+                  field="recent_pace_15m"
+                  sort={sort}
+                  sortLinks={sortLinks}
+                  numeric
+                  information="Short-term view movement calculated from stored observations nearest a 15-minute window. It may be unavailable or provisional."
+                />
+              ) : null}
+              {shown("sustained_pace_1h") ? (
+                <ExplorerHeader
+                  label="Sustained 1h movement"
+                  field="sustained_pace_1h"
+                  sort={sort}
+                  sortLinks={sortLinks}
+                  numeric
+                  information="View-count change per hour using stored observations nearest a rolling one-hour window."
+                />
+              ) : null}
+              {shown("event_provenance") ? (
+                <th scope="col">
+                  <span className="video-header-label">
+                    Event provenance
+                    <FloatingHeaderInformation
+                      label="Event provenance"
+                      text="The stored public event type and the evidence source used to establish it."
+                    />
+                  </span>
+                </th>
+              ) : null}
+              {shown("classification_confidence") ? (
+                <th scope="col">
+                  <span className="video-header-label">
+                    Classification confidence
+                    <FloatingHeaderInformation
+                      label="Classification confidence"
+                      text="A transparent review state derived from the event classification source. It is not a fabricated probability."
+                    />
+                  </span>
+                </th>
+              ) : null}
+              {shown("observation_duration") ? (
+                <th scope="col">
+                  <span className="video-header-label">
+                    Observation duration
+                    <FloatingHeaderInformation
+                      label="Observation duration"
+                      text="The actual elapsed time between stored observations used for each movement value."
+                    />
+                  </span>
+                </th>
+              ) : null}
+              {shown("correction_state") ? (
+                <th scope="col">
+                  <span className="video-header-label">
+                    Correction state
+                    <FloatingHeaderInformation
+                      label="Correction state"
+                      text="Flags negative public-counter changes as source corrections rather than treating them as performance losses."
+                    />
+                  </span>
+                </th>
+              ) : null}
               {shown("likes") ? (
                 <ExplorerHeader
                   label="Likes"
@@ -361,7 +424,7 @@ export function VideoExplorerTable({
                 <th scope="col">
                   <span className="video-header-label">
                     Topic
-                    <HeaderInformation
+                    <FloatingHeaderInformation
                       label="Topic"
                       text="An internally assigned topic, not a YouTube category."
                     />
@@ -380,10 +443,10 @@ export function VideoExplorerTable({
                       <Thumbnail src={video.thumbnail_url} title={video.title} />
                       <span>
                         <strong dir="auto">{video.title}</strong>
-                        <small dir="auto">{video.channel_name}</small>
                       </span>
                     </a>
                   </th>
+                  <td data-label="Channel" dir="auto">{video.channel_name}</td>
                   <td data-label="Published">
                     <span className="stacked-cell">
                       <Timestamp value={video.published_at} fallback="Unknown" />
@@ -393,37 +456,19 @@ export function VideoExplorerTable({
                   <td className="numeric" data-label="Current views">
                     {metricValue(video.views)}
                   </td>
-                  <td className="numeric" data-label="Recent pace - 15m">
-                    <ObservationMetricCell
-                      metric={video.observation_metrics?.recent_pace_15m}
-                      value={video.recent_pace_15m}
-                      rate
-                    />
-                  </td>
-                  <td className="numeric" data-label="Sustained pace - 1h">
-                    <ObservationMetricCell
-                      metric={video.observation_metrics?.sustained_pace_1h}
-                      value={video.sustained_pace_1h}
-                      rate
-                    />
-                  </td>
                   <td className="numeric" data-label="Views gained - 6h">
                     <ObservationMetricCell
                       metric={video.observation_metrics?.views_gained_6h}
                       value={video.views_gained_6h}
+                      compact
                     />
                   </td>
                   <td className="numeric" data-label="Views gained - 24h">
                     <ObservationMetricCell
                       metric={video.observation_metrics?.views_gained_24h}
                       value={video.views_gained_24h}
+                      compact
                     />
-                  </td>
-                  <td data-label="Event type">
-                    {video.event_type_label ?? sentenceCase(video.format)}
-                    {video.event_type_review_required ? (
-                      <span className="table-cell-note">Review required</span>
-                    ) : null}
                   </td>
                   <td data-label="Last refreshed">
                     <span className="stacked-cell">
@@ -453,6 +498,49 @@ export function VideoExplorerTable({
                       </small>
                     </span>
                   </td>
+                  {shown("recent_pace_15m") ? (
+                    <td className="numeric" data-label="Recent 15m movement">
+                      <ObservationMetricCell
+                        metric={video.observation_metrics?.recent_pace_15m}
+                        value={video.recent_pace_15m}
+                        rate
+                        compact
+                      />
+                    </td>
+                  ) : null}
+                  {shown("sustained_pace_1h") ? (
+                    <td className="numeric" data-label="Sustained 1h movement">
+                      <ObservationMetricCell
+                        metric={video.observation_metrics?.sustained_pace_1h}
+                        value={video.sustained_pace_1h}
+                        rate
+                        compact
+                      />
+                    </td>
+                  ) : null}
+                  {shown("event_provenance") ? (
+                    <td data-label="Event provenance">
+                      <span className="stacked-cell">
+                        <span>{video.event_type_label ?? sentenceCase(video.format)}</span>
+                        <small>{sentenceCase(video.event_type_source ?? "unconfirmed")}</small>
+                      </span>
+                    </td>
+                  ) : null}
+                  {shown("classification_confidence") ? (
+                    <td data-label="Classification confidence">
+                      {video.event_type_review_required
+                        ? "Review required"
+                        : classificationEvidenceLabel(video.event_type_source)}
+                    </td>
+                  ) : null}
+                  {shown("observation_duration") ? (
+                    <td data-label="Observation duration">
+                      {observationDurationSummary(video)}
+                    </td>
+                  ) : null}
+                  {shown("correction_state") ? (
+                    <td data-label="Correction state">{correctionState(video)}</td>
+                  ) : null}
                   {shown("likes") ? (
                     <td className="numeric" data-label="Likes">{metricValue(video.likes)}</td>
                   ) : null}
@@ -494,11 +582,13 @@ export function VideoExplorerTable({
 function ObservationMetricCell({
   metric,
   value,
-  rate = false
+  rate = false,
+  compact = false
 }: {
   metric: ObservationWindowMetric | undefined;
   value: number | null | undefined;
   rate?: boolean;
+  compact?: boolean;
 }) {
   const sourceCorrection = metric?.source_correction === true || (value ?? 0) < 0;
   const provisional = metric?.provisional === true;
@@ -510,13 +600,54 @@ function ObservationMetricCell({
           ? "Not available"
           : `${signedCompact(value)}${rate ? "/h" : ""}`}
       </span>
-      {sourceCorrection ? <small>Source correction</small> : null}
-      {provisional ? <small>Provisional</small> : null}
-      {duration !== null && duration !== undefined ? (
+      {!compact && sourceCorrection ? <small>Source correction</small> : null}
+      {!compact && provisional ? <small>Provisional</small> : null}
+      {!compact && duration !== null && duration !== undefined ? (
         <small>{formatObservationDuration(duration)} observed</small>
       ) : null}
     </span>
   );
+}
+
+function classificationEvidenceLabel(source: Video["event_type_source"]): string {
+  const labels: Record<string, string> = {
+    api_confirmed: "API confirmed",
+    admin_confirmed: "Administrator confirmed",
+    inferred: "Inferred — review if material",
+    unconfirmed: "Unconfirmed"
+  };
+  return labels[source ?? "unconfirmed"] ?? sentenceCase(source ?? "unconfirmed");
+}
+
+function observationDurationSummary(video: Video): string {
+  const labels = [
+    ["15m", video.observation_metrics?.recent_pace_15m?.actual_seconds],
+    ["1h", video.observation_metrics?.sustained_pace_1h?.actual_seconds],
+    ["6h", video.observation_metrics?.views_gained_6h?.actual_seconds],
+    ["24h", video.observation_metrics?.views_gained_24h?.actual_seconds]
+  ] as const;
+  const available = labels.flatMap(([label, seconds]) =>
+    seconds === null || seconds === undefined
+      ? []
+      : [`${label}: ${formatObservationDuration(seconds)}`]
+  );
+  return available.length ? available.join(" · ") : "Not available";
+}
+
+function correctionState(video: Video): string {
+  const publicCorrections = video.public_observations?.source_corrections;
+  const metricCorrection = Object.values(video.observation_metrics ?? {}).some(
+    (metric) => metric.source_correction === true
+  );
+  if (
+    metricCorrection ||
+    publicCorrections?.views ||
+    publicCorrections?.likes ||
+    publicCorrections?.comments
+  ) {
+    return "Source correction recorded";
+  }
+  return "No correction recorded";
 }
 
 function formatObservationDuration(seconds: number): string {
@@ -525,19 +656,6 @@ function formatObservationDuration(seconds: number): string {
   return `${new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format(
     minutes / 60
   )}h`;
-}
-
-function HeaderInformation({ label, text }: { label: string; text: string }) {
-  return (
-    <details className="header-information">
-      <summary role="button" aria-label={`About ${label}`}>
-        <Info aria-hidden="true" />
-      </summary>
-      <span className="header-information__tooltip" role="tooltip">
-        {text}
-      </span>
-    </details>
-  );
 }
 
 function ExplorerHeader({
@@ -573,6 +691,9 @@ function ExplorerHeader({
             className="video-sort-control"
             href={href}
             title={`Sort ${label.toLocaleLowerCase()} ${nextDirection}`}
+            onClick={() =>
+              rememberVideoExplorerPreference(VIDEO_SORT_PREFERENCE_COOKIE, nextSort)
+            }
           >
             <span>{label}</span>
             {active ? (
@@ -596,7 +717,7 @@ function ExplorerHeader({
           <span>{label}</span>
         )}
         {information ? (
-          <HeaderInformation label={label} text={information} />
+          <FloatingHeaderInformation label={label} text={information} />
         ) : null}
       </span>
     </th>

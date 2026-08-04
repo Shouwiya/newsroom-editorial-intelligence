@@ -3,7 +3,14 @@
 import { Check, ChevronDown, Filter, Info, Search, X } from "lucide-react";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import type { ChannelSummary } from "@/lib/types";
-import { VIDEO_SORTS, VIDEO_WINDOWS, type VideoSort } from "@/lib/video-explorer";
+import {
+  VIDEO_SORTS,
+  VIDEO_SORT_PREFERENCE_COOKIE,
+  VIDEO_WINDOWS,
+  VIDEO_WINDOW_PREFERENCE_COOKIE,
+  rememberVideoExplorerPreference,
+  type VideoSort
+} from "@/lib/video-explorer";
 
 const DERIVED_LOCK_REASON =
   "Unavailable until advanced derived intelligence is authorized.";
@@ -218,6 +225,12 @@ export function VideoExplorerControls({
               value={activeWindow}
               onChange={(event) => {
                 setActiveWindow(event.target.value);
+                if (event.target.value !== "custom") {
+                  rememberVideoExplorerPreference(
+                    VIDEO_WINDOW_PREFERENCE_COOKIE,
+                    event.target.value
+                  );
+                }
                 if (event.target.value === "custom") rememberFiltersOpen(true);
               }}
             >
@@ -234,7 +247,7 @@ export function VideoExplorerControls({
               <span>Channel</span>
               <strong>
                 {selected.size === 0
-                  ? "All monitored channels"
+                  ? "All active monitored channels"
                   : `${selected.size} selected`}
               </strong>
             </summary>
@@ -255,7 +268,7 @@ export function VideoExplorerControls({
                 onClick={() => setSelected(new Set())}
                 aria-pressed={selected.size === 0}
               >
-                All monitored channels
+                All active monitored channels
               </button>
               <div className="channel-picker__options">
                 {visibleChannels.map((channel) => {
@@ -287,7 +300,11 @@ export function VideoExplorerControls({
               name="sort"
               value={activeSort}
               aria-describedby={!derivedEnabled ? "derived-sort-lock-reason" : undefined}
-              onChange={(event) => setActiveSort(event.target.value as VideoSort)}
+              onChange={(event) => {
+                const value = event.target.value as VideoSort;
+                setActiveSort(value);
+                rememberVideoExplorerPreference(VIDEO_SORT_PREFERENCE_COOKIE, value);
+              }}
             >
               {VIDEO_SORTS.map((option) => {
                 const locked =

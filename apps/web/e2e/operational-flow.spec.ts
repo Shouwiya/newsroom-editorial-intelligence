@@ -60,11 +60,11 @@ test.describe("isolated synthetic operational flow", () => {
     await expect(
       page
         .locator(".video-window-summary")
-        .getByText(/Current views are lifetime totals.*not views gained/i)
+        .getByText(/Views are public lifetime totals.*stored observations/i)
     ).toBeVisible();
     await expect(
       page.getByRole("option", {
-        name: "Recent velocity: highest first"
+        name: "Recent velocity — highest first"
       })
     ).not.toHaveAttribute("disabled", "");
     await page.getByRole("button", { name: /More filters/ }).click();

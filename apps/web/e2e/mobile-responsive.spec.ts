@@ -34,6 +34,19 @@ async function expectNoPageOverflow(page: Page, context: string) {
   expect(dimensions.offenders, evidence).toEqual([]);
 }
 
+async function expectTooltipWithinViewport(page: Page, label: string | RegExp) {
+  const tooltip = page.getByRole("tooltip", { name: label });
+  await expect(tooltip).toBeVisible();
+  const bounds = await tooltip.boundingBox();
+  const viewport = page.viewportSize();
+  expect(bounds).not.toBeNull();
+  expect(viewport).not.toBeNull();
+  expect(bounds!.x).toBeGreaterThanOrEqual(0);
+  expect(bounds!.y).toBeGreaterThanOrEqual(0);
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(viewport!.width);
+  expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(viewport!.height);
+}
+
 test("core newsroom screens remain usable at the supported phone and tablet widths", async ({
   page
 }, testInfo) => {
@@ -123,4 +136,47 @@ test("mobile navigation, filters, and wide data remain touch-accessible", async 
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByRole("link", { name: /Back to Video Explorer results/ })).toBeVisible();
   await expectNoPageOverflow(page, "/videos/[id] at 360px");
+});
+
+test("Video Explorer metric help stays inside every supported viewport", async ({
+  page
+}, testInfo) => {
+  test.setTimeout(120_000);
+  test.skip(
+    testInfo.project.name !== "chromium",
+    "Exact tooltip collision coverage runs once in the desktop Chromium project."
+  );
+  test.skip(
+    !email || !password,
+    "Set E2E_EMAIL and E2E_PASSWORD to exercise authenticated responsive screens."
+  );
+
+  await signIn(page);
+  for (const width of [360, 390, 430, 768, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/videos");
+    const help = page.getByRole("button", { name: "About Video Explorer metrics" });
+    await help.click();
+    await expectTooltipWithinViewport(
+      page,
+      /Views are public lifetime totals.*stored observations/
+    );
+    await page.keyboard.press("Escape");
+  }
+
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await page.goto("/videos");
+  await page.getByRole("button", { name: "Columns" }).click();
+  await page.getByRole("checkbox", { name: "Comments" }).check();
+  await page.getByRole("button", { name: "Columns" }).click();
+  const tableRegion = page.getByRole("region", { name: "Video Explorer results" });
+  await tableRegion.evaluate((element) => {
+    element.scrollLeft = element.scrollWidth;
+  });
+  const rightEdgeHelp = page.getByRole("button", { name: "About Comments" });
+  await rightEdgeHelp.click();
+  await expectTooltipWithinViewport(
+    page,
+    /Latest publicly available lifetime comment count/
+  );
 });

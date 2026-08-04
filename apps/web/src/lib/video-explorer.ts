@@ -10,80 +10,111 @@ export const VIDEO_WINDOWS = [
   { value: "custom", label: "Custom date range", summary: "Custom date range" }
 ] as const;
 
+export type VideoWindow = (typeof VIDEO_WINDOWS)[number]["value"];
+
+export const DEFAULT_VIDEO_WINDOW: VideoWindow = "24h";
+export const DEFAULT_VIDEO_SORT = "-published_at" as const;
+export const VIDEO_WINDOW_PREFERENCE_COOKIE = "gnn_video_explorer_window";
+export const VIDEO_SORT_PREFERENCE_COOKIE = "gnn_video_explorer_sort";
+
 export const VIDEO_SORTS = [
-  { value: "-published_at", label: "Published: newest first" },
-  { value: "published_at", label: "Published: oldest first" },
-  { value: "-views", label: "Current views: highest first" },
-  { value: "views", label: "Current views: lowest first" },
-  {
-    value: "-sustained_pace_1h",
-    label: "Sustained pace — rolling 1h: highest first"
-  },
-  {
-    value: "sustained_pace_1h",
-    label: "Sustained pace — rolling 1h: lowest first"
-  },
+  { value: "-published_at", label: "Published — newest first", group: "primary" },
+  { value: "-views", label: "Current views — highest first", group: "primary" },
   {
     value: "-recent_pace_15m",
-    label: "Recent pace — 15m launch signal: highest first"
+    label: "Recent 15m movement — highest first",
+    group: "primary"
   },
   {
-    value: "recent_pace_15m",
-    label: "Recent pace — 15m launch signal: lowest first"
+    value: "-sustained_pace_1h",
+    label: "Sustained 1h movement — highest first",
+    group: "primary"
   },
   {
     value: "-views_gained_6h",
-    label: "Views gained — rolling 6h: highest first"
-  },
-  {
-    value: "views_gained_6h",
-    label: "Views gained — rolling 6h: lowest first"
+    label: "Views gained 6h — highest first",
+    group: "primary"
   },
   {
     value: "-views_gained_24h",
-    label: "Views gained — rolling 24h: highest first"
+    label: "Views gained 24h — highest first",
+    group: "primary"
+  },
+  { value: "published_at", label: "Published — oldest first", group: "other" },
+  { value: "views", label: "Current views — lowest first", group: "other" },
+  {
+    value: "recent_pace_15m",
+    label: "Recent 15m movement — lowest first",
+    group: "other"
+  },
+  {
+    value: "sustained_pace_1h",
+    label: "Sustained 1h movement — lowest first",
+    group: "other"
+  },
+  {
+    value: "views_gained_6h",
+    label: "Views gained 6h — lowest first",
+    group: "other"
   },
   {
     value: "views_gained_24h",
-    label: "Views gained — rolling 24h: lowest first"
+    label: "Views gained 24h — lowest first",
+    group: "other"
   },
-  { value: "-likes", label: "Current likes: highest first" },
-  { value: "likes", label: "Current likes: lowest first" },
-  { value: "-comments", label: "Current comments: highest first" },
-  { value: "comments", label: "Current comments: lowest first" },
-  { value: "-duration", label: "Duration: longest first" },
-  { value: "duration", label: "Duration: shortest first" },
-  { value: "-freshness", label: "Freshness: newest snapshot first" },
-  { value: "freshness", label: "Freshness: oldest snapshot first" },
+  { value: "-likes", label: "Current likes — highest first", group: "other" },
+  { value: "likes", label: "Current likes — lowest first", group: "other" },
+  {
+    value: "-comments",
+    label: "Current comments — highest first",
+    group: "other"
+  },
+  { value: "comments", label: "Current comments — lowest first", group: "other" },
+  { value: "-duration", label: "Duration — longest first", group: "other" },
+  { value: "duration", label: "Duration — shortest first", group: "other" },
+  { value: "-freshness", label: "Last refreshed — newest first", group: "other" },
+  { value: "freshness", label: "Last refreshed — oldest first", group: "other" },
   {
     value: "-recent_velocity",
-    label: "Recent velocity: highest first",
-    derived: true
+    label: "Recent velocity — highest first",
+    derived: true,
+    group: "advanced"
   },
   {
     value: "recent_velocity",
-    label: "Recent velocity: lowest first",
-    derived: true
+    label: "Recent velocity — lowest first",
+    derived: true,
+    group: "advanced"
   },
   {
     value: "-relative_performance",
-    label: "Relative performance: highest first",
-    derived: true
+    label: "Relative performance — highest first",
+    derived: true,
+    group: "advanced"
   },
   {
     value: "relative_performance",
-    label: "Relative performance: lowest first",
-    derived: true
+    label: "Relative performance — lowest first",
+    derived: true,
+    group: "advanced"
   },
-  { value: "-momentum", label: "Momentum: strongest first", derived: true },
-  { value: "momentum", label: "Momentum: weakest first", derived: true }
+  {
+    value: "-momentum",
+    label: "Momentum — strongest first",
+    derived: true,
+    group: "advanced"
+  },
+  {
+    value: "momentum",
+    label: "Momentum — weakest first",
+    derived: true,
+    group: "advanced"
+  }
 ] as const;
 
 export type VideoSort = (typeof VIDEO_SORTS)[number]["value"];
 
-const ALL_VIDEO_SORTS = new Set<string>([
-  ...VIDEO_SORTS.map((option) => option.value)
-]);
+const ALL_VIDEO_SORTS = new Set<string>(VIDEO_SORTS.map((option) => option.value));
 
 export const DERIVED_SORT_FIELDS = new Set([
   "recent_velocity",
@@ -97,11 +128,31 @@ export function normalizeVideoSort(
 ): VideoSort {
   const candidate = ALL_VIDEO_SORTS.has(value ?? "")
     ? (value as VideoSort)
-    : "-sustained_pace_1h";
+    : DEFAULT_VIDEO_SORT;
   const field = candidate.replace(/^-/, "");
   return !derivedEnabled && DERIVED_SORT_FIELDS.has(field)
-    ? "-sustained_pace_1h"
+    ? DEFAULT_VIDEO_SORT
     : candidate;
+}
+
+export function normalizeVideoWindow(
+  value: string | undefined,
+  fallback: VideoWindow = DEFAULT_VIDEO_WINDOW
+): VideoWindow {
+  const candidate = value === "any" ? "" : value;
+  return VIDEO_WINDOWS.some((option) => option.value === candidate)
+    ? (candidate as VideoWindow)
+    : fallback;
+}
+
+export function rememberVideoExplorerPreference(
+  name: typeof VIDEO_WINDOW_PREFERENCE_COOKIE | typeof VIDEO_SORT_PREFERENCE_COOKIE,
+  value: string
+): void {
+  if (typeof document === "undefined") return;
+  const storedValue =
+    name === VIDEO_WINDOW_PREFERENCE_COOKIE && value === "" ? "any" : value;
+  document.cookie = `${name}=${encodeURIComponent(storedValue)}; Path=/; Max-Age=31536000; SameSite=Lax`;
 }
 
 export function nextVideoSort(current: VideoSort, field: string): VideoSort {
