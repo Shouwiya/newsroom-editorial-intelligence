@@ -4,6 +4,7 @@ import {
   changePassword,
   correctProgramMatch,
   createEditorialNote,
+  decideReviewItem,
   deleteProgramMatchRule,
   deleteChannel,
   deliverReport,
@@ -13,6 +14,7 @@ import {
   importKnownPrograms,
   saveProgram,
   setProgramActive,
+  syncReviewQueue,
   triggerCollection,
   updateCompliance,
   updateEditorialNote,
@@ -211,6 +213,53 @@ describe("deterministic program matching mutations", () => {
       "/programs/program%2F7/match-rules/rule%2F9",
       "DELETE"
     );
+  });
+});
+
+describe("administrative review queue mutations", () => {
+  it("synchronizes stored evidence without making an external request", async () => {
+    apiMutationMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      data: { evaluated_videos: 12, created: 3, updated: 1, resolved: 2 }
+    });
+    await expect(syncReviewQueue(idle, new FormData())).resolves.toEqual({
+      status: "success",
+      message: "Reviewed 12 stored videos; 3 created, 1 updated, and 2 resolved."
+    });
+    expect(apiMutationMock).toHaveBeenCalledWith("/review-items/sync", "POST");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/reviews");
+  });
+
+  it("records an edited approval as structured JSON", async () => {
+    const form = new FormData();
+    form.set("item_id", "review/42");
+    form.set("review_action", "edit_and_approve");
+    form.set("note", "Approved after narrowing the proposed alias.");
+    form.set("edited_proposal", '{"alias":"Khabar Hai - Special"}');
+    await decideReviewItem(idle, form);
+    expect(apiMutationMock).toHaveBeenCalledWith(
+      "/review-items/review%2F42",
+      "PATCH",
+      {
+        action: "edit_and_approve",
+        note: "Approved after narrowing the proposed alias.",
+        edited_proposal: { alias: "Khabar Hai - Special" }
+      }
+    );
+  });
+
+  it("rejects malformed edited proposal JSON before calling the API", async () => {
+    const form = new FormData();
+    form.set("item_id", "review-42");
+    form.set("review_action", "edit_and_approve");
+    form.set("note", "Review basis is present.");
+    form.set("edited_proposal", "not json");
+    await expect(decideReviewItem(idle, form)).resolves.toEqual({
+      status: "error",
+      message: "Edited proposal must be a valid JSON object."
+    });
+    expect(apiMutationMock).not.toHaveBeenCalled();
   });
 });
 

@@ -239,6 +239,38 @@ export interface VideoProgramMatch {
   }>;
 }
 
+export interface ReviewItem {
+  id: string;
+  item_type: string;
+  source: string;
+  channel_id?: string | null;
+  channel_name?: string | null;
+  video_id?: string | null;
+  video_title?: string | null;
+  program_id?: string | null;
+  program_name?: string | null;
+  evidence: Record<string, unknown>;
+  confidence?: number | null;
+  suggested_action: string;
+  proposed_changes: Record<string, unknown>;
+  status: string;
+  reviewed_at?: string | null;
+  reviewer_id?: string | null;
+  reviewer_note?: string | null;
+  created_at: string;
+  updated_at: string;
+  history: Array<{
+    id: string;
+    from_status?: string | null;
+    to_status: string;
+    action: string;
+    actor_user_id?: string | null;
+    note?: string | null;
+    edited_proposal: Record<string, unknown>;
+    created_at: string;
+  }>;
+}
+
 export interface PatternSummary {
   label: string;
   detail?: string | null;

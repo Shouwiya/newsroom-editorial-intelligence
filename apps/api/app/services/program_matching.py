@@ -21,6 +21,7 @@ from app.models import (
     VideoProgramMatchHistory,
 )
 from app.schemas import ProgramMatchRuleCreate
+from app.services.review_queue import sync_video_review_items
 
 
 @dataclass(frozen=True, slots=True)
@@ -274,9 +275,11 @@ def _same_decision(current: VideoProgramMatch, decision: MatchDecision) -> bool:
 def apply_automatic_match(db: Session, video: Video) -> tuple[VideoProgramMatch, bool]:
     current = db.scalar(select(VideoProgramMatch).where(VideoProgramMatch.video_id == video.id))
     if current is not None and current.method == "manual_correction":
+        sync_video_review_items(db, video)
         return current, False
     decision = evaluate_video_match(db, video)
     if current is not None and _same_decision(current, decision):
+        sync_video_review_items(db, video)
         return current, False
     now = datetime.now(UTC)
     previous_program_id = current.program_id if current else None
@@ -313,6 +316,7 @@ def apply_automatic_match(db: Session, video: Video) -> tuple[VideoProgramMatch,
         )
     )
     db.flush()
+    sync_video_review_items(db, video)
     return current, True
 
 
@@ -374,6 +378,7 @@ def manually_correct_match(
         )
     )
     db.flush()
+    sync_video_review_items(db, video)
     return current
 
 

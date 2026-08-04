@@ -9,6 +9,7 @@ import {
   ProgramMatchReviewForm,
   ProgramMatchRuleForm,
   PublishedVideoLinkForm,
+  ReviewDecisionForm,
   ReportDeliveryForm,
   SettingsForm
 } from "@/components/forms";
@@ -116,6 +117,44 @@ describe("deterministic program matching forms", () => {
     expect(pattern).toHaveAttribute("minlength", "2");
     expect(pattern).toHaveAttribute("maxlength", "500");
     expect(screen.getByRole("button", { name: "Add approved rule" })).toBeInTheDocument();
+  });
+});
+
+describe("ReviewDecisionForm", () => {
+  it("offers approval decisions and preserves the structured proposal", () => {
+    const { container } = render(
+      <ReviewDecisionForm
+        action={mutationAction}
+        itemId="review-42"
+        status="pending"
+        proposedChanges={{ alias: "Khabar Hai Special" }}
+      />
+    );
+
+    expect(container.querySelector('input[name="item_id"]')).toHaveValue("review-42");
+    expect(screen.getByRole("combobox", { name: "Decision" })).toHaveValue("approve");
+    expect(screen.getByRole("option", { name: "Edit and approve proposal only" })).toHaveValue(
+      "edit_and_approve"
+    );
+    expect(screen.getByRole("textbox", { name: "Reviewer note" })).toBeRequired();
+    expect(screen.getByRole("textbox", { name: "Edited proposal JSON" })).toHaveValue(
+      JSON.stringify({ alias: "Khabar Hai Special" }, null, 2)
+    );
+  });
+
+  it("offers only reopen for a closed decision", () => {
+    render(
+      <ReviewDecisionForm
+        action={mutationAction}
+        itemId="review-closed"
+        status="rejected"
+        proposedChanges={{}}
+      />
+    );
+    const decision = screen.getByRole("combobox", { name: "Decision" });
+    expect(decision).toHaveValue("reopen");
+    expect(decision).toHaveTextContent("Reopen");
+    expect(decision).not.toHaveTextContent("Reject");
   });
 });
 

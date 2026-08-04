@@ -681,6 +681,61 @@ export async function deleteProgramMatchRule(
   return { status: "success", message: "Match rule removed and videos re-evaluated." };
 }
 
+export async function syncReviewQueue(
+  _previous: MutationState,
+  _formData: FormData
+): Promise<MutationState> {
+  void _previous;
+  void _formData;
+  const result = await apiMutation<{
+    evaluated_videos: number;
+    created: number;
+    updated: number;
+    resolved: number;
+  }>("/review-items/sync", "POST");
+  if (!result.ok) return failureMessage(result);
+  revalidatePath("/reviews");
+  return {
+    status: "success",
+    message: `Reviewed ${result.data.evaluated_videos} stored videos; ${result.data.created} created, ${result.data.updated} updated, and ${result.data.resolved} resolved.`
+  };
+}
+
+export async function decideReviewItem(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const itemId = requiredString(formData, "item_id");
+  const action = requiredString(formData, "review_action");
+  const note = requiredString(formData, "note");
+  const allowed = ["approve", "reject", "edit_and_approve", "defer", "reopen"];
+  if (!itemId || !action || !allowed.includes(action) || !note) {
+    return { status: "error", message: "Select a valid decision and record its basis." };
+  }
+  let editedProposal: Record<string, unknown> = {};
+  if (action === "edit_and_approve") {
+    const rawProposal = requiredString(formData, "edited_proposal");
+    try {
+      const parsed: unknown = JSON.parse(rawProposal ?? "");
+      if (!parsed || Array.isArray(parsed) || typeof parsed !== "object") throw new Error();
+      editedProposal = parsed as Record<string, unknown>;
+    } catch {
+      return {
+        status: "error",
+        message: "Edited proposal must be a valid JSON object."
+      };
+    }
+  }
+  const result = await apiMutation<unknown>(
+    `/review-items/${encodeURIComponent(itemId)}`,
+    "PATCH",
+    { action, note, edited_proposal: editedProposal }
+  );
+  if (!result.ok) return failureMessage(result);
+  revalidatePath("/reviews");
+  return { status: "success", message: "Review decision recorded with audit history." };
+}
+
 export async function deleteChannel(
   _previous: MutationState,
   formData: FormData

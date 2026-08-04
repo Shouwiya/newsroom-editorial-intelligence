@@ -353,6 +353,77 @@ class ProgramMatchingRunResult(StrictModel):
     unresolved: int
 
 
+ReviewItemType = Literal[
+    "unresolved_program_match",
+    "ambiguous_live_event",
+    "proposed_alias",
+    "possible_program_name",
+    "possible_host_change",
+    "possible_slot_change",
+    "outside_upload_window",
+    "duplicate_full_program_candidate",
+    "uncertain_upload_classification",
+]
+
+
+class ReviewItemCreate(StrictModel):
+    item_type: ReviewItemType
+    channel_id: str | None = Field(default=None, max_length=36)
+    video_id: str | None = Field(default=None, max_length=36)
+    program_id: str | None = Field(default=None, max_length=36)
+    evidence: dict[str, Any] = Field(default_factory=dict)
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    suggested_action: str = Field(min_length=3, max_length=2_000)
+    proposed_changes: dict[str, Any] = Field(default_factory=dict)
+
+
+class ReviewItemAction(StrictModel):
+    action: Literal["approve", "reject", "edit_and_approve", "defer", "reopen"]
+    note: str = Field(min_length=3, max_length=2_000)
+    edited_proposal: dict[str, Any] = Field(default_factory=dict)
+
+
+class ReviewItemHistoryPublic(StrictModel):
+    id: str
+    from_status: str | None
+    to_status: str
+    action: str
+    actor_user_id: str | None
+    note: str | None
+    edited_proposal: dict[str, Any]
+    created_at: datetime
+
+
+class ReviewItemPublic(StrictModel):
+    id: str
+    item_type: str
+    source: str
+    channel_id: str | None
+    channel_name: str | None
+    video_id: str | None
+    video_title: str | None
+    program_id: str | None
+    program_name: str | None
+    evidence: dict[str, Any]
+    confidence: float | None
+    suggested_action: str
+    proposed_changes: dict[str, Any]
+    status: str
+    reviewed_at: datetime | None
+    reviewer_id: str | None
+    reviewer_note: str | None
+    created_at: datetime
+    updated_at: datetime
+    history: list[ReviewItemHistoryPublic]
+
+
+class ReviewQueueSyncResult(StrictModel):
+    evaluated_videos: int
+    created: int
+    updated: int
+    resolved: int
+
+
 class SnapshotPublic(ORMModel):
     id: str
     observed_at: datetime

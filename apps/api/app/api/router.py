@@ -11,6 +11,7 @@ from app.api import (
     programs,
     recommendations,
     reports,
+    review_items,
     system,
     topics,
     videos,
@@ -28,6 +29,7 @@ api_router.include_router(topics.router)
 api_router.include_router(dashboard.router)
 api_router.include_router(recommendations.router)
 api_router.include_router(reports.router)
+api_router.include_router(review_items.router)
 api_router.include_router(alerts.router)
 api_router.include_router(jobs.router)
 api_router.include_router(owned_analytics.router)

@@ -225,6 +225,69 @@ export function ProgramMatchRuleForm({
   );
 }
 
+export function ReviewDecisionForm({
+  action,
+  itemId,
+  status,
+  proposedChanges
+}: {
+  action: MutationAction;
+  itemId: string;
+  status: string;
+  proposedChanges: Record<string, unknown>;
+}) {
+  const [state, formAction] = useActionState(action, initialMutationState);
+  const closed = ["approved", "rejected", "resolved"].includes(status);
+  return (
+    <form className="review-decision-form" action={formAction}>
+      <input type="hidden" name="item_id" value={itemId} />
+      <label>
+        <span>Decision</span>
+        <select name="review_action" defaultValue={closed ? "reopen" : "approve"}>
+          {closed ? <option value="reopen">Reopen</option> : (
+            <>
+              <option value="approve">Approve proposal only</option>
+              <option value="edit_and_approve">Edit and approve proposal only</option>
+              <option value="reject">Reject</option>
+              <option value="defer">Defer</option>
+              {status === "deferred" ? <option value="reopen">Reopen</option> : null}
+            </>
+          )}
+        </select>
+      </label>
+      <label>
+        <span>Reviewer note</span>
+        <textarea
+          name="note"
+          aria-label="Reviewer note"
+          rows={3}
+          minLength={3}
+          maxLength={2000}
+          required
+        />
+      </label>
+      <label>
+        <span>Edited proposal JSON</span>
+        <textarea
+          name="edited_proposal"
+          aria-label="Edited proposal JSON"
+          rows={3}
+          defaultValue={JSON.stringify(proposedChanges, null, 2)}
+        />
+        <small>Read only unless “Edit and approve proposal only” is selected.</small>
+      </label>
+      <div className="form-footer">
+        <SubmitButton>Record decision</SubmitButton>
+        {state.status !== "idle" ? (
+          <span className={`form-status form-status--${state.status}`} role={state.status === "error" ? "alert" : "status"}>
+            {state.message}
+          </span>
+        ) : null}
+      </div>
+    </form>
+  );
+}
+
 export function EventClassificationForm({
   action,
   videoId,

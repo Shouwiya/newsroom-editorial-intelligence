@@ -56,6 +56,7 @@ from app.schemas import (
 )
 from app.security import CurrentUser, require_csrf, require_minimum_role
 from app.services.collection import organization_live_derivation_allowed
+from app.services.review_queue import sync_video_review_items
 from app.video_classification import public_video_format
 
 router = APIRouter(prefix="/videos", tags=["videos"])
@@ -1685,6 +1686,7 @@ def update_event_classification(
             "review_required": video.event_type_review_required,
         },
     )
+    sync_video_review_items(db, video)
     db.commit()
     db.refresh(video)
     return present_video(db, video, settings)

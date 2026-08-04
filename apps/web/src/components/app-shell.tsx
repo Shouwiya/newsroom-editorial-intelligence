@@ -44,6 +44,7 @@ const navigation: Array<{ label: string; items: NavItem[] }> = [
       { href: "/competitors", label: "Competitors", icon: Newspaper },
       { href: "/videos", label: "Video explorer", icon: Video },
       { href: "/programs", label: "Program registry", icon: BookOpenCheck },
+      { href: "/reviews", label: "Review queue", icon: ListChecks },
       { href: "/topics", label: "Topic radar", icon: Radar }
     ]
   },

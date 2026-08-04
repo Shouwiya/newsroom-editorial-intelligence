@@ -18,7 +18,9 @@ Branch: `feature/reporting-intelligence-roadmap`
   import, responsive management UI, and tests.
 - [x] Phase 5: add ordered deterministic video-to-program matching, manual correction,
   provenance/history, registry-rule management, collection integration, UI, and tests.
-- [ ] Phase 6+: continue only after earlier phases pass full quality gates.
+- [x] Phase 6: add an audited administrative review queue with stored-evidence sync,
+  editorial proposals, all required decisions, role protection, UI, and tests.
+- [ ] Phase 7+: continue only after earlier phases pass full quality gates.
 - [x] Run temporary Alembic upgrade/check and backend/frontend quality gates.
 - [ ] Reconfirm start commands and clean status at final handoff.
 
@@ -122,3 +124,27 @@ Repository-wide Ruff formatter cleanup: `90c2750 Apply backend formatter`.
 
 Exact next step: start Phase 6 with a generic audited review-item model that reuses unresolved
 match and live-event evidence without mutating canonical registry data automatically.
+
+## Phase 6 verification
+
+- Added migration `20260804_0009` for tenant-scoped review items and append-only decision
+  history with evidence, confidence, proposals, status, reviewer, note, and timestamps.
+- Stored-evidence synchronization idempotently creates or resolves unresolved program-match,
+  ambiguous live-event, and outside-upload-window items without a YouTube API request.
+- Editors and administrators can submit the remaining proposal/candidate item types. Automated
+  detection of duplicate full programs and uncertain clip/full-program uploads remains correctly
+  dependent on Phase 7 classification evidence.
+- Administrator decisions support approve, reject, edit and approve, defer, and reopen. Approval
+  records governance state only; it never silently changes Program Registry data.
+- Added tenant/target validation, CSRF and role protection, audit logging, status/type filters,
+  direct video/program links, evidence/proposal display, history, and responsive queue UI.
+- Full backend suite: 207 passed; Ruff format/check and mypy passed.
+- Full frontend suite: 130 passed; ESLint, typecheck, and production build passed.
+- Playwright responsive coverage: 2 passed across 360px, 390px, 430px, 768px, and 1440px,
+  including the new `/reviews` route.
+- Fresh temporary SQLite migration upgraded to `20260804_0009`, passed `alembic check`,
+  downgraded to `20260804_0008`, re-upgraded, and passed `alembic check` again.
+- The permanent SQLite database was not opened or changed.
+
+Exact next step: commit the Phase 6 milestone, then implement Phase 7 deterministic clip/chunk,
+full-program, unknown, and excluded classification with manual correction and review integration.
