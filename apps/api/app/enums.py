@@ -36,6 +36,21 @@ class VideoType(StrEnum):
     SHORT = "short"
     LIVESTREAM = "livestream"
     PREMIERE = "premiere"
+    LIVE_EVENT_UNCONFIRMED = "live_event_unconfirmed"
+
+
+class EventState(StrEnum):
+    NOT_APPLICABLE = "not_applicable"
+    UPCOMING = "upcoming"
+    IN_PROGRESS = "in_progress"
+    COMPLETED = "completed"
+
+
+class EventTypeSource(StrEnum):
+    API_CONFIRMED = "api_confirmed"
+    ADMIN_CONFIRMED = "admin_confirmed"
+    INFERRED = "inferred"
+    UNCONFIRMED = "unconfirmed"
 
 
 class VideoFormat(StrEnum):
@@ -48,6 +63,13 @@ class VideoFormat(StrEnum):
     LIVE_NOW = "live_now"
     COMPLETED_LIVESTREAM = "completed_livestream"
     PREMIERE = "premiere"
+    UPCOMING_PREMIERE = "upcoming_premiere"
+    PREMIERING_NOW = "premiering_now"
+    PREMIERED = "premiered"
+    LIVE_EVENT_UNCONFIRMED = "live_event_unconfirmed"
+    UPCOMING_LIVE_EVENT = "upcoming_live_event"
+    LIVE_EVENT_NOW = "live_event_now"
+    COMPLETED_LIVE_EVENT = "completed_live_event"
 
 
 class AvailabilityStatus(StrEnum):

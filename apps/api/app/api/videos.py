@@ -19,6 +19,8 @@ from sqlalchemy.sql import Select
 from app.api.dependencies import DbSession, RequestSettings, record_audit
 from app.enums import (
     AvailabilityStatus,
+    EventState,
+    EventTypeSource,
     FreshnessStatus,
     JobStatus,
     MomentumStatus,
@@ -47,6 +49,7 @@ from app.schemas import (
     EditorialNoteCreate,
     EditorialNotePublic,
     EditorialNoteUpdate,
+    EventClassificationUpdate,
     MetricPublic,
     SnapshotPublic,
 )
@@ -362,6 +365,10 @@ def _video_statement(
     q: str | None = None,
     topic: str | None = None,
     video_format: VideoFormat | None = None,
+    event_type: VideoType | None = None,
+    event_state: EventState | None = None,
+    event_type_source: EventTypeSource | None = None,
+    event_review_required: bool | None = None,
     age: VideoAge | None = None,
     window: PublishedWindow | None = None,
     published_from: str | datetime | None = None,
@@ -439,24 +446,82 @@ def _video_statement(
         if not live_topic_derivation_allowed:
             topic_match = topic_match.where(Video.provenance.in_(SAFE_DERIVED_PROVENANCE))
         statement = statement.where(topic_match)
+    if event_type is not None:
+        statement = statement.where(Video.video_type == event_type)
+    if event_state is not None:
+        statement = statement.where(Video.event_state == event_state)
+    if event_type_source is not None:
+        statement = statement.where(Video.event_type_source == event_type_source)
+    if event_review_required is not None:
+        statement = statement.where(Video.event_type_review_required == event_review_required)
     if video_format:
         if video_format == VideoFormat.LIVESTREAM:
-            statement = statement.where(Video.video_type == VideoType.LIVESTREAM)
+            statement = statement.where(
+                Video.video_type.in_(
+                    {
+                        VideoType.LIVESTREAM,
+                        VideoType.LIVE_EVENT_UNCONFIRMED,
+                    }
+                )
+            )
         elif video_format == VideoFormat.UPCOMING_LIVESTREAM:
             statement = statement.where(
-                Video.video_type == VideoType.LIVESTREAM,
+                Video.video_type.in_(
+                    {
+                        VideoType.LIVESTREAM,
+                        VideoType.LIVE_EVENT_UNCONFIRMED,
+                    }
+                ),
                 Video.live_status == "upcoming",
             )
         elif video_format == VideoFormat.LIVE_NOW:
             statement = statement.where(
-                Video.video_type == VideoType.LIVESTREAM,
+                Video.video_type.in_(
+                    {
+                        VideoType.LIVESTREAM,
+                        VideoType.LIVE_EVENT_UNCONFIRMED,
+                    }
+                ),
                 Video.live_status == "live",
             )
         elif video_format == VideoFormat.COMPLETED_LIVESTREAM:
             statement = statement.where(
-                Video.video_type == VideoType.LIVESTREAM,
+                Video.video_type.in_(
+                    {
+                        VideoType.LIVESTREAM,
+                        VideoType.LIVE_EVENT_UNCONFIRMED,
+                    }
+                ),
                 Video.live_status == "completed",
             )
+        elif video_format in {
+            VideoFormat.UPCOMING_PREMIERE,
+            VideoFormat.PREMIERING_NOW,
+            VideoFormat.PREMIERED,
+        }:
+            premiere_state = {
+                VideoFormat.UPCOMING_PREMIERE: "upcoming",
+                VideoFormat.PREMIERING_NOW: "live",
+                VideoFormat.PREMIERED: "completed",
+            }[video_format]
+            statement = statement.where(
+                Video.video_type == VideoType.PREMIERE,
+                Video.live_status == premiere_state,
+            )
+        elif video_format in {
+            VideoFormat.LIVE_EVENT_UNCONFIRMED,
+            VideoFormat.UPCOMING_LIVE_EVENT,
+            VideoFormat.LIVE_EVENT_NOW,
+            VideoFormat.COMPLETED_LIVE_EVENT,
+        }:
+            statement = statement.where(Video.video_type == VideoType.LIVE_EVENT_UNCONFIRMED)
+            unconfirmed_state = {
+                VideoFormat.UPCOMING_LIVE_EVENT: "upcoming",
+                VideoFormat.LIVE_EVENT_NOW: "live",
+                VideoFormat.COMPLETED_LIVE_EVENT: "completed",
+            }.get(video_format)
+            if unconfirmed_state is not None:
+                statement = statement.where(Video.live_status == unconfirmed_state)
         else:
             statement = statement.where(Video.video_type == VideoType(video_format.value))
 
@@ -899,6 +964,10 @@ def export_videos_csv(
     channels: str | None = Query(default=None, max_length=5000),
     topic: str | None = None,
     format: VideoFormat | None = None,
+    event_type: VideoType | None = None,
+    event_state: EventState | None = None,
+    event_type_source: EventTypeSource | None = None,
+    event_review_required: bool | None = None,
     momentum: MomentumStatus | None = None,
     age: VideoAge | None = None,
     window: PublishedWindow | None = None,
@@ -937,6 +1006,10 @@ def export_videos_csv(
         q=q,
         topic=topic,
         video_format=format,
+        event_type=event_type,
+        event_state=event_state,
+        event_type_source=event_type_source,
+        event_review_required=event_review_required,
         age=age,
         window=window,
         published_from=published_from,
@@ -979,6 +1052,12 @@ def export_videos_csv(
             "likes",
             "comments",
             "format",
+            "event_type",
+            "event_state",
+            "event_type_source",
+            "event_type_review_required",
+            "event_type_established_at_utc",
+            "event_type_confirmed_at_utc",
             "live_status",
             "availability",
             "provenance",
@@ -1013,6 +1092,20 @@ def export_videos_csv(
                 latest.like_count if latest else None,
                 latest.comment_count if latest else None,
                 public_video_format(video.video_type, video.live_status).value,
+                video.video_type.value,
+                video.event_state.value,
+                video.event_type_source.value,
+                video.event_type_review_required,
+                (
+                    ensure_utc(video.event_type_established_at).isoformat()
+                    if video.event_type_established_at
+                    else None
+                ),
+                (
+                    ensure_utc(video.event_type_confirmed_at).isoformat()
+                    if video.event_type_confirmed_at
+                    else None
+                ),
                 video.live_status,
                 video.availability_status.value,
                 video.provenance.value,
@@ -1037,6 +1130,10 @@ def list_videos(
     channels: str | None = Query(default=None, max_length=5000),
     topic: str | None = None,
     format: VideoFormat | None = None,
+    event_type: VideoType | None = None,
+    event_state: EventState | None = None,
+    event_type_source: EventTypeSource | None = None,
+    event_review_required: bool | None = None,
     momentum: MomentumStatus | None = None,
     age: VideoAge | None = None,
     window: PublishedWindow | None = None,
@@ -1057,6 +1154,10 @@ def list_videos(
             "channels": sorted(_channel_ids(channels)),
             "topic": topic,
             "format": format,
+            "event_type": event_type,
+            "event_state": event_state,
+            "event_type_source": event_type_source,
+            "event_review_required": event_review_required,
             "momentum": momentum,
             "age": age,
             "window": window,
@@ -1103,6 +1204,10 @@ def list_videos(
         q=q or search,
         topic=topic,
         video_format=format,
+        event_type=event_type,
+        event_state=event_state,
+        event_type_source=event_type_source,
+        event_review_required=event_review_required,
         age=age,
         window=window,
         published_from=published_from,
@@ -1275,6 +1380,80 @@ def get_video(
         }
     )
     return data
+
+
+@router.patch(
+    "/{video_id}/event-classification",
+    dependencies=[Depends(require_csrf)],
+)
+def update_event_classification(
+    video_id: str,
+    payload: EventClassificationUpdate,
+    request: Request,
+    db: DbSession,
+    settings: RequestSettings,
+    administrator: Annotated[
+        User,
+        Depends(require_minimum_role(Role.ADMINISTRATOR)),
+    ],
+) -> dict[str, Any]:
+    """Confirm or reopen an ambiguous public live-event type."""
+    video = _video_for_org(db, administrator.organization_id, video_id)
+    previous_type = video.video_type
+    previous_source = video.event_type_source
+    changed_at = datetime.now(UTC)
+    reopened = payload.video_type == VideoType.LIVE_EVENT_UNCONFIRMED
+    video.video_type = payload.video_type
+    video.event_type_source = (
+        EventTypeSource.UNCONFIRMED if reopened else EventTypeSource.ADMIN_CONFIRMED
+    )
+    video.event_type_review_required = reopened
+    video.event_type_established_at = changed_at
+    video.event_type_confirmed_by_id = None if reopened else administrator.id
+    video.event_type_confirmed_at = None if reopened else changed_at
+    video.event_type_confirmation_note = payload.note
+
+    history_value = video.source_audit.get("event_type_history")
+    history = list(history_value) if isinstance(history_value, list) else []
+    history.append(
+        {
+            "from_type": previous_type.value,
+            "from_source": previous_source.value,
+            "to_type": video.video_type.value,
+            "to_source": video.event_type_source.value,
+            "changed_at": changed_at.isoformat(),
+            "changed_by_user_id": administrator.id,
+            "note": payload.note,
+        }
+    )
+    video.source_audit = {
+        **video.source_audit,
+        "admin_event_confirmation": history[-1],
+        "event_type_history": history[-100:],
+    }
+    record_audit(
+        db,
+        actor=administrator,
+        correlation_id=request.state.correlation_id,
+        action=(
+            "video.event_classification_reopened"
+            if reopened
+            else "video.event_classification_confirmed"
+        ),
+        object_type="video",
+        object_id=video.id,
+        details={
+            "previous_type": previous_type.value,
+            "previous_source": previous_source.value,
+            "event_type": video.video_type.value,
+            "event_state": video.event_state.value,
+            "event_type_source": video.event_type_source.value,
+            "review_required": video.event_type_review_required,
+        },
+    )
+    db.commit()
+    db.refresh(video)
+    return present_video(db, video, settings)
 
 
 @router.get("/{video_id}/notes", response_model=list[EditorialNotePublic])

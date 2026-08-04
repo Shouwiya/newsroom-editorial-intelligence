@@ -28,6 +28,7 @@ import {
 } from "@/lib/video-observations";
 import {
   createEditorialNote,
+  updateEventClassification,
   updateEditorialNote
 } from "@/app/_mutations";
 import { TimelineChart } from "@/components/charts";
@@ -37,7 +38,11 @@ import {
   RecommendationList,
   VideoTable
 } from "@/components/data-views";
-import { EditorialNoteForm, MutationForm } from "@/components/forms";
+import {
+  EditorialNoteForm,
+  EventClassificationForm,
+  MutationForm
+} from "@/components/forms";
 import {
   DataScope,
   Deadline,
@@ -107,6 +112,8 @@ export default async function VideoDetailPage({
           ["analyst", "editor", "administrator"].includes(
             userResult.data.role
           );
+        const canConfirmEventType =
+          userResult.ok && userResult.data.role === "administrator";
         const advancedAuthorized =
           settingsResult.ok &&
           settingsResult.data.compliance?.runtime_policy_authorized === true &&
@@ -134,7 +141,9 @@ export default async function VideoDetailPage({
             <div className="video-hero">
               <Thumbnail src={video.thumbnail_url} title={video.title} className="video-hero__thumbnail" />
               <PageHeader
-                eyebrow={`${video.channel_name} · ${sentenceCase(video.format)}`}
+                eyebrow={`${video.channel_name} · ${
+                  video.event_type_label ?? sentenceCase(video.format)
+                }`}
                 title={video.title}
                 description={video.description ?? "No public description is available."}
                 meta={
@@ -151,6 +160,15 @@ export default async function VideoDetailPage({
             {video.availability_status && video.availability_status !== "available" ? (
               <Notice tone="warning" title={`Video is ${sentenceCase(video.availability_status)}`}>
                 Previously valid snapshots remain auditable, but current metadata may no longer be available.
+              </Notice>
+            ) : null}
+
+            {video.event_type_review_required ? (
+              <Notice tone="warning" title="Live-event type requires review">
+                YouTube confirms the event lifecycle but does not reliably
+                distinguish a livestream from a prerecorded Premiere. This
+                record remains unconfirmed until an administrator reviews the
+                stored evidence.
               </Notice>
             ) : null}
 
@@ -294,8 +312,28 @@ export default async function VideoDetailPage({
                   items={[
                     { label: "Channel", value: video.channel_name },
                     { label: "Duration", value: formatDuration(video.duration_seconds) },
-                    { label: "Format", value: sentenceCase(video.format) },
-                    { label: "Live state", value: sentenceCase(video.live_status) },
+                    {
+                      label: "Event type",
+                      value:
+                        video.event_type_label ?? sentenceCase(video.event_type)
+                    },
+                    {
+                      label: "Event state",
+                      value: sentenceCase(video.event_state)
+                    },
+                    {
+                      label: "Type confidence/source",
+                      value: sentenceCase(video.event_type_source)
+                    },
+                    {
+                      label: "Type established",
+                      value: (
+                        <Timestamp
+                          value={video.event_type_established_at}
+                          fallback="Establishment time unavailable"
+                        />
+                      )
+                    },
                     { label: "Availability", value: sentenceCase(video.availability_status) },
                     {
                       label: "Topic classification",
@@ -307,6 +345,23 @@ export default async function VideoDetailPage({
                 />
               </Section>
             </div>
+
+            {canConfirmEventType &&
+            ["livestream", "premiere", "live_event_unconfirmed"].includes(
+              video.event_type ?? ""
+            ) ? (
+              <Section
+                title="Administrator event review"
+                description="Confirm only from documented editorial evidence; title words and emojis are not definitive proof."
+              >
+                <EventClassificationForm
+                  action={updateEventClassification}
+                  videoId={String(video.id)}
+                  currentType={video.event_type}
+                  currentNote={video.event_type_confirmation_note}
+                />
+              </Section>
+            ) : null}
 
             <div className="dashboard-grid">
               <Section title="Title analysis" description="Observed structure and similarity; not a causal CTR claim.">

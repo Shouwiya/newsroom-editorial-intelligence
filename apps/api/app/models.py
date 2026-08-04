@@ -27,6 +27,8 @@ from app.enums import (
     AvailabilityStatus,
     ChannelKind,
     DeliveryStatus,
+    EventState,
+    EventTypeSource,
     FreshnessStatus,
     JobStatus,
     MomentumStatus,
@@ -234,6 +236,31 @@ class Video(TimestampMixin, Base):
         enum_type(VideoType, "video_type"), default=VideoType.STANDARD, nullable=False
     )
     live_status: Mapped[str | None] = mapped_column(String(32))
+    event_state: Mapped[EventState] = mapped_column(
+        enum_type(EventState, "event_state"),
+        default=EventState.NOT_APPLICABLE,
+        nullable=False,
+        index=True,
+    )
+    event_type_source: Mapped[EventTypeSource] = mapped_column(
+        enum_type(EventTypeSource, "event_type_source"),
+        default=EventTypeSource.UNCONFIRMED,
+        nullable=False,
+        index=True,
+    )
+    event_type_review_required: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        nullable=False,
+        index=True,
+    )
+    event_type_established_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    event_type_confirmed_by_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        index=True,
+    )
+    event_type_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    event_type_confirmation_note: Mapped[str | None] = mapped_column(Text)
     language: Mapped[str | None] = mapped_column(String(24))
     availability_status: Mapped[AvailabilityStatus] = mapped_column(
         enum_type(AvailabilityStatus, "availability_status"),
@@ -730,9 +757,7 @@ class YouTubeQuotaRequest(Base):
     requesting_user_id: Mapped[str | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), index=True
     )
-    request_metadata: Mapped[dict[str, Any]] = mapped_column(
-        JSON, default=dict, nullable=False
-    )
+    request_metadata: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     success: Mapped[bool | None] = mapped_column(Boolean)
     retry_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     response_status: Mapped[int | None] = mapped_column(Integer)

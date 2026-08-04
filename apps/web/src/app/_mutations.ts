@@ -170,6 +170,45 @@ export async function createEditorialNote(
   return { status: "success", message: "Editorial note added." };
 }
 
+export async function updateEventClassification(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const videoId = requiredString(formData, "video_id");
+  const videoType = requiredString(formData, "video_type");
+  const note = requiredString(formData, "note");
+  if (!videoId || videoId.length > 128) {
+    return { status: "error", message: "The video selection is invalid." };
+  }
+  if (
+    !videoType ||
+    !["livestream", "premiere", "live_event_unconfirmed"].includes(videoType)
+  ) {
+    return { status: "error", message: "Select a valid live-event type." };
+  }
+  if (note && note.length > 2_000) {
+    return {
+      status: "error",
+      message: "The classification note cannot exceed 2,000 characters."
+    };
+  }
+  const result = await apiMutation<unknown>(
+    `/videos/${encodeURIComponent(videoId)}/event-classification`,
+    "PATCH",
+    { video_type: videoType, note }
+  );
+  if (!result.ok) return failureMessage(result);
+  revalidatePath(`/videos/${encodeURIComponent(videoId)}`);
+  revalidatePath("/videos");
+  return {
+    status: "success",
+    message:
+      videoType === "live_event_unconfirmed"
+        ? "Live event returned to the review queue."
+        : "Live-event type confirmed."
+  };
+}
+
 export async function updateEditorialNote(
   _previous: MutationState,
   formData: FormData

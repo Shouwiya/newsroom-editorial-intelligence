@@ -24,7 +24,7 @@ from app.models import (
     VideoTopic,
 )
 from app.services.collection import organization_live_derivation_allowed
-from app.video_classification import public_video_format
+from app.video_classification import event_display_label, public_video_format
 
 
 def freshness(
@@ -341,6 +341,26 @@ def present_video(
         "duration_seconds": video.duration_seconds,
         "format": public_video_format(video.video_type, video.live_status).value,
         "live_status": video.live_status,
+        "event_type": video.video_type.value,
+        "event_state": video.event_state.value,
+        "event_type_source": video.event_type_source.value,
+        "event_type_review_required": video.event_type_review_required,
+        "event_type_label": event_display_label(
+            video.video_type,
+            video.event_state,
+        ),
+        "event_type_established_at": (
+            ensure_utc(video.event_type_established_at).isoformat()
+            if video.event_type_established_at
+            else None
+        ),
+        "event_type_confirmed_by_id": video.event_type_confirmed_by_id,
+        "event_type_confirmed_at": (
+            ensure_utc(video.event_type_confirmed_at).isoformat()
+            if video.event_type_confirmed_at
+            else None
+        ),
+        "event_type_confirmation_note": video.event_type_confirmation_note,
         "availability_status": video.availability_status.value,
         "freshness": freshness(
             statistics_observed_at,

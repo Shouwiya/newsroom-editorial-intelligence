@@ -279,9 +279,9 @@ export function VideoExplorerTable({
               />
               <th scope="col">
                 <span className="video-header-label">
-                  Format
+                  Event type
                   <HeaderInformation
-                    label="Format"
+                    label="Event type"
                     text="The stored public format classification, including upcoming, live-now, and completed livestream states."
                   />
                 </span>
@@ -393,7 +393,12 @@ export function VideoExplorerTable({
                       ? "Not available"
                       : `${formatNumber(video.average_views_per_hour)}/h`}
                   </td>
-                  <td>{sentenceCase(video.format)}</td>
+                  <td>
+                    {video.event_type_label ?? sentenceCase(video.format)}
+                    {video.event_type_review_required ? (
+                      <span className="table-cell-note">Review required</span>
+                    ) : null}
+                  </td>
                   <td>
                     <span className="stacked-cell">
                       <span>

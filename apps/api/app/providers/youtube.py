@@ -169,9 +169,7 @@ class YouTubeOfficialProvider:
         attempt: int,
         response: httpx.Response | None = None,
     ) -> float:
-        header_delay = (
-            self._retry_after_seconds(response) if response is not None else None
-        )
+        header_delay = self._retry_after_seconds(response) if response is not None else None
         if header_delay is not None:
             return min(self.backoff_max_seconds, header_delay)
         exponential = self.backoff_base_seconds * (2 ** (attempt - 1))
@@ -309,9 +307,7 @@ class YouTubeOfficialProvider:
                     self.quota.complete_request(
                         reservation,
                         success=False,
-                        response_status=(
-                            response.status_code if response is not None else None
-                        ),
+                        response_status=(response.status_code if response is not None else None),
                         failure_code=type(exc).__name__,
                     )
                     if self.breakers is not None:
@@ -432,21 +428,16 @@ class YouTubeOfficialProvider:
                     if isinstance(item, dict)
                 ]
                 if first_video_id is None and page_items:
-                    first_video_id = page_items[0].get("contentDetails", {}).get(
-                        "videoId"
-                    )
+                    first_video_id = page_items[0].get("contentDetails", {}).get("videoId")
                 playlist_items.extend(page_items)
                 if boundary_video_id and any(
-                    item.get("contentDetails", {}).get("videoId")
-                    == boundary_video_id
+                    item.get("contentDetails", {}).get("videoId") == boundary_video_id
                     for item in page_items
                 ):
                     boundary_found = True
                     break
                 next_page_token = playlist_payload.get("nextPageToken")
-                more_pages_available = bool(
-                    isinstance(next_page_token, str) and next_page_token
-                )
+                more_pages_available = bool(isinstance(next_page_token, str) and next_page_token)
                 if not more_pages_available:
                     break
                 assert isinstance(next_page_token, str)
@@ -573,9 +564,7 @@ class YouTubeOfficialProvider:
                 published_at=published_at,
                 thumbnails=thumbnails,
                 live_broadcast_content=(
-                    str(live_broadcast_content)
-                    if isinstance(live_broadcast_content, str)
-                    else None
+                    str(live_broadcast_content) if isinstance(live_broadcast_content, str) else None
                 ),
                 live_streaming_details=live_streaming_details,
             )
@@ -608,6 +597,9 @@ class YouTubeOfficialProvider:
                     thumbnails=thumbnails,
                     video_type=classification.video_type,
                     live_status=classification.live_status,
+                    event_state=classification.event_state,
+                    event_type_source=classification.event_type_source,
+                    event_type_review_required=(classification.event_type_review_required),
                     concurrent_viewer_count=(
                         int(live_streaming_details["concurrentViewers"])
                         if "concurrentViewers" in live_streaming_details
@@ -632,6 +624,9 @@ class YouTubeOfficialProvider:
                             "format": classification.public_format.value,
                             "video_type": classification.video_type.value,
                             "live_status": classification.live_status,
+                            "event_state": classification.event_state.value,
+                            "event_type_source": (classification.event_type_source.value),
+                            "review_required": (classification.event_type_review_required),
                             "signals": classification.signals,
                             "limitation": (
                                 "The YouTube Data API does not expose a definitive Shorts "
@@ -657,10 +652,7 @@ class YouTubeOfficialProvider:
         next_cursor = cursor
         if discover_uploads:
             next_cursor = (
-                (
-                    f"{PENDING_CURSOR_PREFIX}{boundary_video_id}:"
-                    f"{high_water_id}:{pages_fetched}"
-                )
+                (f"{PENDING_CURSOR_PREFIX}{boundary_video_id}:{high_water_id}:{pages_fetched}")
                 if (
                     boundary_video_id
                     and high_water_id
@@ -694,9 +686,7 @@ class YouTubeOfficialProvider:
                 ),
                 handle=snippet.get("customUrl"),
                 description=snippet.get("description"),
-                thumbnail_url=(
-                    snippet.get("thumbnails", {}).get("default", {}).get("url")
-                ),
+                thumbnail_url=(snippet.get("thumbnails", {}).get("default", {}).get("url")),
                 country=snippet.get("country"),
                 default_language=snippet.get("defaultLanguage"),
             )

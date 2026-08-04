@@ -242,6 +242,34 @@ export interface Video {
   duration_seconds?: number | null;
   format?: string | null;
   live_status?: string | null;
+  event_type?:
+    | "standard"
+    | "short"
+    | "livestream"
+    | "premiere"
+    | "live_event_unconfirmed"
+    | string
+    | null;
+  event_state?:
+    | "not_applicable"
+    | "upcoming"
+    | "in_progress"
+    | "completed"
+    | string
+    | null;
+  event_type_source?:
+    | "api_confirmed"
+    | "admin_confirmed"
+    | "inferred"
+    | "unconfirmed"
+    | string
+    | null;
+  event_type_label?: string | null;
+  event_type_review_required?: boolean | null;
+  event_type_established_at?: string | null;
+  event_type_confirmed_by_id?: Identifier | null;
+  event_type_confirmed_at?: string | null;
+  event_type_confirmation_note?: string | null;
   availability_status?: string | null;
   freshness?: Freshness | null;
   provenance?: Provenance | null;

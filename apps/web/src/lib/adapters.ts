@@ -344,6 +344,18 @@ function adaptVideo(value: unknown): VideoDetail {
     duration_seconds: number(source.duration_seconds) ?? null,
     format: text(source.format) ?? text(source.video_type) ?? null,
     live_status: text(source.live_status) ?? null,
+    event_type: text(source.event_type) ?? text(source.video_type) ?? null,
+    event_state: text(source.event_state) ?? "not_applicable",
+    event_type_source: text(source.event_type_source) ?? "unconfirmed",
+    event_type_label: text(source.event_type_label) ?? null,
+    event_type_review_required:
+      boolean(source.event_type_review_required) ?? false,
+    event_type_established_at: text(source.event_type_established_at) ?? null,
+    event_type_confirmed_by_id: (text(source.event_type_confirmed_by_id) ??
+      null) as string | null,
+    event_type_confirmed_at: text(source.event_type_confirmed_at) ?? null,
+    event_type_confirmation_note:
+      text(source.event_type_confirmation_note) ?? null,
     availability_status: text(source.availability_status) ?? null,
     freshness: freshness(source.freshness, {
       last_successfully_refreshed_at:

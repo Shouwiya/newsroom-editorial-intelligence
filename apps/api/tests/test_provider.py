@@ -456,11 +456,10 @@ def test_official_provider_classifies_completed_livestream_and_preserves_live_de
                 )
 
         video = batch.videos[0]
-        assert video.video_type == VideoType.LIVESTREAM
+        assert video.video_type == VideoType.LIVE_EVENT_UNCONFIRMED
         assert video.live_status == "completed"
-        assert video.raw_audit["format_classification"]["format"] == (
-            "completed_livestream"
-        )
+        assert video.event_type_review_required is True
+        assert video.raw_audit["format_classification"]["format"] == ("completed_live_event")
         assert video.raw_audit["live_streaming_details"]["actualEndTime"] == (
             "2026-07-30T15:01:00Z"
         )

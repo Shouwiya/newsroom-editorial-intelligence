@@ -52,6 +52,9 @@ function renderControls(
       channels={channels}
       selectedChannels={[]}
       format=""
+      eventType=""
+      eventState=""
+      eventTypeSource=""
       compareFormats={false}
       sort="-published_at"
       limit={50}
@@ -76,6 +79,24 @@ describe("Video Explorer controls", () => {
     expect(screen.getByLabelText("From date")).toBeRequired();
     expect(screen.getByLabelText("Through date")).toBeRequired();
     expect(screen.getByText("Dates are interpreted in Asia/Karachi.")).toBeVisible();
+  });
+
+  it("exposes event type, lifecycle state, and confidence filters", () => {
+    renderControls({
+      eventType: "live_event_unconfirmed",
+      eventState: "upcoming",
+      eventTypeSource: "unconfirmed"
+    });
+
+    expect(screen.getByRole("combobox", { name: "Event type" })).toHaveValue(
+      "live_event_unconfirmed"
+    );
+    expect(screen.getByRole("combobox", { name: "Event state" })).toHaveValue(
+      "upcoming"
+    );
+    expect(
+      screen.getByRole("combobox", { name: "Type confidence/source" })
+    ).toHaveValue("unconfirmed");
   });
 
   it("searches and selects several monitored channels into one API value", () => {
@@ -153,6 +174,9 @@ describe("Video Explorer controls", () => {
       channels,
       selectedChannels: [],
       format: "",
+      eventType: "",
+      eventState: "",
+      eventTypeSource: "",
       compareFormats: false,
       limit: 50,
       derivedEnabled: true
@@ -257,7 +281,7 @@ describe("Video Explorer list table", () => {
       "Current views",
       "Views gained",
       "Avg views/hour",
-      "Format",
+      "Event type",
       "Last refreshed"
     ]) {
       expect(

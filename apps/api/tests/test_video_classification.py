@@ -2,8 +2,12 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from app.enums import VideoFormat, VideoType
-from app.video_classification import classify_youtube_video, public_video_format
+from app.enums import EventState, EventTypeSource, VideoFormat, VideoType
+from app.video_classification import (
+    classify_youtube_video,
+    event_display_label,
+    public_video_format,
+)
 
 
 def classify(**overrides: object):
@@ -31,9 +35,12 @@ def test_completed_livestream_uses_actual_end_time() -> None:
         },
     )
 
-    assert result.video_type == VideoType.LIVESTREAM
+    assert result.video_type == VideoType.LIVE_EVENT_UNCONFIRMED
     assert result.live_status == "completed"
-    assert result.public_format == VideoFormat.COMPLETED_LIVESTREAM
+    assert result.event_state == EventState.COMPLETED
+    assert result.event_type_source == EventTypeSource.UNCONFIRMED
+    assert result.event_type_review_required is True
+    assert result.public_format == VideoFormat.COMPLETED_LIVE_EVENT
 
 
 def test_current_and_upcoming_livestream_states_are_distinct() -> None:
@@ -47,15 +54,16 @@ def test_current_and_upcoming_livestream_states_are_distinct() -> None:
     )
 
     assert current.live_status == "live"
-    assert current.public_format == VideoFormat.LIVE_NOW
+    assert current.public_format == VideoFormat.LIVE_EVENT_NOW
     assert upcoming.live_status == "upcoming"
-    assert upcoming.public_format == VideoFormat.UPCOMING_LIVESTREAM
+    assert upcoming.public_format == VideoFormat.UPCOMING_LIVE_EVENT
 
 
 def test_explicit_shorts_marker_is_classified_as_short() -> None:
     result = classify(title="Top story #YouTubeShorts")
 
     assert result.video_type == VideoType.SHORT
+    assert result.event_type_source == EventTypeSource.INFERRED
     assert result.public_format == VideoFormat.SHORT
     assert result.signals["short_marker"] == "title:#youtubeshorts"
 
@@ -94,9 +102,21 @@ def test_livestream_signal_takes_priority_over_shorts_marker() -> None:
         live_streaming_details={"actualStartTime": "2026-07-31T07:00:00Z"},
     )
 
-    assert result.video_type == VideoType.LIVESTREAM
-    assert result.public_format == VideoFormat.LIVE_NOW
+    assert result.video_type == VideoType.LIVE_EVENT_UNCONFIRMED
+    assert result.public_format == VideoFormat.LIVE_EVENT_NOW
 
 
 def test_public_format_falls_back_to_broad_livestream_for_legacy_rows() -> None:
     assert public_video_format(VideoType.LIVESTREAM, None) == VideoFormat.LIVESTREAM
+
+
+def test_admin_confirmed_event_labels_cover_livestream_and_premiere_states() -> None:
+    assert event_display_label(VideoType.LIVESTREAM, EventState.UPCOMING) == "Upcoming livestream"
+    assert event_display_label(VideoType.PREMIERE, EventState.IN_PROGRESS) == "Premiering now"
+    assert (
+        event_display_label(
+            VideoType.LIVE_EVENT_UNCONFIRMED,
+            EventState.NOT_APPLICABLE,
+        )
+        == "Live event — type unconfirmed"
+    )

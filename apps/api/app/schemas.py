@@ -17,6 +17,8 @@ from app.enums import (
     AlertSeverity,
     AvailabilityStatus,
     ChannelKind,
+    EventState,
+    EventTypeSource,
     FreshnessStatus,
     JobStatus,
     MomentumStatus,
@@ -225,6 +227,13 @@ class VideoPublic(ORMModel):
     thumbnails: dict[str, Any]
     video_type: VideoType
     live_status: str | None
+    event_state: EventState
+    event_type_source: EventTypeSource
+    event_type_review_required: bool
+    event_type_established_at: datetime | None
+    event_type_confirmed_by_id: str | None
+    event_type_confirmed_at: datetime | None
+    event_type_confirmation_note: str | None
     language: str | None
     availability_status: AvailabilityStatus
     last_metadata_refresh_at: datetime | None
@@ -232,6 +241,25 @@ class VideoPublic(ORMModel):
     provenance: Provenance
     created_at: datetime
     updated_at: datetime
+
+
+class EventClassificationUpdate(StrictModel):
+    video_type: VideoType
+    note: str | None = Field(default=None, max_length=2_000)
+
+    @model_validator(mode="after")
+    def validate_event_type(self) -> EventClassificationUpdate:
+        if self.video_type not in {
+            VideoType.LIVESTREAM,
+            VideoType.PREMIERE,
+            VideoType.LIVE_EVENT_UNCONFIRMED,
+        }:
+            raise ValueError(
+                "Event confirmation accepts livestream, premiere, or live_event_unconfirmed."
+            )
+        if self.note is not None:
+            self.note = self.note.strip() or None
+        return self
 
 
 class EditorialNoteCreate(StrictModel):

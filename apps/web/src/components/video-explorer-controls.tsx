@@ -121,6 +121,9 @@ export function VideoExplorerControls({
   channels,
   selectedChannels,
   format,
+  eventType,
+  eventState,
+  eventTypeSource,
   compareFormats,
   sort,
   limit,
@@ -136,6 +139,9 @@ export function VideoExplorerControls({
   channels: ChannelSummary[];
   selectedChannels: string[];
   format: string;
+  eventType: string;
+  eventState: string;
+  eventTypeSource: string;
   compareFormats: boolean;
   sort: VideoSort;
   limit: number;
@@ -354,7 +360,8 @@ export function VideoExplorerControls({
                     ["upcoming_livestream", "Upcoming"],
                     ["live_now", "Live now"],
                     ["completed_livestream", "Completed livestreams"],
-                    ["premiere", "Premiere"]
+                    ["premiere", "Premieres"],
+                    ["live_event_unconfirmed", "Type unconfirmed"]
                   ] as const).map(([value, label]) => (
                     <label key={label}>
                       <input
@@ -385,6 +392,45 @@ export function VideoExplorerControls({
                   <span>Compare formats</span>
                 </label>
               </fieldset>
+
+              <div className="field-grid event-filter-grid">
+                <label className="select-field">
+                  <span>Event type</span>
+                  <select name="event_type" defaultValue={eventType}>
+                    <option value="">All event types</option>
+                    <option value="standard">Standard</option>
+                    <option value="short">Short</option>
+                    <option value="livestream">Livestream</option>
+                    <option value="premiere">Premiere</option>
+                    <option value="live_event_unconfirmed">
+                      Live event — type unconfirmed
+                    </option>
+                  </select>
+                </label>
+                <label className="select-field">
+                  <span>Event state</span>
+                  <select name="event_state" defaultValue={eventState}>
+                    <option value="">All event states</option>
+                    <option value="not_applicable">Not applicable</option>
+                    <option value="upcoming">Upcoming</option>
+                    <option value="in_progress">In progress</option>
+                    <option value="completed">Completed</option>
+                  </select>
+                </label>
+                <label className="select-field">
+                  <span>Type confidence/source</span>
+                  <select
+                    name="event_type_source"
+                    defaultValue={eventTypeSource}
+                  >
+                    <option value="">All confidence states</option>
+                    <option value="api_confirmed">API confirmed</option>
+                    <option value="admin_confirmed">Admin confirmed</option>
+                    <option value="inferred">Inferred</option>
+                    <option value="unconfirmed">Unconfirmed</option>
+                  </select>
+                </label>
+              </div>
 
               <label className="select-field page-size-filter">
                 <span>Rows per page</span>

@@ -116,6 +116,9 @@ function activeFilterLinks(
     selectedChannels,
     channels,
     format,
+    eventType,
+    eventState,
+    eventTypeSource,
     compareFormats,
     limit,
     topic,
@@ -128,6 +131,9 @@ function activeFilterLinks(
     selectedChannels: string[];
     channels: ChannelSummary[];
     format: string;
+    eventType: string;
+    eventState: string;
+    eventTypeSource: string;
     compareFormats: boolean;
     limit: number;
     topic: string;
@@ -170,6 +176,27 @@ function activeFilterLinks(
       key: "format",
       label: `Format: ${formatSummary(format, false)}`,
       href: remove({ format: null })
+    });
+  }
+  if (eventType) {
+    filters.push({
+      key: "event_type",
+      label: `Event type: ${eventType.replaceAll("_", " ")}`,
+      href: remove({ event_type: null })
+    });
+  }
+  if (eventState) {
+    filters.push({
+      key: "event_state",
+      label: `Event state: ${eventState.replaceAll("_", " ")}`,
+      href: remove({ event_state: null })
+    });
+  }
+  if (eventTypeSource) {
+    filters.push({
+      key: "event_type_source",
+      label: `Type source: ${eventTypeSource.replaceAll("_", " ")}`,
+      href: remove({ event_type_source: null })
     });
   }
   if (compareFormats) {
@@ -319,6 +346,9 @@ export default async function VideosPage({
   const publishedFrom = getSearchValue(params, "published_from");
   const publishedTo = getSearchValue(params, "published_to");
   const format = getSearchValue(params, "format");
+  const eventType = getSearchValue(params, "event_type");
+  const eventState = getSearchValue(params, "event_state");
+  const eventTypeSource = getSearchValue(params, "event_type_source");
   const compareFormats = getSearchValue(params, "compare") === "1";
   const limit = pageSize(params);
   const requestedSort = normalizeVideoSort(getSearchValue(params, "sort"), true);
@@ -336,6 +366,11 @@ export default async function VideosPage({
     filterQueryWithoutSort.channels = selectedChannels.join(",");
   }
   if (window) filterQueryWithoutSort.window = window;
+  if (eventType) filterQueryWithoutSort.event_type = eventType;
+  if (eventState) filterQueryWithoutSort.event_state = eventState;
+  if (eventTypeSource) {
+    filterQueryWithoutSort.event_type_source = eventTypeSource;
+  }
   if (window === "custom" && publishedFrom) {
     filterQueryWithoutSort.published_from = publishedFrom;
   }
@@ -433,6 +468,9 @@ export default async function VideosPage({
     selectedChannels,
     channels,
     format,
+    eventType,
+    eventState,
+    eventTypeSource,
     compareFormats,
     limit,
     topic,
@@ -441,6 +479,9 @@ export default async function VideosPage({
   const moreFilterCount =
     Number(window === "custom") +
     Number(Boolean(format)) +
+    Number(Boolean(eventType)) +
+    Number(Boolean(eventState)) +
+    Number(Boolean(eventTypeSource)) +
     Number(compareFormats) +
     Number(limit !== 50) +
     Number(Boolean(topic));
@@ -505,6 +546,9 @@ export default async function VideosPage({
             publishedTo,
             selectedChannels.join(","),
             format,
+            eventType,
+            eventState,
+            eventTypeSource,
             compareFormats ? "compare" : "combined",
             sort,
             limit,
@@ -517,6 +561,9 @@ export default async function VideosPage({
           channels={channels}
           selectedChannels={selectedChannels}
           format={compareFormats ? "" : format}
+          eventType={eventType}
+          eventState={eventState}
+          eventTypeSource={eventTypeSource}
           compareFormats={compareFormats}
           sort={sort}
           limit={limit}

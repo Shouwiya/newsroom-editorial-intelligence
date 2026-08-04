@@ -19,6 +19,8 @@ from app.config import Settings
 from app.enums import (
     AlertSeverity,
     AvailabilityStatus,
+    EventState,
+    EventTypeSource,
     FreshnessStatus,
     JobStatus,
     Provenance,
@@ -286,26 +288,20 @@ def due_public_video_refresh_ids(
             interval_minutes = settings.older_video_refresh_minutes
         classification_stale = (
             provenance == Provenance.YOUTUBE_PUBLIC
-            and classification_version(source_audit)
-            != VIDEO_FORMAT_CLASSIFICATION_VERSION
+            and classification_version(source_audit) != VIDEO_FORMAT_CLASSIFICATION_VERSION
         )
         # An invalid observation must not postpone the next valid-statistics
         # attempt. Use the latest valid snapshot as the scheduling watermark.
         refresh_due = last_valid_observed_at is None or (
-            observed_now - ensure_utc(last_valid_observed_at)
-            >= timedelta(minutes=interval_minutes)
+            observed_now - ensure_utc(last_valid_observed_at) >= timedelta(minutes=interval_minutes)
         )
         if classification_stale or refresh_due:
             published = ensure_utc(published_at)
             is_new_upload = last_observed_at is None
             is_recent = age_hours < 24
-            previous_failed = (
-                last_observed_at is not None
-                and (
-                    last_valid_observed_at is None
-                    or ensure_utc(last_observed_at)
-                    > ensure_utc(last_valid_observed_at)
-                )
+            previous_failed = last_observed_at is not None and (
+                last_valid_observed_at is None
+                or ensure_utc(last_observed_at) > ensure_utc(last_valid_observed_at)
             )
             priority_rank = (
                 0
@@ -321,8 +317,7 @@ def due_public_video_refresh_ids(
             due.append((priority_rank, published, str(youtube_video_id)))
     due.sort(key=lambda item: (item[0], -item[1].timestamp(), item[2]))
     return [
-        youtube_video_id
-        for _, _, youtube_video_id in due[: settings.max_refresh_videos_per_cycle]
+        youtube_video_id for _, _, youtube_video_id in due[: settings.max_refresh_videos_per_cycle]
     ]
 
 
@@ -363,6 +358,9 @@ def metadata_digest(video: VideoData) -> str:
         "thumbnails": video.thumbnails,
         "video_type": video.video_type.value,
         "live_status": video.live_status,
+        "event_state": video.event_state.value,
+        "event_type_source": video.event_type_source.value,
+        "event_type_review_required": video.event_type_review_required,
         "language": video.language,
         "availability": video.availability_status.value,
     }
@@ -642,6 +640,10 @@ def _apply_batch(
                 thumbnails=item.thumbnails,
                 video_type=item.video_type,
                 live_status=item.live_status,
+                event_state=item.event_state,
+                event_type_source=item.event_type_source,
+                event_type_review_required=item.event_type_review_required,
+                event_type_established_at=item.observed_at,
                 language=item.language,
                 availability_status=item.availability_status,
                 last_metadata_refresh_at=item.observed_at,
@@ -660,6 +662,10 @@ def _apply_batch(
                 batch.provenance == Provenance.MANUAL and video.provenance != Provenance.MANUAL
             )
             if not preserve_canonical_video:
+                preserve_admin_event_type = (
+                    video.event_type_source == EventTypeSource.ADMIN_CONFIRMED
+                )
+                admin_confirmation_audit = video.source_audit.get("admin_event_confirmation")
                 video.last_metadata_refresh_at = item.observed_at
                 video.compliance_refresh_due_at = item.observed_at + timedelta(
                     days=settings.metadata_refresh_days
@@ -692,7 +698,14 @@ def _apply_batch(
                         video.availability_status = item.availability_status
                 else:
                     video.availability_status = item.availability_status
-                    video.source_audit = item.raw_audit
+                    video.source_audit = {
+                        **item.raw_audit,
+                        **(
+                            {"admin_event_confirmation": admin_confirmation_audit}
+                            if admin_confirmation_audit is not None
+                            else {}
+                        ),
+                    }
                 if item.availability_status == AvailabilityStatus.AVAILABLE:
                     video.title = item.title
                     video.description = item.description
@@ -702,7 +715,16 @@ def _apply_batch(
                     video.published_at = item.published_at
                     video.duration_seconds = item.duration_seconds
                     video.thumbnails = item.thumbnails
-                    video.video_type = item.video_type
+                    if not preserve_admin_event_type:
+                        video.video_type = item.video_type
+                        video.event_type_source = item.event_type_source
+                        video.event_type_review_required = item.event_type_review_required
+                        video.event_type_established_at = item.observed_at
+                    if (
+                        not preserve_admin_event_type
+                        or item.event_state != EventState.NOT_APPLICABLE
+                    ):
+                        video.event_state = item.event_state
                     video.live_status = item.live_status
                     video.language = item.language
                     video.metadata_hash = digest
@@ -898,13 +920,9 @@ async def collect_channel(
             channel_id=channel.id,
             job_id=job.id,
         )
-        should_discover_uploads = (
-            True if discover_uploads is None else discover_uploads
-        )
+        should_discover_uploads = True if discover_uploads is None else discover_uploads
         should_refresh_channel_statistics = (
-            True
-            if refresh_channel_statistics is None
-            else refresh_channel_statistics
+            True if refresh_channel_statistics is None else refresh_channel_statistics
         )
         selected_refresh_video_ids = (
             refresh_video_ids
@@ -934,8 +952,7 @@ async def collect_channel(
             observed_at=(
                 latest_channel_snapshot.observed_at
                 if latest_channel_snapshot is not None
-                else channel.last_successfully_refreshed_at
-                or datetime.now(UTC)
+                else channel.last_successfully_refreshed_at or datetime.now(UTC)
             ),
             subscriber_count=(
                 latest_channel_snapshot.subscriber_count
@@ -960,25 +977,14 @@ async def collect_channel(
         )
         if hasattr(provider, "quota"):
             playlist_pages = (
-                playlist_page_budget(channel.collector_cursor)
-                if should_discover_uploads
-                else 0
+                playlist_page_budget(channel.collector_cursor) if should_discover_uploads else 0
             )
             channel_lookup_cost = int(
                 should_refresh_channel_statistics
-                or (
-                    should_discover_uploads
-                    and not channel.uploads_playlist_id
-                )
+                or (should_discover_uploads and not channel.uploads_playlist_id)
             )
-            refresh_batch_budget = math.ceil(
-                len(selected_refresh_video_ids or []) / 50
-            )
-            estimated_cost = (
-                channel_lookup_cost
-                + (playlist_pages * 2)
-                + refresh_batch_budget
-            )
+            refresh_batch_budget = math.ceil(len(selected_refresh_video_ids or []) / 50)
+            estimated_cost = channel_lookup_cost + (playlist_pages * 2) + refresh_batch_budget
             effective_quota_class: QuotaClass = (
                 quota_class
                 if quota_class is not None
@@ -1007,12 +1013,8 @@ async def collect_channel(
                         requesting_user_id=job.requested_by_user_id,
                         batch={
                             "discover_uploads": should_discover_uploads,
-                            "refresh_channel_statistics": (
-                                should_refresh_channel_statistics
-                            ),
-                            "refresh_video_count": len(
-                                selected_refresh_video_ids or []
-                            ),
+                            "refresh_channel_statistics": (should_refresh_channel_statistics),
+                            "refresh_video_count": len(selected_refresh_video_ids or []),
                         },
                         quota_class=effective_quota_class,
                     )
@@ -1031,13 +1033,8 @@ async def collect_channel(
         )
         if accepts_collection_scope or "discover_uploads" in collect_parameters:
             collect_arguments["discover_uploads"] = should_discover_uploads
-        if (
-            accepts_collection_scope
-            or "refresh_channel_statistics" in collect_parameters
-        ):
-            collect_arguments["refresh_channel_statistics"] = (
-                should_refresh_channel_statistics
-            )
+        if accepts_collection_scope or "refresh_channel_statistics" in collect_parameters:
+            collect_arguments["refresh_channel_statistics"] = should_refresh_channel_statistics
         if accepts_collection_scope or "channel_context" in collect_parameters:
             collect_arguments["channel_context"] = channel_context
         batch = await _await_with_lock_renewal(

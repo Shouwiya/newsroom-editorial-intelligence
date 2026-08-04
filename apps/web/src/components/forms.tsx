@@ -134,6 +134,67 @@ export function EditorialNoteForm({
   );
 }
 
+export function EventClassificationForm({
+  action,
+  videoId,
+  currentType,
+  currentNote
+}: {
+  action: MutationAction;
+  videoId: string;
+  currentType?: string | null;
+  currentNote?: string | null;
+}) {
+  const [state, formAction] = useActionState(action, initialMutationState);
+  const selectedType = [
+    "livestream",
+    "premiere",
+    "live_event_unconfirmed"
+  ].includes(currentType ?? "")
+    ? currentType!
+    : "live_event_unconfirmed";
+  return (
+    <form className="settings-form event-classification-form" action={formAction}>
+      <input type="hidden" name="video_id" value={videoId} />
+      <label>
+        <span>Confirmed event type</span>
+        <select name="video_type" defaultValue={selectedType}>
+          <option value="live_event_unconfirmed">Type unconfirmed</option>
+          <option value="livestream">Livestream</option>
+          <option value="premiere">Premiere</option>
+        </select>
+      </label>
+      <label className="field-wide">
+        <span>Confirmation note (optional)</span>
+        <textarea
+          name="note"
+          rows={3}
+          maxLength={2_000}
+          defaultValue={currentNote ?? ""}
+          placeholder="Record the editorial evidence used for this decision."
+        />
+        <small>
+          Public YouTube lifecycle fields do not reliably distinguish a
+          livestream from a prerecorded Premiere. Title wording is supporting
+          evidence only.
+        </small>
+      </label>
+      <div className="form-footer">
+        <SubmitButton>Save event classification</SubmitButton>
+        {state.status !== "idle" ? (
+          <span
+            className={`form-status form-status--${state.status}`}
+            role={state.status === "error" ? "alert" : "status"}
+          >
+            {state.message}
+            {state.correlationId ? ` Reference ${state.correlationId}.` : ""}
+          </span>
+        ) : null}
+      </div>
+    </form>
+  );
+}
+
 export function SettingsForm({
   action,
   settings

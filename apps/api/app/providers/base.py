@@ -4,7 +4,13 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Protocol
 
-from app.enums import AvailabilityStatus, Provenance, VideoType
+from app.enums import (
+    AvailabilityStatus,
+    EventState,
+    EventTypeSource,
+    Provenance,
+    VideoType,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,6 +47,9 @@ class VideoData:
     thumbnails: dict[str, Any] = field(default_factory=dict)
     video_type: VideoType = VideoType.STANDARD
     live_status: str | None = None
+    event_state: EventState = EventState.NOT_APPLICABLE
+    event_type_source: EventTypeSource = EventTypeSource.UNCONFIRMED
+    event_type_review_required: bool = False
     language: str | None = None
     availability_status: AvailabilityStatus = AvailabilityStatus.AVAILABLE
     raw_audit: dict[str, Any] = field(default_factory=dict)
