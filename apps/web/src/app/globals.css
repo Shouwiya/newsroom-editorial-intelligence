@@ -2517,9 +2517,15 @@ textarea::placeholder {
 .definition-list > div {
   display: grid;
   grid-template-columns: minmax(8rem, 0.45fr) 1fr;
+  min-width: 0;
   gap: var(--space-3);
   padding: var(--space-3) 0;
   border-bottom: 1px solid var(--color-border);
+}
+
+.definition-list dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .pattern-columns {
@@ -3264,6 +3270,14 @@ textarea::placeholder {
   grid-template-columns: repeat(5, minmax(9rem, 1fr)) auto;
   align-items: end;
   gap: var(--space-3);
+}
+
+.program-rule-form {
+  grid-template-columns: minmax(9rem, 0.4fr) minmax(16rem, 1fr) auto;
+}
+
+.program-match-rule-list {
+  margin-top: var(--space-4);
 }
 
 .form-guidance {

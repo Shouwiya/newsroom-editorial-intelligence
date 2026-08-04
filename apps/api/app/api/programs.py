@@ -9,9 +9,18 @@ from sqlalchemy.orm import selectinload
 
 from app.api.dependencies import DbSession, record_audit
 from app.enums import Role
-from app.models import Program, ProgramAlias, ProgramHost, ProgramSchedule, User
-from app.schemas import KnownProgramImportResult, ProgramCreate, ProgramPublic, ProgramUpdate
+from app.errors import AppError
+from app.models import Program, ProgramAlias, ProgramHost, ProgramMatchRule, ProgramSchedule, User
+from app.schemas import (
+    KnownProgramImportResult,
+    ProgramCreate,
+    ProgramMatchRuleCreate,
+    ProgramMatchRulePublic,
+    ProgramPublic,
+    ProgramUpdate,
+)
 from app.security import CurrentUser, require_csrf, require_minimum_role
+from app.services.program_matching import create_match_rule, run_matching_for_channel
 from app.services.program_registry import (
     create_program,
     get_program_for_org,
@@ -80,6 +89,7 @@ def create_program_endpoint(
     administrator: Annotated[User, Depends(require_minimum_role(Role.ADMINISTRATOR))],
 ) -> dict[str, object]:
     program = create_program(db, actor=administrator, payload=payload)
+    matching = run_matching_for_channel(db, program.channel_id)
     record_audit(
         db,
         actor=administrator,
@@ -87,7 +97,11 @@ def create_program_endpoint(
         action="program.create",
         object_type="program",
         object_id=program.id,
-        details={"channel_id": program.channel_id, "canonical_name": program.canonical_name},
+        details={
+            "channel_id": program.channel_id,
+            "canonical_name": program.canonical_name,
+            "matching": matching,
+        },
     )
     db.commit()
     return present_program(program)
@@ -104,6 +118,10 @@ def import_known_programs_endpoint(
     administrator: Annotated[User, Depends(require_minimum_role(Role.ADMINISTRATOR))],
 ) -> dict[str, object]:
     created, skipped, missing = import_known_programs(db, actor=administrator)
+    matching = {
+        channel_id: run_matching_for_channel(db, channel_id)
+        for channel_id in sorted({program.channel_id for program in created})
+    }
     record_audit(
         db,
         actor=administrator,
@@ -115,6 +133,7 @@ def import_known_programs_endpoint(
             "created_count": len(created),
             "skipped_count": len(skipped),
             "missing_channels": missing,
+            "matching": matching,
         },
     )
     db.commit()
@@ -164,6 +183,7 @@ def update_program_endpoint(
 ) -> dict[str, object]:
     program = get_program_for_org(db, administrator.organization_id, program_id)
     fields = update_program(db, actor=administrator, program=program, payload=payload)
+    matching = run_matching_for_channel(db, program.channel_id)
     record_audit(
         db,
         actor=administrator,
@@ -171,7 +191,89 @@ def update_program_endpoint(
         action="program.update",
         object_type="program",
         object_id=program.id,
-        details={"fields": fields},
+        details={"fields": fields, "matching": matching},
     )
     db.commit()
     return present_program(program)
+
+
+@router.get("/{program_id}/match-rules", response_model=list[ProgramMatchRulePublic])
+def list_program_match_rules(
+    program_id: str,
+    db: DbSession,
+    user: CurrentUser,
+) -> list[ProgramMatchRule]:
+    program = get_program_for_org(db, user.organization_id, program_id)
+    return list(
+        db.scalars(
+            select(ProgramMatchRule)
+            .where(ProgramMatchRule.program_id == program.id)
+            .order_by(ProgramMatchRule.created_at, ProgramMatchRule.id)
+        ).all()
+    )
+
+
+@router.post(
+    "/{program_id}/match-rules",
+    response_model=ProgramMatchRulePublic,
+    status_code=201,
+    dependencies=[Depends(require_csrf)],
+)
+def add_program_match_rule(
+    program_id: str,
+    payload: ProgramMatchRuleCreate,
+    request: Request,
+    db: DbSession,
+    administrator: Annotated[User, Depends(require_minimum_role(Role.ADMINISTRATOR))],
+) -> ProgramMatchRule:
+    program = get_program_for_org(db, administrator.organization_id, program_id)
+    rule = create_match_rule(db, actor=administrator, program=program, payload=payload)
+    matching = run_matching_for_channel(db, program.channel_id)
+    record_audit(
+        db,
+        actor=administrator,
+        correlation_id=request.state.correlation_id,
+        action="program.match_rule_create",
+        object_type="program_match_rule",
+        object_id=rule.id,
+        details={"program_id": program.id, "rule_type": rule.rule_type, "matching": matching},
+    )
+    db.commit()
+    db.refresh(rule)
+    return rule
+
+
+@router.delete(
+    "/{program_id}/match-rules/{rule_id}",
+    dependencies=[Depends(require_csrf)],
+)
+def delete_program_match_rule(
+    program_id: str,
+    rule_id: str,
+    request: Request,
+    db: DbSession,
+    administrator: Annotated[User, Depends(require_minimum_role(Role.ADMINISTRATOR))],
+) -> dict[str, str]:
+    program = get_program_for_org(db, administrator.organization_id, program_id)
+    rule = db.scalar(
+        select(ProgramMatchRule).where(
+            ProgramMatchRule.id == rule_id,
+            ProgramMatchRule.program_id == program.id,
+        )
+    )
+    if rule is None:
+        raise AppError("program_match_rule_not_found", "Match rule not found.", status_code=404)
+    db.delete(rule)
+    db.flush()
+    matching = run_matching_for_channel(db, program.channel_id)
+    record_audit(
+        db,
+        actor=administrator,
+        correlation_id=request.state.correlation_id,
+        action="program.match_rule_delete",
+        object_type="program_match_rule",
+        object_id=rule_id,
+        details={"program_id": program.id, "matching": matching},
+    )
+    db.commit()
+    return {"status": "deleted", "rule_id": rule_id}

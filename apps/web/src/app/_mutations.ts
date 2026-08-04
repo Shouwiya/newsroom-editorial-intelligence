@@ -606,6 +606,81 @@ export async function importKnownPrograms(
   };
 }
 
+export async function evaluateProgramMatch(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const videoId = requiredString(formData, "video_id");
+  if (!videoId) return { status: "error", message: "The video selection is invalid." };
+  const result = await apiMutation<unknown>(
+    `/videos/${encodeURIComponent(videoId)}/program-match/evaluate`,
+    "POST"
+  );
+  if (!result.ok) return failureMessage(result);
+  revalidatePath(`/videos/${encodeURIComponent(videoId)}`);
+  return { status: "success", message: "Deterministic program matching completed." };
+}
+
+export async function correctProgramMatch(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const videoId = requiredString(formData, "video_id");
+  const selection = exactString(formData, "program_id");
+  const note = requiredString(formData, "note");
+  if (!videoId || selection === null || !note) {
+    return { status: "error", message: "Select a result and record the review basis." };
+  }
+  const result = await apiMutation<unknown>(
+    `/videos/${encodeURIComponent(videoId)}/program-match`,
+    "PATCH",
+    { program_id: selection || null, note }
+  );
+  if (!result.ok) return failureMessage(result);
+  revalidatePath(`/videos/${encodeURIComponent(videoId)}`);
+  return { status: "success", message: "Manual program-match correction recorded." };
+}
+
+export async function addProgramMatchRule(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const programId = requiredString(formData, "program_id");
+  const ruleType = requiredString(formData, "rule_type");
+  const pattern = requiredString(formData, "pattern");
+  if (!programId || !ruleType || !["contains", "regex"].includes(ruleType) || !pattern) {
+    return { status: "error", message: "Enter a valid approved match rule." };
+  }
+  const result = await apiMutation<unknown>(
+    `/programs/${encodeURIComponent(programId)}/match-rules`,
+    "POST",
+    { rule_type: ruleType, pattern, is_active: true }
+  );
+  if (!result.ok) return failureMessage(result);
+  revalidatePath(`/programs/${encodeURIComponent(programId)}`);
+  revalidatePath("/programs");
+  return { status: "success", message: "Approved match rule added and videos re-evaluated." };
+}
+
+export async function deleteProgramMatchRule(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const programId = requiredString(formData, "program_id");
+  const ruleId = requiredString(formData, "rule_id");
+  if (!programId || !ruleId) {
+    return { status: "error", message: "The match rule selection is invalid." };
+  }
+  const result = await apiMutation<unknown>(
+    `/programs/${encodeURIComponent(programId)}/match-rules/${encodeURIComponent(ruleId)}`,
+    "DELETE"
+  );
+  if (!result.ok) return failureMessage(result);
+  revalidatePath(`/programs/${encodeURIComponent(programId)}`);
+  revalidatePath("/programs");
+  return { status: "success", message: "Match rule removed and videos re-evaluated." };
+}
+
 export async function deleteChannel(
   _previous: MutationState,
   formData: FormData

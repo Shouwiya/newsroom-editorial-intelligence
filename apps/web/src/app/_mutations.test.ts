@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  addProgramMatchRule,
   changePassword,
+  correctProgramMatch,
   createEditorialNote,
+  deleteProgramMatchRule,
   deleteChannel,
   deliverReport,
+  evaluateProgramMatch,
   generateRecommendation,
   generateReport,
   importKnownPrograms,
@@ -155,6 +159,58 @@ describe("Program Registry mutations", () => {
     const imported = await importKnownPrograms(idle, new FormData());
     expect(imported.message).toContain("1 programs imported; 1 already existed");
     expect(imported.message).toContain("Missing configured channels: DUNYA");
+  });
+});
+
+describe("deterministic program matching mutations", () => {
+  it("evaluates a video and records a reviewed unresolved correction", async () => {
+    const evaluateForm = new FormData();
+    evaluateForm.set("video_id", "video/42");
+    await evaluateProgramMatch(idle, evaluateForm);
+    expect(apiMutationMock).toHaveBeenCalledWith(
+      "/videos/video%2F42/program-match/evaluate",
+      "POST"
+    );
+
+    const correctionForm = new FormData();
+    correctionForm.set("video_id", "video/42");
+    correctionForm.set("program_id", "");
+    correctionForm.set("note", "No registry program is supported by the rundown.");
+    await correctProgramMatch(idle, correctionForm);
+    expect(apiMutationMock).toHaveBeenCalledWith(
+      "/videos/video%2F42/program-match",
+      "PATCH",
+      {
+        program_id: null,
+        note: "No registry program is supported by the rundown."
+      }
+    );
+  });
+
+  it("adds and removes an approved deterministic rule", async () => {
+    const addForm = new FormData();
+    addForm.set("program_id", "program/7");
+    addForm.set("rule_type", "contains");
+    addForm.set("pattern", "Capital Talk");
+    await addProgramMatchRule(idle, addForm);
+    expect(apiMutationMock).toHaveBeenCalledWith(
+      "/programs/program%2F7/match-rules",
+      "POST",
+      {
+        rule_type: "contains",
+        pattern: "Capital Talk",
+        is_active: true
+      }
+    );
+
+    const deleteForm = new FormData();
+    deleteForm.set("program_id", "program/7");
+    deleteForm.set("rule_id", "rule/9");
+    await deleteProgramMatchRule(idle, deleteForm);
+    expect(apiMutationMock).toHaveBeenCalledWith(
+      "/programs/program%2F7/match-rules/rule%2F9",
+      "DELETE"
+    );
   });
 });
 

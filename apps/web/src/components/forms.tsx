@@ -4,7 +4,7 @@ import { Check, Link2, LoaderCircle, Send, X } from "lucide-react";
 import { useActionState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import type { MutationState } from "@/app/_mutations";
-import type { AppSettings } from "@/lib/types";
+import type { AppSettings, Program } from "@/lib/types";
 import { Notice, StateTag } from "@/components/ui";
 
 const initialMutationState: MutationState = { status: "idle", message: "" };
@@ -130,6 +130,97 @@ export function EditorialNoteForm({
           </span>
         ) : null}
       </div>
+    </form>
+  );
+}
+
+export function ProgramMatchReviewForm({
+  action,
+  videoId,
+  programs,
+  currentProgramId
+}: {
+  action: MutationAction;
+  videoId: string;
+  programs: Program[];
+  currentProgramId?: string | null;
+}) {
+  const [state, formAction] = useActionState(action, initialMutationState);
+  return (
+    <form className="settings-form" action={formAction}>
+      <input type="hidden" name="video_id" value={videoId} />
+      <div className="field-grid">
+        <label>
+          <span>Reviewed program result</span>
+          <select name="program_id" defaultValue={currentProgramId ?? ""}>
+            <option value="">Keep unresolved</option>
+            {programs.map((program) => (
+              <option key={program.id} value={program.id}>
+                {program.canonical_name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>Review basis</span>
+          <textarea
+            name="note"
+            aria-label="Review basis"
+            rows={3}
+            minLength={3}
+            maxLength={2000}
+            required
+          />
+          <small>Record the newsroom evidence supporting the correction.</small>
+        </label>
+      </div>
+      <div className="form-footer">
+        <SubmitButton>Record manual correction</SubmitButton>
+        {state.status !== "idle" ? (
+          <p className={`form-status form-status--${state.status}`} role={state.status === "error" ? "alert" : "status"}>
+            {state.message}
+          </p>
+        ) : null}
+      </div>
+    </form>
+  );
+}
+
+export function ProgramMatchRuleForm({
+  action,
+  programId
+}: {
+  action: MutationAction;
+  programId: string;
+}) {
+  const [state, formAction] = useActionState(action, initialMutationState);
+  return (
+    <form className="channel-add-form program-rule-form" action={formAction}>
+      <input type="hidden" name="program_id" value={programId} />
+      <label>
+        <span>Rule type</span>
+        <select name="rule_type" defaultValue="contains">
+          <option value="contains">Approved contains phrase</option>
+          <option value="regex">Approved regular expression</option>
+        </select>
+      </label>
+      <label className="field-wide">
+        <span>Pattern</span>
+        <input
+          name="pattern"
+          aria-label="Pattern"
+          minLength={2}
+          maxLength={500}
+          required
+        />
+        <small>Rules are deterministic and channel-scoped. No fuzzy or semantic matching is used.</small>
+      </label>
+      <SubmitButton>Add approved rule</SubmitButton>
+      {state.status !== "idle" ? (
+        <p className={`form-status form-status--${state.status}`} role={state.status === "error" ? "alert" : "status"}>
+          {state.message}
+        </p>
+      ) : null}
     </form>
   );
 }

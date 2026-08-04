@@ -6,10 +6,13 @@ import {
   ChangePasswordForm,
   ComplianceForm,
   EditorialNoteForm,
+  ProgramMatchReviewForm,
+  ProgramMatchRuleForm,
   PublishedVideoLinkForm,
   ReportDeliveryForm,
   SettingsForm
 } from "@/components/forms";
+import type { Program } from "@/lib/types";
 
 const mutationAction = vi.fn(async () => ({
   status: "success" as const,
@@ -57,6 +60,62 @@ describe("EditorialNoteForm", () => {
     expect(
       screen.getByRole("button", { name: "Add note" })
     ).toBeInTheDocument();
+  });
+});
+
+describe("deterministic program matching forms", () => {
+  const program: Program = {
+    id: "program-1",
+    organization_id: "organization-1",
+    channel_id: "channel-1",
+    channel_name: "GNN",
+    canonical_name: "Khabar Hai",
+    aliases: [],
+    hosts: [],
+    schedules: [],
+    is_active: true,
+    created_at: "2026-08-04T00:00:00Z",
+    updated_at: "2026-08-04T00:00:00Z"
+  };
+
+  it("allows an administrator to preserve an unresolved reviewed result", () => {
+    const { container } = render(
+      <ProgramMatchReviewForm
+        action={mutationAction}
+        videoId="video-42"
+        programs={[program]}
+      />
+    );
+
+    expect(container.querySelector('input[name="video_id"]')).toHaveValue(
+      "video-42"
+    );
+    const selection = screen.getByRole("combobox", {
+      name: "Reviewed program result"
+    });
+    expect(selection).not.toBeRequired();
+    expect(screen.getByRole("option", { name: "Keep unresolved" })).toHaveValue(
+      ""
+    );
+    expect(screen.getByRole("option", { name: "Khabar Hai" })).toHaveValue(
+      "program-1"
+    );
+    expect(screen.getByRole("textbox", { name: "Review basis" })).toBeRequired();
+  });
+
+  it("collects a bounded approved contains or regex rule", () => {
+    render(
+      <ProgramMatchRuleForm action={mutationAction} programId="program-1" />
+    );
+
+    expect(screen.getByRole("combobox", { name: "Rule type" })).toHaveValue(
+      "contains"
+    );
+    const pattern = screen.getByRole("textbox", { name: "Pattern" });
+    expect(pattern).toBeRequired();
+    expect(pattern).toHaveAttribute("minlength", "2");
+    expect(pattern).toHaveAttribute("maxlength", "500");
+    expect(screen.getByRole("button", { name: "Add approved rule" })).toBeInTheDocument();
   });
 });
 

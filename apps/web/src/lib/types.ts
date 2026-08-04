@@ -203,6 +203,42 @@ export interface Program {
   updated_at: string;
 }
 
+export interface ProgramMatchRule {
+  id: string;
+  program_id: string;
+  rule_type: "contains" | "regex";
+  pattern: string;
+  is_active: boolean;
+  created_by_id?: string | null;
+  created_at: string;
+}
+
+export interface VideoProgramMatch {
+  id: string;
+  video_id: string;
+  program_id?: string | null;
+  program_name?: string | null;
+  method: string;
+  confidence: number;
+  evidence: Record<string, unknown>;
+  review_status: string;
+  matched_at: string;
+  reviewed_by_id?: string | null;
+  reviewed_at?: string | null;
+  reviewer_note?: string | null;
+  history: Array<{
+    id: string;
+    from_program_id?: string | null;
+    to_program_id?: string | null;
+    method: string;
+    confidence: number;
+    action: string;
+    actor_user_id?: string | null;
+    note?: string | null;
+    created_at: string;
+  }>;
+}
+
 export interface PatternSummary {
   label: string;
   detail?: string | null;

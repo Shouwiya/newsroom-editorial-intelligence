@@ -16,7 +16,9 @@ Branch: `feature/reporting-intelligence-roadmap`
 - [x] Phase 3: verify/fix the currently implemented mobile workflows at supported widths.
 - [x] Phase 4: add the Program Registry schema, validation, audited API, known-group
   import, responsive management UI, and tests.
-- [ ] Phase 5+: continue only after earlier phases pass full quality gates.
+- [x] Phase 5: add ordered deterministic video-to-program matching, manual correction,
+  provenance/history, registry-rule management, collection integration, UI, and tests.
+- [ ] Phase 6+: continue only after earlier phases pass full quality gates.
 - [ ] Run temporary Alembic upgrade/check, backend/frontend quality gates, start commands, and clean-status verification.
 
 ## Phase 1 verification
@@ -88,3 +90,31 @@ Phase 3 milestone commit: `d4575bd Improve mobile evidence workflows`.
 Exact next step: commit the Phase 4 milestone, then implement deterministic video-to-program
 matching in the required playlist, exact-alias, approved-rule, upload-window, and unresolved
 queue order.
+
+Phase 4 milestone commit: `151f3a4 Add audited program registry`.
+
+## Phase 5 verification
+
+- Added migration `20260804_0008` for approved match rules, stored playlist membership,
+  one current match per video, and append-only correction history.
+- Matching order is official registered playlist, exact approved alias, approved contains or
+  bounded regex, channel plus explicit upload window and alias evidence, then unresolved.
+- Matching is channel-scoped and idempotent. Ambiguous candidates remain pending review;
+  manual corrections are never silently overwritten by automated reruns.
+- Program and rule changes re-evaluate affected stored videos. New public collection records
+  are evaluated from stored metadata without an extra YouTube request.
+- Added editor/admin evaluation, administrator-only correction and playlist confirmation,
+  audit records, Program Registry rule management, and video-detail evidence/review UI.
+- Focused backend Program Registry, matching, and collection suite: 22 passed; full backend
+  suite: 204 passed. Ruff format/check and mypy passed.
+- Focused frontend mutation/form suite: 36 passed; full Vitest suite: 125 passed. ESLint,
+  typecheck, and production build passed.
+- Playwright responsive coverage passed both tests across 360px, 390px, 430px, 768px,
+  and 1440px. It caught and verified the fix for long stored match evidence at 360px.
+- A fresh temporary SQLite database upgraded to `20260804_0008`, passed `alembic check`,
+  downgraded to `20260804_0007`, re-upgraded, and passed `alembic check` again.
+- The permanent SQLite database was not opened or changed.
+
+Exact next step: run all backend and frontend quality gates for the Phase 5 milestone, commit
+it, then start Phase 6 with a generic audited review-item model that reuses unresolved match
+and live-event evidence without mutating canonical registry data automatically.

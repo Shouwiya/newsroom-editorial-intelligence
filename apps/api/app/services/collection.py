@@ -50,6 +50,7 @@ from app.services.alert_policy import (
     organization_alert_sensitivity,
 )
 from app.services.leases import acquire_lease, release_lease, renew_lease
+from app.services.program_matching import apply_automatic_match
 from app.services.quota import QuotaClass, QuotaRequestContext
 from app.video_classification import (
     VIDEO_FORMAT_CLASSIFICATION_VERSION,
@@ -765,6 +766,8 @@ def _apply_batch(
         touched_videos.append(video)
 
     session.flush()
+    for video in touched_videos:
+        apply_automatic_match(session, video)
     derivation_allowed = organization_live_derivation_allowed(
         session,
         organization_id=channel.organization_id,

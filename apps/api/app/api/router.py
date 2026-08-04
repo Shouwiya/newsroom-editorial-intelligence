@@ -7,6 +7,7 @@ from app.api import (
     dashboard,
     jobs,
     owned_analytics,
+    program_matching,
     programs,
     recommendations,
     reports,
@@ -22,6 +23,7 @@ api_router.include_router(auth.users_router)
 api_router.include_router(channels.router)
 api_router.include_router(videos.router)
 api_router.include_router(programs.router)
+api_router.include_router(program_matching.router)
 api_router.include_router(topics.router)
 api_router.include_router(dashboard.router)
 api_router.include_router(recommendations.router)

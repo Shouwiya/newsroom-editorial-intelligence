@@ -303,6 +303,56 @@ class KnownProgramImportResult(StrictModel):
     missing_channels: list[str]
 
 
+class ProgramMatchRuleCreate(StrictModel):
+    rule_type: Literal["contains", "regex"]
+    pattern: str = Field(min_length=2, max_length=500)
+    is_active: bool = True
+
+
+class ProgramMatchRulePublic(ORMModel):
+    id: str
+    program_id: str
+    rule_type: str
+    pattern: str
+    is_active: bool
+    created_by_id: str | None
+    created_at: datetime
+
+
+class PlaylistMembershipRecord(StrictModel):
+    playlist_id: str = Field(min_length=10, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+    is_active: bool = True
+    observed_at: datetime | None = None
+
+
+class ManualProgramMatch(StrictModel):
+    program_id: str | None = Field(default=None, max_length=36)
+    note: str = Field(min_length=3, max_length=2_000)
+
+
+class VideoProgramMatchPublic(StrictModel):
+    id: str
+    video_id: str
+    program_id: str | None
+    program_name: str | None
+    method: str
+    confidence: float
+    evidence: dict[str, Any]
+    review_status: str
+    matched_at: datetime
+    reviewed_by_id: str | None
+    reviewed_at: datetime | None
+    reviewer_note: str | None
+    history: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class ProgramMatchingRunResult(StrictModel):
+    evaluated: int
+    changed: int
+    matched: int
+    unresolved: int
+
+
 class SnapshotPublic(ORMModel):
     id: str
     observed_at: datetime

@@ -260,6 +260,9 @@ class Program(TimestampMixin, Base):
         cascade="all, delete-orphan",
         order_by="ProgramSchedule.effective_start",
     )
+    match_rules: Mapped[list[ProgramMatchRule]] = relationship(
+        back_populates="program", cascade="all, delete-orphan"
+    )
 
 
 class ProgramAlias(TimestampMixin, Base):
@@ -317,6 +320,105 @@ class ProgramSchedule(TimestampMixin, Base):
     notes: Mapped[str | None] = mapped_column(Text)
 
     program: Mapped[Program] = relationship(back_populates="schedules")
+
+
+class ProgramMatchRule(TimestampMixin, Base):
+    __tablename__ = "program_match_rules"
+    __table_args__ = (
+        UniqueConstraint(
+            "program_id", "rule_type", "normalized_pattern", name="uq_program_match_rule"
+        ),
+        Index("ix_program_match_rules_program_active", "program_id", "is_active"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    program_id: Mapped[str] = mapped_column(
+        ForeignKey("programs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    rule_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    pattern: Mapped[str] = mapped_column(String(500), nullable=False)
+    normalized_pattern: Mapped[str] = mapped_column(String(500), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_by_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+
+    program: Mapped[Program] = relationship(back_populates="match_rules")
+
+
+class VideoPlaylistMembership(TimestampMixin, Base):
+    __tablename__ = "video_playlist_memberships"
+    __table_args__ = (
+        UniqueConstraint("video_id", "playlist_id", name="uq_video_playlist_membership"),
+        Index("ix_video_playlist_memberships_playlist_active", "playlist_id", "is_active"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    video_id: Mapped[str] = mapped_column(
+        ForeignKey("videos.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    playlist_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    source: Mapped[str] = mapped_column(String(32), nullable=False)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    recorded_by_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+
+
+class VideoProgramMatch(TimestampMixin, Base):
+    __tablename__ = "video_program_matches"
+    __table_args__ = (
+        UniqueConstraint("video_id", name="uq_video_program_match_video"),
+        Index("ix_video_program_matches_review", "review_status", "updated_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    video_id: Mapped[str] = mapped_column(
+        ForeignKey("videos.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    program_id: Mapped[str | None] = mapped_column(
+        ForeignKey("programs.id", ondelete="SET NULL"), index=True
+    )
+    method: Mapped[str] = mapped_column(String(40), nullable=False)
+    confidence: Mapped[float] = mapped_column(Float, nullable=False)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    review_status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    matched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    reviewed_by_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewer_note: Mapped[str | None] = mapped_column(Text)
+
+    program: Mapped[Program | None] = relationship()
+
+
+class VideoProgramMatchHistory(Base):
+    __tablename__ = "video_program_match_history"
+    __table_args__ = (Index("ix_video_program_match_history_video_time", "video_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    video_id: Mapped[str] = mapped_column(
+        ForeignKey("videos.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    from_program_id: Mapped[str | None] = mapped_column(
+        ForeignKey("programs.id", ondelete="SET NULL")
+    )
+    to_program_id: Mapped[str | None] = mapped_column(
+        ForeignKey("programs.id", ondelete="SET NULL")
+    )
+    method: Mapped[str] = mapped_column(String(40), nullable=False)
+    confidence: Mapped[float] = mapped_column(Float, nullable=False)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    action: Mapped[str] = mapped_column(String(40), nullable=False)
+    actor_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
 
 
 class Video(TimestampMixin, Base):

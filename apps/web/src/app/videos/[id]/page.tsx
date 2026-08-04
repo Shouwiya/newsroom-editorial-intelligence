@@ -10,13 +10,16 @@ import type {
   EditorialNote,
   MetricValue,
   ObservationWindowMetric,
+  Program,
   TrendPoint,
   Video,
-  VideoDetail
+  VideoDetail,
+  VideoProgramMatch
 } from "@/lib/types";
 import {
   formatDuration,
   formatNumber,
+  formatPercent,
   sentenceCase
 } from "@/lib/format";
 import {
@@ -28,7 +31,9 @@ import {
   safeVideoExplorerReturnPath
 } from "@/lib/video-observations";
 import {
+  correctProgramMatch,
   createEditorialNote,
+  evaluateProgramMatch,
   updateEventClassification,
   updateEditorialNote
 } from "@/app/_mutations";
@@ -42,7 +47,8 @@ import {
 import {
   EditorialNoteForm,
   EventClassificationForm,
-  MutationForm
+  MutationForm,
+  ProgramMatchReviewForm
 } from "@/components/forms";
 import {
   DataScope,
@@ -91,6 +97,16 @@ export default async function VideoDetailPage({
       apiGet<AuthenticatedUser>("/auth/me"),
       apiGet<AppSettings>("/settings")
     ]);
+  const programContext = videoResult.ok
+    ? await Promise.all([
+        apiGet<VideoProgramMatch>(`/videos/${encodedId}/program-match`),
+        apiGet<ApiCollection<Program> | Program[]>("/programs", {
+          channel_id: String(videoResult.data.channel_id),
+          active: true,
+          limit: 200
+        })
+      ])
+    : null;
 
   return (
     <ResourceBoundary result={videoResult}>
@@ -115,6 +131,19 @@ export default async function VideoDetailPage({
           );
         const canConfirmEventType =
           userResult.ok && userResult.data.role === "administrator";
+        const canEvaluateProgramMatch =
+          userResult.ok &&
+          ["editor", "administrator"].includes(userResult.data.role);
+        const canCorrectProgramMatch =
+          userResult.ok && userResult.data.role === "administrator";
+        const programMatchResult = programContext?.[0];
+        const programMatch =
+          programMatchResult?.ok === true ? programMatchResult.data : null;
+        const channelProgramsResult = programContext?.[1];
+        const channelPrograms =
+          channelProgramsResult?.ok === true
+            ? collectionFromPayload(channelProgramsResult.data).items
+            : [];
         const advancedAuthorized =
           settingsResult.ok &&
           settingsResult.data.compliance?.runtime_policy_authorized === true &&
@@ -359,6 +388,69 @@ export default async function VideoDetailPage({
                 />
               </Section>
             </div>
+
+            <Section
+              title="Program match"
+              description="Deterministic registry matching uses official playlists, exact approved aliases, approved rules, then explicit schedule-window evidence. Fuzzy and semantic matching are not used."
+            >
+              {programMatch ? (
+                <DefinitionList
+                  items={[
+                    {
+                      label: "Matched program",
+                      value: programMatch.program_name ?? "Unresolved"
+                    },
+                    {
+                      label: "Match method",
+                      value: sentenceCase(programMatch.method)
+                    },
+                    {
+                      label: "Confidence",
+                      value: formatPercent(programMatch.confidence)
+                    },
+                    {
+                      label: "Review status",
+                      value: sentenceCase(programMatch.review_status)
+                    },
+                    {
+                      label: "Last evaluated",
+                      value: <Timestamp value={programMatch.matched_at} />
+                    },
+                    {
+                      label: "Stored evidence",
+                      value: JSON.stringify(programMatch.evidence)
+                    },
+                    {
+                      label: "History records",
+                      value: formatNumber(programMatch.history.length)
+                    },
+                    {
+                      label: "Reviewer note",
+                      value: programMatch.reviewer_note ?? "No manual review note"
+                    }
+                  ]}
+                />
+              ) : (
+                <Notice tone="neutral" title="Program match not evaluated">
+                  This video has no stored deterministic match result yet.
+                </Notice>
+              )}
+              {canEvaluateProgramMatch ? (
+                <MutationForm
+                  action={evaluateProgramMatch}
+                  fields={{ video_id: String(video.id) }}
+                  label={programMatch ? "Re-evaluate deterministic match" : "Evaluate deterministic match"}
+                />
+              ) : null}
+              {canCorrectProgramMatch ? (
+                <ProgramMatchReviewForm
+                  action={correctProgramMatch}
+                  videoId={String(video.id)}
+                  programs={channelPrograms}
+                  currentProgramId={programMatch?.program_id}
+                />
+              ) : null}
+            </Section>
 
             {canConfirmEventType &&
             ["livestream", "premiere", "live_event_unconfirmed"].includes(
