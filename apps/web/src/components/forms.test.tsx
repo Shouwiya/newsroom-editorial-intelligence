@@ -212,7 +212,7 @@ describe("channel management forms", () => {
       screen.getByRole("option", { name: "Public competitor" })
     ).toHaveValue("competitor");
     expect(
-      screen.getByRole("option", { name: "GNN public channel" })
+      screen.getByRole("option", { name: "Owned newsroom public channel" })
     ).toHaveValue("owned");
     expect(
       screen.getByRole("button", { name: "Add monitored channel" })

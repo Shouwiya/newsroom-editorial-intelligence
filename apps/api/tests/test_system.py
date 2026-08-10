@@ -74,6 +74,41 @@ def test_readiness_accepts_a_current_database_worker_when_redis_is_unavailable(
     }
 
 
+def test_production_database_worker_mode_requires_a_current_worker_heartbeat(
+    harness: AppHarness,
+) -> None:
+    harness.settings.database_worker_mode = True
+    harness.settings.redis_url = ""
+
+    unavailable = harness.client.get("/api/ready")
+    assert unavailable.status_code == 503
+    assert unavailable.json()["checks"] == {
+        "database": "ready",
+        "redis": "not_used",
+        "database_worker": "unavailable",
+    }
+
+    with harness.session() as session:
+        heartbeat = session.get(ServiceHeartbeat, "worker")
+        if heartbeat is None:
+            heartbeat = ServiceHeartbeat(
+                service_name="worker",
+                observed_at=datetime.now(UTC),
+                status="healthy",
+                details={"mode": "database-local-worker"},
+            )
+            session.add(heartbeat)
+        else:
+            heartbeat.observed_at = datetime.now(UTC)
+            heartbeat.status = "healthy"
+            heartbeat.details = {"mode": "database-local-worker"}
+        session.commit()
+
+    ready = harness.client.get("/api/ready")
+    assert ready.status_code == 200
+    assert ready.json()["status"] == "ready"
+
+
 def test_compliance_acceptance_requires_a_recorded_review(
     harness: AppHarness,
 ) -> None:

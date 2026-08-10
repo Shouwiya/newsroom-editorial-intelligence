@@ -457,7 +457,7 @@ export async function addChannel(
     status: "success",
     message:
       kind === "owned"
-        ? "GNN public channel added and queued for resolution."
+        ? "Owned newsroom channel added and queued for resolution."
         : "Competitor added and queued for resolution."
   };
 }

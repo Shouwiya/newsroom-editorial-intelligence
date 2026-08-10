@@ -204,7 +204,10 @@ test.describe("isolated synthetic operational flow", () => {
     ]);
 
     await expect(
-      page.getByRole("heading", { name: "GNN 48 Hour Intelligence Report", level: 1 })
+      page.getByRole("heading", {
+        name: "Newsroom 48 Hour Intelligence Report",
+        level: 1
+      })
     ).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText("Basic report available from stored data")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Report summary" })).toBeVisible();

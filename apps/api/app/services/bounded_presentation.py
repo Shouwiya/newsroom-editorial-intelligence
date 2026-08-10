@@ -532,7 +532,7 @@ def present_topic_bounded(
             "source": (
                 "Policy-gated stored intelligence"
                 if topic_policy_limited
-                else "GNN Editorial Intelligence Derived Metric"
+                else "Newsroom Editorial Intelligence derived metric"
             ),
             "sample_size": len(videos),
             "population_size": population_size,

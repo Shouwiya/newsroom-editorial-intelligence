@@ -46,7 +46,7 @@ No credential can remove these competitor-data limits.
 - Live public collection requires a restricted YouTube Data API key and
   legitimate quota.
 - Owned analytics requires an OAuth client, exact redirect URI, consent/scopes,
-  GNN channel authorization, encrypted token storage, and API availability.
+  channel-owner authorization, encrypted token storage, and API availability.
   OAuth lifecycle management and a manual collector are implemented, but the
   collector is deliberately bounded to 28 completed reporting days and the 50
   most recent locally known videos per active owned channel. It stores watch
@@ -78,7 +78,7 @@ a fake healthy/live state.
   stale descriptive fields on public videos and channels.
 - It preserves configured inventory identity and operational fields, including
   channel/video IDs, channel name, uploads-playlist ID, publication time, and
-  duration. Because a live refresh can supply some of those values, GNN must
+  duration. Because a live refresh can supply some of those values, the operator must
   include them in its field-level policy review rather than assuming all
   canonical rows are erased at the metadata cutoff.
 - It does not perform lineage-aware cleanup of API-derived values or references
@@ -142,7 +142,7 @@ sufficient.
   text is a future, rights-dependent input.
 - Competitor thumbnail URLs are displayed with source context. There is no
   server-side analysis pipeline, and thumbnails must not be copied or altered
-  for GNN publication.
+  for owned-newsroom publication.
 - Alerts may be late when collection is stale or quota-degraded. Manual and
   collection-generated duplicates with the same
   organization/type/channel/video/trigger fingerprint are suppressed for the
@@ -180,9 +180,10 @@ sufficient.
   Large production histories need pagination or an enforced server-side cap.
 - The local backup loop creates dumps and hashes, but an off-host encrypted copy
   and a restore drill are still required.
-- Redis is a queue/cache dependency; queued work may be redelivered after
-  failure and therefore depends on database idempotency.
-- The production collection lease depends on Redis availability. It renews
+- The legacy Compose/Celery topology uses Redis and may redeliver queued work;
+  the documented Railway topology instead uses the durable PostgreSQL queue
+  through `DATABASE_WORKER_MODE=true`. Both depend on database idempotency.
+- In the Redis/Celery topology, the production collection lease depends on Redis availability. It renews
   every third of its configured TTL and fails before provider-batch persistence
   if ownership is lost, but a single event-loop stall longer than the TTL can
   still lose the lease and abort that run.
@@ -211,16 +212,17 @@ sufficient.
 
 Official YouTube policy materials limit derived uses and distinguish permitted
 simple calculations from additional approved/audited use cases. Live advanced
-intelligence stays disabled unless GNN documents a policy basis that permits
+intelligence stays disabled unless the deployment operator documents a policy basis that permits
 each use. The application enforces two technical gates: deployment-level policy
 configuration and a per-organization reviewed reference/administrator
 acceptance record. Passing those gates is not, by itself, legal permission.
 Public non-authorized statistics also default to no more than 30 days'
-retention. GNN must approve deletion, Privacy Policy, Terms, OAuth scopes,
+retention. The operator must approve deletion, Privacy Notice, Terms, OAuth scopes,
 report recipients, competitor set, alert thresholds, branding, backup
-destination, and operational owners. The included Privacy Policy and Terms text
-is placeholder material. Engineering controls do not replace counsel review or
-a YouTube compliance audit.
+destination, and operational owners. The public legal pages truthfully describe
+the prototype but deliberately omit an invented operator identity, contact, and
+jurisdiction; those facts and final legal review remain pre-launch blockers.
+Engineering controls do not replace counsel review or a YouTube compliance audit.
 
 ## Before production claims
 

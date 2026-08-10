@@ -2,7 +2,7 @@
 
 ## Product outcome
 
-GNN Editorial Intelligence is a newsroom decision system for comparing public
+Newsroom Editorial Intelligence is an independent newsroom decision system for comparing public
 YouTube performance, finding time-sensitive coverage gaps, turning evidence
 into assigned editorial actions, and measuring what happened after publication.
 It is not a general social-listening product, a video downloader, or a promise
@@ -12,9 +12,9 @@ The primary operating loop is:
 
 1. Collect permitted public metadata and statistics from configured channels.
 2. Compare videos at like-for-like ages and identify unusual momentum.
-3. Group related stories and show GNN's coverage position.
+3. Group related stories and show the configured workspace's coverage position.
 4. Create an evidence-backed recommendation with an owner and deadline.
-5. Link the eventual GNN upload and measure the result.
+5. Link the eventual owned-newsroom upload and measure the result.
 6. Preserve the decision, evidence, adoption, and outcome for review.
 
 ## Pilot boundary
@@ -27,7 +27,7 @@ generation, system-health views, and quota simulation remain useful in that
 mode.
 
 Live public collection is activated only after a server-side YouTube Data API
-key has been configured and an administrator has selected live mode. GNN-owned
+key has been configured and an administrator has selected live mode. Owned-newsroom
 analytics is a separate, optional activation requiring OAuth credentials,
 consent configuration, and authorization by the channel owner. SMTP delivery
 is an optional provider activation. Hosted language/embedding calls and cloud
@@ -82,7 +82,7 @@ control in the web application is not authorization.
 
 - Owned impressions, CTR, retention, traffic sources, geography, device, and
   revenue are not collected by the current bounded Analytics query. Supporting
-  any of them requires a permitted API report, appropriate scopes, GNN
+  any of them requires a permitted API report, appropriate scopes, channel-owner
   authorization, and separate implementation.
 - Predictive 6/24/48-hour and seven-day models require sufficient real,
   chronological snapshots and must pass the activation gates in
@@ -126,7 +126,7 @@ Human assessment/learning-note entry is not included. Production or ML
 activation has its own additional gates; pilot acceptance must not be
 represented as proof of live-provider or model performance.
 
-The migration sequence is fixed at `20260729_0001`, `20260730_0002`, then
-`20260730_0003`. The Docker daemon was unavailable in the handoff environment,
+The migration sequence begins at `20260729_0001` and currently ends at
+`20260804_0013`. The Docker daemon was unavailable in the handoff environment,
 so Compose startup remains a target-host acceptance gate rather than a
 completed claim.

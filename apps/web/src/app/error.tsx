@@ -11,7 +11,7 @@ export default function GlobalError({
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error("GNN frontend route error", error);
+    console.error("Newsroom Editorial Intelligence frontend route error", error);
   }, [error]);
 
   return (

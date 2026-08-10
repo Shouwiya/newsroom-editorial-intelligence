@@ -193,13 +193,13 @@ def _render_html(content: dict[str, Any]) -> str:
     return (
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width, initial-scale=1'>"
-        "<title>GNN Editorial Intelligence report</title>"
+        "<title>Newsroom Editorial Intelligence report</title>"
         "<style>body{font:16px/1.5 system-ui;max-width:900px;margin:40px auto;"
         "padding:0 20px;color:#171717}h1{border-bottom:3px solid #7b1e25}"
         "table{border-collapse:collapse;width:100%}td,th{padding:8px;"
         "border-bottom:1px solid #ccc;text-align:left}small{color:#555}"
         "@media print{body{margin:0;max-width:none}}</style></head><body>"
-        "<h1>GNN Editorial Intelligence</h1>"
+        "<h1>Newsroom Editorial Intelligence</h1>"
         f"{source_warning}"
         f"<p>{html.escape(str(content['report_type']))} report · "
         f"{html.escape(str(content['coverage_window']['start']))} to "
@@ -667,7 +667,7 @@ def deliver_report(
     assert settings.smtp_host is not None
     assert settings.smtp_from_address is not None
     message = EmailMessage()
-    message["Subject"] = f"GNN Editorial Intelligence — {report.report_type} report"
+    message["Subject"] = f"Newsroom Editorial Intelligence — {report.report_type} report"
     message["From"] = settings.smtp_from_address
     message["To"] = ", ".join(recipients)
     message.set_content("This report requires an HTML-capable mail client.")

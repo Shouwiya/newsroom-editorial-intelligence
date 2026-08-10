@@ -101,7 +101,7 @@ export default async function SettingsPage() {
             </Section>
 
             <div className="dashboard-grid">
-              <Section title="Owned GNN analytics" description="Optional first-party scope, kept separate from competitor data.">
+              <Section title="Owned newsroom analytics" description="Optional first-party scope, kept separate from competitor data.">
                 <OwnedYouTubeOAuthCard
                   userRole={settings.user_role}
                   initialStatus={
@@ -199,7 +199,7 @@ function ManagedChannelList({
   if (!channels.length) {
     return (
       <Notice tone="neutral" title="No channels configured">
-        Add GNN’s public channel and the first priority competitors to begin collection.
+        Add the newsroom’s public channel and the first priority competitors to begin collection.
       </Notice>
     );
   }

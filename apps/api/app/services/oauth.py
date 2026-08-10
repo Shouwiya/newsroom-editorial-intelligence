@@ -41,7 +41,7 @@ def _require_oauth_settings(settings: Settings) -> tuple[str, str, str]:
         if not value
     ]
     if missing:
-        raise CredentialRequiredError("GNN authorized YouTube Analytics", missing)
+        raise CredentialRequiredError("workspace authorized YouTube Analytics", missing)
     assert settings.google_client_id is not None
     assert settings.google_client_secret is not None
     assert settings.oauth_token_encryption_key is not None
@@ -56,7 +56,7 @@ def _cipher(settings: Settings) -> Fernet:
     encryption_key = settings.oauth_token_encryption_key
     if not encryption_key:
         raise CredentialRequiredError(
-            "GNN authorized YouTube Analytics",
+            "workspace authorized YouTube Analytics",
             ["TOKEN_ENCRYPTION_KEY"],
         )
     try:

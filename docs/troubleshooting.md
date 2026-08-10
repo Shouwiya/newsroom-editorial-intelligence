@@ -55,7 +55,7 @@ docker compose exec api alembic current
 docker compose exec api alembic heads
 ```
 
-`current` should report immutable revision `20260730_0003 (head)`, reached
+`current` should report immutable revision `20260804_0013 (head)`, reached
 through `20260729_0001` and `20260730_0002`. Revision `0002` deliberately stops
 if duplicate sign-in emails exist; resolve those addresses explicitly rather
 than stamping or recreating the production database. Restore a staging copy,

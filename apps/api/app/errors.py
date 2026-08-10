@@ -16,6 +16,7 @@ class AppError(Exception):
         status_code: int = 400,
         field_errors: list[dict[str, Any]] | None = None,
         details: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         super().__init__(message)
         self.code = code
@@ -23,6 +24,7 @@ class AppError(Exception):
         self.status_code = status_code
         self.field_errors = field_errors
         self.details = details
+        self.headers = headers
 
 
 class NotFoundError(AppError):
@@ -73,6 +75,7 @@ def install_error_handlers(app: FastAPI) -> None:
     async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
         return JSONResponse(
             status_code=exc.status_code,
+            headers=exc.headers,
             content=error_payload(
                 request,
                 code=exc.code,

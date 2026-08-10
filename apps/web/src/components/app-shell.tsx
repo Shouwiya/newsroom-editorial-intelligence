@@ -108,10 +108,14 @@ function isCurrent(pathname: string, item: NavItem): boolean {
 
 export function AppShell({
   children,
-  role
+  role,
+  organizationName,
+  timezone
 }: {
   children: ReactNode;
   role?: UserRole | (string & {});
+  organizationName?: string | null;
+  timezone?: string | null;
 }) {
   const pathname = usePathname();
   const [openPathname, setOpenPathname] = useState<string | null>(null);
@@ -182,7 +186,8 @@ export function AppShell({
     };
   }, [mobileNavigation, open]);
 
-  if (pathname === "/login") {
+  const publicPath = ["/login", "/privacy", "/terms", "/legal/privacy", "/legal/terms"].includes(pathname);
+  if (publicPath) {
     return (
       <div className="auth-shell">
         {isDemoBuild ? (
@@ -220,8 +225,8 @@ export function AppShell({
           {open ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
         </button>
         <Link className="mobile-brand" href="/" onClick={() => setOpenPathname(null)}>
-          <span className="brand-mark" aria-hidden="true">GNN</span>
-          <span>Editorial Intelligence</span>
+          <span className="brand-mark" aria-hidden="true">NEI</span>
+          <span>Newsroom Editorial Intelligence</span>
         </Link>
       </header>
 
@@ -248,7 +253,7 @@ export function AppShell({
         inert={mobileNavigation && !open}
       >
         <Link className="brand" href="/" onClick={() => setOpenPathname(null)}>
-          <span className="brand-mark" aria-hidden="true">GNN</span>
+          <span className="brand-mark" aria-hidden="true">NEI</span>
           <span className="brand-copy">
             <strong>Editorial Intelligence</strong>
             <small>Newsroom decision system</small>
@@ -304,12 +309,12 @@ export function AppShell({
         <div className="context-bar">
           <div className="context-bar__scope">
             <span className="context-label">Organization</span>
-            <strong>Gourmet News Network</strong>
+            <strong>{organizationName ?? "Newsroom workspace"}</strong>
           </div>
           <div className="context-bar__items">
             <span className="context-item">
               <span className="context-label">Timezone</span>
-              <strong>Asia/Karachi</strong>
+              <strong>{timezone ?? "Workspace default"}</strong>
             </span>
             <Link className="context-search" href="/videos">
               <Search aria-hidden="true" />
@@ -371,9 +376,9 @@ function SignOutButton() {
 export function PrintBrand() {
   return (
     <div className="print-brand">
-      <span className="brand-mark" aria-hidden="true">GNN</span>
+      <span className="brand-mark" aria-hidden="true">NEI</span>
       <div>
-        <strong>GNN Editorial Intelligence</strong>
+        <strong>Newsroom Editorial Intelligence</strong>
         <span>Evidence for newsroom decisions</span>
       </div>
       <Gauge aria-hidden="true" />

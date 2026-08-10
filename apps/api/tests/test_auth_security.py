@@ -335,9 +335,91 @@ def test_stale_session_can_still_clear_authentication_cookies(
         headers={"X-CSRF-Token": csrf},
     )
     assert signed_out.status_code == 200, signed_out.text
-    assert signed_out.json() == {"status": "signed_out"}
+    assert signed_out.json() == {
+        "status": "signed_out",
+        "sessions_revoked": False,
+    }
     assert harness.client.cookies.get("gnn_access_token") is None
     assert harness.client.cookies.get("gnn_csrf_token") is None
+
+
+def test_logout_revokes_presented_session_generation(harness: AppHarness) -> None:
+    with harness.session() as session:
+        organization = create_organization(session, slug="logout-revocation")
+        user = create_user(
+            session,
+            organization,
+            email="logout-revocation@example.test",
+            role=Role.VIEWER,
+        )
+        session.commit()
+        user_id = user.id
+
+    login_response = harness.client.post(
+        "/api/auth/login",
+        json={"email": "logout-revocation@example.test", "password": TEST_PASSWORD},
+    )
+    csrf = login_response.json()["csrf_token"]
+    stolen_token = harness.client.cookies.get("gnn_access_token")
+    assert stolen_token
+
+    signed_out = harness.client.post(
+        "/api/auth/logout",
+        headers={"X-CSRF-Token": csrf},
+    )
+
+    assert signed_out.status_code == 200
+    assert signed_out.json() == {"status": "signed_out", "sessions_revoked": True}
+    with harness.session() as session:
+        stored = session.get(User, user_id)
+        assert stored is not None
+        assert stored.session_version == 1
+        assert session.scalar(
+            select(AuditLog).where(
+                AuditLog.actor_user_id == user_id,
+                AuditLog.action == "auth.logout",
+            )
+        )
+
+    harness.client.cookies.set("gnn_access_token", stolen_token)
+    assert harness.client.get("/api/auth/me").status_code == 401
+
+
+def test_login_failure_is_generic_and_temporarily_throttled(harness: AppHarness) -> None:
+    with harness.session() as session:
+        organization = create_organization(session, slug="login-throttle")
+        create_user(
+            session,
+            organization,
+            email="known-login@example.test",
+            role=Role.VIEWER,
+        )
+        session.commit()
+
+    limiter = harness.client.app.state.login_rate_limiter
+    limiter.account_limit = 2
+    limiter.ip_limit = 8
+    limiter.lockout_seconds = 60
+
+    known = harness.client.post(
+        "/api/auth/login",
+        json={"email": "known-login@example.test", "password": "WrongPassword!123"},
+    )
+    unknown = harness.client.post(
+        "/api/auth/login",
+        json={"email": "missing-login@example.test", "password": "WrongPassword!123"},
+    )
+    throttled = harness.client.post(
+        "/api/auth/login",
+        json={"email": "known-login@example.test", "password": "WrongPassword!123"},
+    )
+
+    assert known.status_code == unknown.status_code == 401
+    assert known.json()["error"]["code"] == unknown.json()["error"]["code"]
+    assert known.json()["error"]["message"] == unknown.json()["error"]["message"]
+    assert throttled.status_code == 429
+    assert throttled.headers["retry-after"]
+    assert throttled.json()["error"]["code"] == "rate_limited"
 
 
 def test_last_active_administrator_cannot_be_demoted(

@@ -1,13 +1,14 @@
-# GNN Editorial Intelligence
+# Newsroom Editorial Intelligence
 
-Competitive Video Intelligence and Newsroom Decision System for Gourmet News
-Network (GNN).
+An independent competitive-video intelligence and newsroom decision-system
+prototype. It is not sponsored, owned, or officially commissioned by Gourmet
+News Network or any other configured customer workspace.
 
 This repository implements an evidence-first newsroom workspace: official
 YouTube collection, metric snapshots, comparable-age analysis, quota-aware
 jobs, editorial recommendations, outcome accountability, alerts, and
 scheduled/on-demand daily and 48-hour reports. Public competitor metrics,
-GNN-authorized analytics, derived intelligence, manual inputs, and synthetic
+workspace-authorized analytics, derived intelligence, manual inputs, and synthetic
 demo records remain separate and visibly attributed.
 
 The current release has immutable Alembic revisions `20260729_0001`,
@@ -117,7 +118,7 @@ Open <http://localhost:3000>.
 2. Restrict a server-side API key to the required API and deployment egress
    addresses where practical.
 3. Set `YOUTUBE_API_KEY` and `DEMO_MODE=false`.
-4. Add GNN and competitor channels in **Settings → Competitors** using an
+4. Add the owned newsroom channel and competitor channels in **Settings → Competitors** using an
    immutable `UC...` ID, handle, or channel URL.
 5. Run the initial import from onboarding or:
 
@@ -158,7 +159,7 @@ POST /api/owned-analytics/collect?channel_id=<internal-channel-uuid>&lookback_da
 The authenticated, CSRF-protected request is limited to 28 completed reporting
 days and the 50 most recent locally known videos per active owned channel. It
 stores daily watch time, average view duration, average percentage viewed, and
-subscriber gains/losses with `GNN Authorized YouTube Analytics` provenance.
+subscriber gains/losses with a separately labeled authorized-analytics provenance.
 This targeted report does not collect impressions or impression CTR. With the
 example configuration, the stored authorization becomes unusable after 28
 days; status reports the deadline, and an administrator must reconnect before
@@ -252,8 +253,8 @@ docker compose exec api alembic current
 docker compose ps
 ```
 
-`alembic current` must report `20260730_0003 (head)`. Production startup also
-rejects SQLite, missing Redis or report storage, demo mode, insecure cookies,
+`alembic current` must report `20260804_0013 (head)`. Production startup also
+rejects SQLite, a missing/ambiguous worker queue or report storage, demo mode, insecure cookies,
 placeholder/short secrets, wildcard/non-HTTPS CORS, and partial OAuth
 configuration.
 
@@ -264,6 +265,10 @@ PostgreSQL, Redis, Docker, or administration ports publicly.
 See [local deployment](docs/local-deployment.md),
 [backup and restore](docs/backup-and-restore.md), and the
 [operator runbook](docs/operator-runbook.md) before production use.
+
+For the prepared Railway + Cloudflare architecture, production variables,
+reviewer-account procedure, and remaining external blockers, see
+[secure public deployment and YouTube review readiness](docs/public-deployment-readiness.md).
 
 ## Important limitations
 
@@ -280,8 +285,9 @@ See [local deployment](docs/local-deployment.md),
 - The repository's Compose configuration can be rendered, but the stack was
   not runtime-verified in the current handoff environment because its Docker
   daemon was unavailable.
-- The included Privacy Policy and Terms copy is placeholder material and
-  requires counsel approval before public use.
+- The public Privacy and Terms pages describe the prototype truthfully, but
+  operator identity/contact, deletion ownership, and final counsel review are
+  still required before public use.
 - `DEMO_MODE` is synthetic evaluation data and is not editorial evidence.
 
 The full boundary is documented in

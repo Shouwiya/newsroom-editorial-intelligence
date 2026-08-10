@@ -98,7 +98,7 @@ OAuth clients, buckets, domains, and secrets.
    alembic upgrade head
    ```
 
-3. Confirm `20260730_0003 (head)`, reached through immutable
+3. Confirm `20260804_0013 (head)`, reached through the immutable
    `20260729_0001`, `20260730_0002`, then `20260730_0003`.
 4. Deploy API and worker at the same version.
 5. Deploy exactly one scheduler.

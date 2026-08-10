@@ -1,6 +1,6 @@
-# GNN Editorial Intelligence API
+# Newsroom Editorial Intelligence API
 
-FastAPI service for GNN's competitive-video collection, transparent analytics,
+FastAPI service for newsroom competitive-video collection, transparent analytics,
 editorial recommendations, reports, alerts, and operational health. Public YouTube
 collection uses only the official Data API. Browser scraping, account-session
 harvesting, quota sharding, and unofficial transcript extraction are intentionally

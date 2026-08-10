@@ -1,3 +1,3 @@
-"""GNN Editorial Intelligence API."""
+"""Newsroom Editorial Intelligence API."""
 
 __version__ = "0.1.0"

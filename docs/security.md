@@ -20,19 +20,20 @@ incident process.
   checks against the database on every authenticated request. Password,
   role, or account-status changes increment that version and invalidate every
   older token for the account.
-- Logout clears the caller's cookies but does not itself increment the session
-  version; there is no token denylist or refresh-token rotation. A copied token
-  therefore remains usable until expiry unless a password/role/status change
-  or signing-key rotation revokes it.
+- Logout clears the caller's cookies and increments the account session version
+  when the presented session is valid, immediately invalidating copied tokens
+  from that session generation. Password, role, status, reset, and logout
+  revocation all use the same server-side version check.
 - Local passwords use PBKDF2-SHA256 with a per-password random salt and 600,000
   iterations.
 - State-changing browser requests require CSRF protection. OAuth uses a signed,
   expiring, organization/user-bound state value plus a matching HTTP-only
   cookie. PKCE is not implemented by this server-side web-client flow.
-- Login has a per-process, in-memory rate limiter. OAuth, uploads, report
-  generation, and collection triggers rely on authentication, role checks,
-  CSRF, input bounds, and quota checks but do not have a shared distributed
-  request-rate limiter in this release.
+- Login uses configurable account and client-IP failure windows with temporary
+  lockout. Video search, report work, provider triggers, and sensitive
+  administrative writes have configurable per-process rate limits. These are
+  conservative abuse controls, not shared distributed enforcement or DDoS
+  protection; Cloudflare rate limiting remains required at the public edge.
 - The API re-checks active user, role, organization, and object ownership on
   every request.
 - Administrator, executive, editor, analyst, and viewer permissions have unit
@@ -93,12 +94,12 @@ application rollback.
 
 ## Browser and network controls
 
-Web responses set a nonce-based Content Security Policy; API/Caddy responses
+Web responses set a nonce-based Content Security Policy; API responses
 set `X-Content-Type-Options`, clickjacking, referrer, and permissions-policy
-headers. The included Caddy profile is HTTP-only and does not set HSTS.
-Production must terminate TLS before secure cookies are enabled and add HSTS
-only after HTTPS is reliable. Production CORS validation requires explicit
-HTTPS origins and rejects `*`.
+headers. Production responses also set restrictive API CSP, cross-origin
+isolation headers, and HSTS after startup validation confirms an HTTPS public
+origin and secure cookies. Production CORS and trusted-host validation require
+explicit values and reject wildcard or local-only host configuration.
 
 Remote administration uses a private network such as Tailscale. Do not publish
 PostgreSQL, Redis, Docker, or an unauthenticated health detail endpoint to the
@@ -150,13 +151,13 @@ remediation procedure.
 ## Credential and production gates
 
 Live public collection requires a restricted Google API key. Owned analytics
-requires OAuth credentials and GNN authorization. SMTP, monitoring, cloud
+requires OAuth credentials and channel-owner authorization. SMTP, monitoring, cloud
 hosting, DNS/TLS, and off-site backups each require their own credentials and
 operational owner. Hosted-model calls and object storage additionally require
 adapters that are not present in this release. Missing optional credentials
 must produce a clear disabled/not-configured state.
 
-Production startup rejects demo mode, SQLite, missing Redis/report storage,
+Production startup rejects demo mode, SQLite, an ambiguous or missing queue topology/report storage,
 insecure cookies, placeholder/short secrets, wildcard or non-HTTPS CORS,
 partial OAuth configuration, non-HTTPS OAuth redirects, an incomplete SMTP
 host/sender or username/password pair, and configured SMTP without TLS. SMTP

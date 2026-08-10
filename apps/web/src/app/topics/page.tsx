@@ -39,7 +39,7 @@ export default async function TopicsPage({
       <PageHeader
         eyebrow="Story lifecycle intelligence"
         title="Topic radar"
-        description="See when coverage is emerging, accelerating, saturated, or fading—and whether a distinct GNN angle remains."
+        description="See when coverage is emerging, accelerating, saturated, or fading—and whether a distinct owned-newsroom angle remains."
         meta={<DataScope scope="derived" />}
       />
       <Section
@@ -67,7 +67,7 @@ export default async function TopicsPage({
             },
             {
               name: "coverage",
-              label: "GNN coverage",
+              label: "Owned-newsroom coverage",
               value: getSearchValue(params, "coverage"),
               options: [
                 { value: "missing", label: "Missing" },
@@ -138,7 +138,7 @@ export default async function TopicsPage({
                     { label: "First seen", value: <Timestamp value={topic.first_seen} /> },
                     { label: "Covering channels", value: topic.covering_channels ?? "Unknown" },
                     { label: "Leading angle", value: topic.top_angle ?? "Not established" },
-                    { label: "GNN coverage", value: topic.gnn_coverage_status ?? "Unknown" },
+                    { label: "Owned-newsroom coverage", value: topic.gnn_coverage_status ?? "Unknown" },
                     { label: "Available gap", value: topic.available_gap ?? "No supported gap" },
                     { label: "Useful until", value: <Timestamp value={topic.useful_until} /> }
                   ]}

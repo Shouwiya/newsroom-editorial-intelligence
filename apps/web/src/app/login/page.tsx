@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { LoginForm } from "@/components/login-form";
 import { safeReturnPath } from "@/lib/navigation";
 
@@ -20,8 +21,8 @@ export default async function LoginPage({
     <main className="login-page" id="main-content">
       <section className="login-panel" aria-labelledby="login-title">
         <div className="login-brand">
-          <span className="brand-mark" aria-hidden="true">GNN</span>
-          <span>Editorial Intelligence</span>
+          <span className="brand-mark" aria-hidden="true">NEI</span>
+          <span>Newsroom Editorial Intelligence</span>
         </div>
         <p className="eyebrow">Secure newsroom access</p>
         <h1 id="login-title">Sign in</h1>
@@ -35,7 +36,14 @@ export default async function LoginPage({
         ) : null}
         <LoginForm returnTo={returnTo} />
         <p className="login-help">
-          Credentials are provisioned by a GNN administrator. No default password is displayed in the product.
+          Credentials are provisioned by a workspace administrator. No default password is displayed in the product.
+        </p>
+        <nav className="login-legal-links" aria-label="Legal">
+          <Link href="/privacy">Privacy</Link>
+          <Link href="/terms">Terms</Link>
+        </nav>
+        <p className="login-prototype-note">
+          Independent prototype. Not sponsored, owned, or commissioned by any configured newsroom, Google, or YouTube.
         </p>
       </section>
     </main>

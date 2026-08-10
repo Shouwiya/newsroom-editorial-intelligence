@@ -141,7 +141,7 @@ export default async function CompetitorDetailPage({
                 label: "Relative performance",
                 value: formatMultiplier(channel.median_relative_performance),
                 provenance: {
-                  source: "GNN Editorial Intelligence Derived Metric",
+                  source: "Newsroom Editorial Intelligence derived metric",
                   observation_window: "Selected report window",
                   definition: "Median actual views divided by this channel's historical median at comparable video age.",
                   limitation: "Requires a sufficient comparable sample and does not measure viewer satisfaction."

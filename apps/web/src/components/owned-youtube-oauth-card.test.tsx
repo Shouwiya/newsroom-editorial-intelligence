@@ -241,7 +241,7 @@ describe("OwnedYouTubeOAuthCard", () => {
     ).not.toBeInTheDocument();
     expect(
       screen.getByText(
-        "A usable GNN authorization is required before manual collection can run."
+        "A usable workspace authorization is required before manual collection can run."
       )
     ).toBeInTheDocument();
   });

@@ -216,8 +216,8 @@ export function DataScope({
 }) {
   const labels = {
     public: "YouTube public data",
-    owned: "GNN authorized analytics",
-    derived: "GNN derived metric",
+    owned: "Workspace authorized analytics",
+    derived: "Editorial Intelligence derived metric",
     manual: "Manual editorial input",
     external: "External trend source",
     synthetic: "Synthetic demo fixture"

@@ -98,7 +98,7 @@ def generate_recommendation(
         if target.kind != ChannelKind.OWNED:
             raise AppError(
                 "target_channel_not_owned",
-                "Recommendations can target only an owned GNN channel.",
+                "Recommendations can target only an owned newsroom channel.",
                 status_code=409,
             )
 
@@ -225,11 +225,11 @@ def generate_recommendation(
         "risks_and_limitations": [
             "Public engagement and view snapshots do not measure viewer satisfaction.",
             "Correlations in title, timing, or format are not proof of causation.",
-            "All factual claims must be independently verified by GNN editors.",
+            "All factual claims must be independently verified by newsroom editors.",
             "Competitor impressions, CTR, retention, and watch time are unavailable.",
         ],
         "success_measurement": (
-            "Evaluate the linked GNN upload at 6, 24, and 48 hours using "
+            "Evaluate the linked owned-channel upload at 6, 24, and 48 hours using "
             "channel-relative performance; add authorized CTR only when connected."
         ),
     }
@@ -281,7 +281,7 @@ def generate_recommendation(
         confidence=confidence,
         expected_range=(
             "Directionally positive versus the channel baseline; quantify a percentile "
-            "range only after at least five comparable GNN videos exist."
+            "range only after at least five comparable owned-channel videos exist."
         ),
         model_version="deterministic-v1",
     )
@@ -390,7 +390,7 @@ def link_recommendation_video(
     if channel.kind != ChannelKind.OWNED:
         raise AppError(
             "published_video_not_owned",
-            "Recommendation outcomes can link only an owned GNN video.",
+            "Recommendation outcomes can link only an owned newsroom video.",
             status_code=409,
         )
     if recommendation.status not in {

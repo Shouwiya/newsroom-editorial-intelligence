@@ -65,7 +65,7 @@ def health() -> dict[str, str]:
     """Process liveness only; probes must not mutate state or require dependencies."""
     return {
         "status": "alive",
-        "service": "gnn-editorial-intelligence-api",
+        "service": "newsroom-editorial-intelligence-api",
         "observed_at": datetime.now(UTC).isoformat(),
     }
 
@@ -73,7 +73,7 @@ def health() -> dict[str, str]:
 @router.get("/ready")
 def ready(response: Response, db: DbSession, settings: RequestSettings) -> dict[str, Any]:
     database_state = database_ready(db)
-    queue_state = redis_ready(settings.redis_url)
+    queue_state = None if settings.database_worker_mode else redis_ready(settings.redis_url)
     now = datetime.now(UTC)
     worker = db.get(ServiceHeartbeat, "worker")
     database_worker_ready = bool(
@@ -83,7 +83,11 @@ def ready(response: Response, db: DbSession, settings: RequestSettings) -> dict[
         and now - worker.observed_at.replace(tzinfo=worker.observed_at.tzinfo or UTC)
         <= timedelta(seconds=180)
     )
-    ready_state = database_state and (queue_state is not False or database_worker_ready)
+    ready_state = database_state and (
+        database_worker_ready
+        if settings.database_worker_mode
+        else (queue_state is not False or database_worker_ready)
+    )
     if not ready_state:
         response.status_code = 503
     return {
@@ -91,7 +95,9 @@ def ready(response: Response, db: DbSession, settings: RequestSettings) -> dict[
         "checks": {
             "database": "ready" if database_state else "unavailable",
             "redis": (
-                "ready"
+                "not_used"
+                if settings.database_worker_mode
+                else "ready"
                 if queue_state is True
                 else "not_configured"
                 if queue_state is None
@@ -99,13 +105,15 @@ def ready(response: Response, db: DbSession, settings: RequestSettings) -> dict[
             ),
             **(
                 {"database_worker": "ready" if database_worker_ready else "unavailable"}
-                if queue_state is False
+                if settings.database_worker_mode or queue_state is False
                 else {}
             ),
         },
         "note": (
-            "The durable database worker is active; Redis is not required for this "
-            "local process topology."
+            "The durable database worker is active; Redis is not used by this "
+            "explicit process topology."
+            if settings.database_worker_mode and database_worker_ready
+            else "The durable database worker is active while Redis is unavailable."
             if queue_state is False and database_worker_ready
             else "Redis may be intentionally disabled only for zero-service development; "
             "worker heartbeats are reported by /api/system/status."
@@ -358,7 +366,9 @@ def get_app_settings(
         "owned_channel_connected": oauth_connection["usable"],
         "ml_provider": values.get("ml_provider", "deterministic_local"),
         "email_configured": settings.smtp_configured,
-        "branding_name": (organization.branding.get("name") if organization else "GNN"),
+        "branding_name": (
+            organization.branding.get("name") if organization else "Newsroom workspace"
+        ),
         "user_role": user.role.value,
         "credential_status": {
             "youtube_api_key": bool(settings.youtube_api_key),
@@ -615,7 +625,7 @@ def oauth_start(
         if not value
     ]
     if missing:
-        raise CredentialRequiredError("GNN authorized YouTube Analytics", missing)
+        raise CredentialRequiredError("workspace authorized YouTube Analytics", missing)
     state_payload = {
         "sub": administrator.id,
         "org": administrator.organization_id,

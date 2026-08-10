@@ -692,7 +692,7 @@ def render_stored_report_html(content: dict[str, Any]) -> str:
     return (
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width, initial-scale=1'>"
-        "<title>GNN stored-data report</title>"
+        "<title>Newsroom stored-data report</title>"
         "<style>body{font:15px/1.5 system-ui;max-width:1100px;margin:32px auto;"
         "padding:0 20px;color:#171717}h1{border-bottom:3px solid #7b1e25}"
         "table{border-collapse:collapse;width:100%;margin:16px 0 28px}"
@@ -700,7 +700,7 @@ def render_stored_report_html(content: dict[str, Any]) -> str:
         ".warning{border:2px solid #7b1e25;padding:10px}small{color:#555}"
         "@media print{body{margin:0;max-width:none}a{color:inherit}}"
         "</style></head><body>"
-        "<h1>GNN stored-data report</h1>"
+        "<h1>Newsroom stored-data report</h1>"
         f"{warning_html}<p>{html.escape(str(content['executive_briefing']))}</p>"
         f"<p><strong>Data cutoff:</strong> {html.escape(str(content['data_cutoff']))}. "
         "No YouTube request was made during report generation.</p>"

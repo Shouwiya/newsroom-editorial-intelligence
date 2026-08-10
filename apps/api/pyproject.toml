@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "gnn-editorial-intelligence-api"
 version = "0.1.0"
-description = "Evidence-first competitive video intelligence API for Gourmet News Network"
+description = "Evidence-first competitive video intelligence API for newsroom teams"
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
 dependencies = [

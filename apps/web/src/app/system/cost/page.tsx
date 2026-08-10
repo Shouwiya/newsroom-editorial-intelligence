@@ -56,7 +56,7 @@ export default async function CostControlPage() {
                     label: "Estimated month",
                     value: formatCurrency(costs.estimated_monthly_total, costs.currency ?? "USD"),
                     provenance: {
-                      source: "GNN cost ledger",
+                      source: "Platform cost ledger",
                       observation_window: costs.period ?? "Current month",
                       last_updated: costs.generated_at,
                       definition: "Observed usage plus the configured projection method.",

@@ -6,8 +6,9 @@ import hmac
 import os
 import time
 from collections import defaultdict, deque
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
+from threading import RLock
 from typing import Annotated, Any
 from uuid import uuid4
 
@@ -144,23 +145,60 @@ def require_csrf(
 
 
 class LoginRateLimiter:
-    def __init__(self, limit: int = 8, window_seconds: int = 300) -> None:
-        self.limit = limit
+    def __init__(
+        self,
+        *,
+        account_limit: int = 8,
+        ip_limit: int = 32,
+        window_seconds: int = 300,
+        lockout_seconds: int = 900,
+    ) -> None:
+        self.account_limit = account_limit
+        self.ip_limit = ip_limit
         self.window_seconds = window_seconds
+        self.lockout_seconds = lockout_seconds
         self._attempts: dict[str, deque[float]] = defaultdict(deque)
+        self._blocked_until: dict[str, float] = {}
+        self._lock = RLock()
 
-    def check(self, key: str) -> None:
-        now = time.monotonic()
-        attempts = self._attempts[key]
-        while attempts and attempts[0] < now - self.window_seconds:
-            attempts.popleft()
-        if len(attempts) >= self.limit:
+    @staticmethod
+    def keys(client_host: str, email: str) -> tuple[str, str]:
+        client_digest = hashlib.sha256(client_host.encode("utf-8")).hexdigest()[:24]
+        email_digest = hashlib.sha256(email.casefold().encode("utf-8")).hexdigest()[:24]
+        return f"client:{client_digest}", f"account:{email_digest}"
+
+    def _limit_for(self, key: str) -> int:
+        return self.ip_limit if key.startswith("client:") else self.account_limit
+
+    def check(self, keys: Sequence[str]) -> None:
+        with self._lock:
+            now = time.monotonic()
+            retry_after = max(
+                (int(self._blocked_until.get(key, 0) - now) + 1 for key in keys),
+                default=0,
+            )
+        if retry_after > 0:
             raise AppError(
                 "rate_limited",
                 "Too many sign-in attempts. Try again later.",
                 status_code=429,
+                details={"retry_after_seconds": retry_after},
+                headers={"Retry-After": str(retry_after)},
             )
-        attempts.append(now)
+
+    def record_failure(self, keys: Sequence[str]) -> None:
+        with self._lock:
+            now = time.monotonic()
+            for key in keys:
+                attempts = self._attempts[key]
+                while attempts and attempts[0] < now - self.window_seconds:
+                    attempts.popleft()
+                attempts.append(now)
+                if len(attempts) >= self._limit_for(key):
+                    self._blocked_until[key] = now + self.lockout_seconds
+        self.check(keys)
 
     def clear(self, key: str) -> None:
-        self._attempts.pop(key, None)
+        with self._lock:
+            self._attempts.pop(key, None)
+            self._blocked_until.pop(key, None)

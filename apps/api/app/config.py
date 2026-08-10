@@ -6,6 +6,7 @@ import json
 from datetime import datetime
 from functools import lru_cache
 from typing import Annotated, Literal
+from urllib.parse import urlparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import AliasChoices, Field, field_validator, model_validator
@@ -47,6 +48,14 @@ class Settings(BaseSettings):
         default_factory=lambda: ["http://localhost:3000"],
         validation_alias=AliasChoices("CORS_ORIGINS", "GNN_CORS_ORIGINS"),
     )
+    public_app_url: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("PUBLIC_APP_URL", "GNN_PUBLIC_APP_URL"),
+    )
+    trusted_hosts: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["localhost", "127.0.0.1", "testserver"],
+        validation_alias=AliasChoices("TRUSTED_HOSTS", "GNN_TRUSTED_HOSTS"),
+    )
     request_body_max_bytes: int = Field(
         default=10 * 1024 * 1024,
         ge=1024,
@@ -76,6 +85,14 @@ class Settings(BaseSettings):
             "SESSION_COOKIE_SECURE", "COOKIE_SECURE", "GNN_COOKIE_SECURE"
         ),
     )
+    login_rate_limit_attempts: int = Field(default=8, ge=2, le=100)
+    login_rate_limit_ip_attempts: int = Field(default=32, ge=4, le=1_000)
+    login_rate_limit_window_seconds: int = Field(default=300, ge=30, le=3_600)
+    login_rate_limit_lockout_seconds: int = Field(default=900, ge=30, le=86_400)
+    search_rate_limit_per_minute: int = Field(default=60, ge=1, le=10_000)
+    report_rate_limit_per_hour: int = Field(default=20, ge=1, le=10_000)
+    provider_trigger_rate_limit_per_hour: int = Field(default=10, ge=1, le=1_000)
+    admin_write_rate_limit_per_minute: int = Field(default=60, ge=1, le=10_000)
     bootstrap_admin_email: str | None = None
     bootstrap_admin_password: str | None = None
 
@@ -183,6 +200,10 @@ class Settings(BaseSettings):
     scheduler_poll_seconds: int = Field(default=30, ge=1, le=300)
     scheduler_lease_ttl_seconds: int = Field(default=120, ge=30, le=600)
     local_worker_batch_size: int = Field(default=10, ge=1, le=100)
+    database_worker_mode: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("DATABASE_WORKER_MODE", "GNN_DATABASE_WORKER_MODE"),
+    )
     manual_refresh_cooldown_minutes: int = Field(default=30, ge=1, le=1440)
     manual_refresh_hourly_limit: int = Field(default=2, ge=1, le=100)
     manual_refresh_daily_limit: int = Field(default=10, ge=1, le=1000)
@@ -353,6 +374,7 @@ class Settings(BaseSettings):
         "smtp_password",
         "smtp_from_address",
         "report_storage_path",
+        "public_app_url",
         "bootstrap_admin_email",
         "bootstrap_admin_password",
         "policy_amendment_accepted_at",
@@ -362,16 +384,16 @@ class Settings(BaseSettings):
     def empty_to_none(cls, value: object) -> object:
         return None if value == "" else value
 
-    @field_validator("cors_origins", mode="before")
+    @field_validator("cors_origins", "trusted_hosts", mode="before")
     @classmethod
-    def parse_cors_origins(cls, value: object) -> object:
+    def parse_string_list(cls, value: object) -> object:
         if not isinstance(value, str):
             return value
         stripped = value.strip()
         if stripped.startswith("["):
             parsed = json.loads(stripped)
             if not isinstance(parsed, list):
-                raise ValueError("CORS_ORIGINS JSON must be an array")
+                raise ValueError("configured list value must be a JSON array")
             return [str(item).strip() for item in parsed if str(item).strip()]
         return [item.strip() for item in stripped.split(",") if item.strip()]
 
@@ -469,8 +491,11 @@ class Settings(BaseSettings):
                 errors.append("JWT_SECRET must contain at least 32 characters")
             if not self.database_url.startswith(("postgresql://", "postgresql+psycopg://")):
                 errors.append("DATABASE_URL must use PostgreSQL")
-            if not self.redis_url.startswith(("redis://", "rediss://")):
-                errors.append("REDIS_URL must configure Redis")
+            if self.database_worker_mode:
+                if self.redis_url:
+                    errors.append("REDIS_URL must be empty when DATABASE_WORKER_MODE is true")
+            elif not self.redis_url.startswith(("redis://", "rediss://")):
+                errors.append("REDIS_URL must configure Redis unless DATABASE_WORKER_MODE is true")
             if self.demo_mode:
                 errors.append("DEMO_MODE must be false")
             if not self.cookie_secure:
@@ -483,6 +508,56 @@ class Settings(BaseSettings):
                 if origin == "*" or not origin.startswith("https://"):
                     errors.append("CORS_ORIGINS must contain explicit HTTPS origins only")
                     break
+            if not self.public_app_url:
+                errors.append("PUBLIC_APP_URL must be configured")
+            else:
+                parsed_public_url = urlparse(self.public_app_url)
+                public_origin = f"{parsed_public_url.scheme}://{parsed_public_url.netloc}"
+                if (
+                    parsed_public_url.scheme != "https"
+                    or not parsed_public_url.hostname
+                    or parsed_public_url.path not in {"", "/"}
+                    or parsed_public_url.params
+                    or parsed_public_url.query
+                    or parsed_public_url.fragment
+                ):
+                    errors.append("PUBLIC_APP_URL must be an HTTPS origin without a path")
+                elif public_origin not in self.cors_origins:
+                    errors.append("PUBLIC_APP_URL must be included in CORS_ORIGINS")
+            if not self.trusted_hosts:
+                errors.append("TRUSTED_HOSTS must not be empty")
+            elif any(
+                host == "*"
+                or "://" in host
+                or "/" in host
+                or host in {"localhost", "127.0.0.1", "testserver"}
+                for host in self.trusted_hosts
+            ):
+                errors.append("TRUSTED_HOSTS must contain production hostnames without schemes")
+            elif self.public_app_url:
+                public_host = urlparse(self.public_app_url).hostname
+                if public_host and public_host not in self.trusted_hosts:
+                    errors.append("TRUSTED_HOSTS must include the PUBLIC_APP_URL hostname")
+            if self.login_rate_limit_ip_attempts < self.login_rate_limit_attempts:
+                errors.append(
+                    "LOGIN_RATE_LIMIT_IP_ATTEMPTS must be at least LOGIN_RATE_LIMIT_ATTEMPTS"
+                )
+            advanced_ai_enabled = any(
+                (
+                    self.ai_topic_clustering_enabled,
+                    self.ai_video_classification_enabled,
+                    self.ai_recommendation_phrasing_enabled,
+                )
+            )
+            if advanced_ai_enabled and not (
+                self.advanced_derived_intelligence_enabled
+                and self.advanced_derived_metrics
+                and self.policy_amendment_accepted_at is not None
+            ):
+                errors.append(
+                    "AI feature flags require derived-intelligence enablement and "
+                    "recorded policy approval"
+                )
             oauth_parts = (
                 self.google_client_id,
                 self.google_client_secret,

@@ -112,7 +112,7 @@ export default async function TodayPage() {
             <div className="scope-divider">
               <div>
                 <DataScope scope="owned" />
-                <h2>GNN first-party performance</h2>
+                <h2>Owned-channel first-party performance</h2>
                 <p>Authorized metrics are isolated from public competitor observations.</p>
               </div>
               {!dashboard.owned_metrics?.length ? (
@@ -126,8 +126,8 @@ export default async function TodayPage() {
                 ))}
               </div>
             ) : (
-              <Notice tone="neutral" title="GNN authorized analytics are not available">
-                Public GNN statistics can still be collected, but impressions, CTR, watch time, and retention are withheld until valid owned-channel authorization exists.
+              <Notice tone="neutral" title="Authorized newsroom analytics are not available">
+                Public owned-channel statistics can still be collected, but impressions, CTR, watch time, and retention are withheld until valid owned-channel authorization exists.
               </Notice>
             )}
 

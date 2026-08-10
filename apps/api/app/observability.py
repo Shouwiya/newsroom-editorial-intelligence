@@ -2,12 +2,42 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from datetime import UTC, datetime
 from typing import Any, cast
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, Request, Response
+
+from app.config import Settings
+
+_SENSITIVE_KEY_PARTS = frozenset(
+    {"authorization", "cookie", "password", "secret", "token", "api_key", "oauth_code"}
+)
+_SENSITIVE_TEXT = re.compile(
+    r"(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|password|client[_-]?secret)"
+    r"([=:]\s*|%3[dD])([^&\s,}\]]+)"
+)
+
+
+def _redact_text(value: str) -> str:
+    return _SENSITIVE_TEXT.sub(r"\1\2[REDACTED]", value)
+
+
+def _safe_log_value(key: str, value: Any) -> Any:
+    normalized_key = key.casefold()
+    if any(part in normalized_key for part in _SENSITIVE_KEY_PARTS):
+        return "[REDACTED]"
+    if isinstance(value, dict):
+        return {
+            str(item_key): _safe_log_value(str(item_key), item) for item_key, item in value.items()
+        }
+    if isinstance(value, list | tuple):
+        return [_safe_log_value(key, item) for item in value]
+    if isinstance(value, str):
+        return _redact_text(value)
+    return value
 
 
 class JsonFormatter(logging.Formatter):
@@ -18,13 +48,13 @@ class JsonFormatter(logging.Formatter):
             "timestamp": datetime.now(UTC).isoformat(),
             "severity": record.levelname,
             "service": "gnn-api",
-            "message": record.getMessage(),
+            "message": _redact_text(record.getMessage()),
         }
         for key, value in record.__dict__.items():
             if key not in self._standard and key not in {"message", "asctime"}:
-                payload[key] = value
+                payload[key] = _safe_log_value(key, value)
         if record.exc_info:
-            payload["exception"] = self.formatException(record.exc_info)
+            payload["exception"] = _redact_text(self.formatException(record.exc_info))
         return json.dumps(payload, default=str, separators=(",", ":"))
 
 
@@ -53,7 +83,7 @@ def _valid_correlation_id(value: str | None) -> str:
         return str(uuid4())
 
 
-def install_observability_middleware(app: FastAPI) -> None:
+def install_observability_middleware(app: FastAPI, settings: Settings) -> None:
     @app.middleware("http")
     async def request_context(request: Request, call_next: Any) -> Response:
         correlation_id = _valid_correlation_id(request.headers.get("X-Correlation-ID"))
@@ -64,8 +94,15 @@ def install_observability_middleware(app: FastAPI) -> None:
         response.headers["X-Correlation-ID"] = correlation_id
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
-        response.headers["Referrer-Policy"] = "same-origin"
+        response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+        response.headers["Cross-Origin-Resource-Policy"] = "same-site"
+        if settings.environment == "production":
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+            )
+            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         if request.url.path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
         request.app.state.logger.info(

@@ -504,7 +504,7 @@ export function TopicMatrix({ topics }: { topics: Topic[] }) {
             <th scope="col" className="numeric">Channels</th>
             <th scope="col">Monitored attention</th>
             <th scope="col">Top angle</th>
-            <th scope="col">GNN coverage</th>
+            <th scope="col">Owned-newsroom coverage</th>
             <th scope="col">Available gap</th>
             <th scope="col">Useful window</th>
           </tr>

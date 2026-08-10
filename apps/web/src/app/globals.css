@@ -5009,6 +5009,38 @@ summary {
   }
 }
 
+.login-legal-links,
+.legal-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.login-prototype-note {
+  margin-top: var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.public-legal-page {
+  width: min(100%, 76rem);
+  margin: 0 auto;
+  padding: clamp(var(--space-4), 5vw, var(--space-7));
+}
+
+.public-legal-page .section {
+  margin-top: var(--space-5);
+}
+
+.legal-navigation {
+  justify-content: flex-end;
+  margin: 0 0 var(--space-5);
+}
+
 @media (max-width: 44rem) {
   .program-card-grid,
   .program-candidate-grid,

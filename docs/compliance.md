@@ -11,11 +11,13 @@ revenue are not public and are never inferred as supplied metrics.
 
 ## Provenance
 
-Defined labels are `YouTube Public Data API`, `GNN Authorized YouTube
+Defined persistent labels are `YouTube Public Data API`, `GNN Authorized YouTube
 Analytics`, `GNN Editorial Intelligence Derived Metric`, `Manual Editorial
 Input`, `External Trend Source`, and `Synthetic Demo Data`. `External Trend
 Source` is reserved in the schema; no external-trend provider is implemented in
-this release. Derived topics and estimates remain visibly distinct from
+this release. The two `GNN` values are legacy internal provenance identifiers,
+not public product branding or evidence of sponsorship; renaming them would
+create unnecessary migration risk. Derived topics and estimates remain visibly distinct from
 YouTube categories. Synthetic and live records cannot share a report without
 an explicit mixed-source warning.
 
@@ -70,7 +72,7 @@ Policies](https://developers.google.com/youtube/terms/developer-policies) and
 [compliance guide](https://developers.google.com/youtube/terms/developer-policies-guide)
 remain authoritative and can change. The guide distinguishes permitted simple
 calculations from additional derived-metric/storage use cases that require an
-approved, audited use case. GNN must map each implemented calculation to its
+approved, audited use case. The deployment operator must map each implemented calculation to its
 approved basis, obtain counsel review where needed, and use the [YouTube API
 compliance audit](https://support.google.com/youtube/contact/yt_api_form)
 process before live activation of an advanced use case. The exact Google Cloud
@@ -108,7 +110,7 @@ API-derived values or references already embedded in topics/video-topic links,
 recommendations/outcomes, alert evidence, report content and local HTML/CSV
 artifacts, or thumbnail-analysis rows. Disconnecting OAuth also revokes/deletes
 the credential without immediately deleting previously collected owned
-Analytics snapshots. Before live activation, GNN therefore needs a tracked,
+Analytics snapshots. Before live activation, the operator therefore needs a tracked,
 audited deletion workflow that covers database descendants and local artifacts
 within the applicable deadline. Product requirements do not override the API
 terms.
@@ -130,8 +132,11 @@ and subscriber gains/losses. It does not request revenue, impressions, or
 impression CTR. Manual transcript text is accepted only when the organization
 has the right to supply it.
 
-Before live operation, GNN must replace the in-product Privacy Policy and Terms
-placeholders with counsel-approved text, confirm the current Google/YouTube API
-terms and retention rules, record policy review/acceptance, establish a
-data-subject and administrative deletion procedure, and name the operational
-data owner. This document is an engineering control summary, not legal advice.
+The product now exposes truthful prototype disclosures at `/privacy` and
+`/terms`, including YouTube Terms, Google Privacy Policy, and Google permission
+revocation links. Before live operation, the deployment operator must add its
+real identity and monitored contact method, obtain jurisdiction-appropriate
+legal review, confirm current Google/YouTube requirements, record policy
+review/acceptance, establish a data-subject and administrative deletion
+procedure, and name the operational data owner. This document is an engineering
+control summary, not legal advice.

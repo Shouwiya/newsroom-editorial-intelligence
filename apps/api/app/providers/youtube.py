@@ -814,7 +814,7 @@ class YouTubeOwnedAnalyticsProvider:
         )
         if not self.configured:
             raise CredentialRequiredError(
-                "GNN authorized YouTube Analytics",
+                "workspace authorized YouTube Analytics",
                 [
                     "YOUTUBE_OAUTH_CLIENT_ID",
                     "YOUTUBE_OAUTH_CLIENT_SECRET",

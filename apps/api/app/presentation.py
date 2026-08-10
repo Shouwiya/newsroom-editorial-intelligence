@@ -174,7 +174,7 @@ def public_observation_summary(
                     "Not a YouTube-provided metric."
                 ),
                 Provenance.GNN_AUTHORIZED: (
-                    "Independently calculated from authorized GNN YouTube Analytics "
+                    "Independently calculated from workspace-authorized YouTube Analytics "
                     "observations. Not a YouTube-provided metric."
                 ),
             }.get(
@@ -571,7 +571,7 @@ def present_topic(
             "source": (
                 "Policy-gated stored intelligence"
                 if topic_policy_limited
-                else "GNN Editorial Intelligence Derived Metric"
+                else "Newsroom Editorial Intelligence derived metric"
             ),
             "sample_size": len(videos),
             "observation_window": (
@@ -925,7 +925,7 @@ def present_report_detail(report: Report) -> dict[str, Any]:
     briefing_text = str(content.get("executive_briefing") or "")
     return {
         **summary,
-        "title": f"GNN {report.report_type.replace('_', ' ').title()} Intelligence Report",
+        "title": (f"Newsroom {report.report_type.replace('_', ' ').title()} Intelligence Report"),
         "report_mode": content.get("report_mode"),
         "basic_reporting": content.get("report_mode") == "basic_stored_data",
         "data_cutoff": content.get("data_cutoff"),
@@ -995,7 +995,7 @@ def present_report_detail(report: Report) -> dict[str, Any]:
         "advanced_intelligence": content.get("advanced_intelligence"),
         "methodology": [
             {
-                "source": f"GNN Editorial Intelligence {report.version}",
+                "source": f"Newsroom Editorial Intelligence {report.version}",
                 "observation_window": (f"{summary['coverage_start']} — {summary['coverage_end']}"),
                 "sample_size": len(content.get("top_videos", [])),
                 "limitation": limitation,

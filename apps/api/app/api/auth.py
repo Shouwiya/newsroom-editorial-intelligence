@@ -4,7 +4,7 @@ import secrets
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Cookie, Depends, Request, Response
 from sqlalchemy import func, select
 
 from app.api.dependencies import DbSession, record_audit
@@ -26,6 +26,7 @@ from app.security import (
     ORGANIZATION_ADMIN_ROLES,
     CurrentUser,
     create_access_token,
+    decode_access_token,
     hash_password,
     require_csrf,
     require_minimum_role,
@@ -34,6 +35,10 @@ from app.security import (
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 users_router = APIRouter(prefix="/users", tags=["users"])
+
+_DUMMY_PASSWORD_HASH = (
+    "pbkdf2_sha256$600000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+)
 
 
 def _ensure_active_administrator_remains(
@@ -80,29 +85,30 @@ def login(
     response: Response,
     db: DbSession,
 ) -> LoginResponse:
-    limiter_key = f"{request.client.host if request.client else 'unknown'}:{payload.email}"
-    request.app.state.login_rate_limiter.check(limiter_key)
+    client_host = request.client.host if request.client else "unknown"
+    client_key, account_key = request.app.state.login_rate_limiter.keys(
+        client_host,
+        payload.email,
+    )
+    limiter_keys = (client_key, account_key)
+    request.app.state.login_rate_limiter.check(limiter_keys)
     candidates = list(db.scalars(select(User).where(User.email == payload.email)).all())
     matching_users = [
         candidate
         for candidate in candidates
         if candidate.is_active and verify_password(payload.password, candidate.password_hash)
     ]
-    if not matching_users:
+    if not candidates:
+        verify_password(payload.password, _DUMMY_PASSWORD_HASH)
+    if len(matching_users) != 1:
+        request.app.state.login_rate_limiter.record_failure(limiter_keys)
         raise AppError(
             "invalid_credentials",
             "The email or password is incorrect.",
             status_code=401,
         )
-    if len(matching_users) > 1:
-        raise AppError(
-            "ambiguous_login",
-            "This email belongs to more than one organization. An administrator must "
-            "make the sign-in email unique before access can continue.",
-            status_code=409,
-        )
     user = matching_users[0]
-    request.app.state.login_rate_limiter.clear(limiter_key)
+    request.app.state.login_rate_limiter.clear(account_key)
     settings = request.app.state.settings
     token = create_access_token(user, settings)
     csrf_token = secrets.token_urlsafe(32)
@@ -187,10 +193,41 @@ def change_password(
 
 
 @router.post("/logout", dependencies=[Depends(require_csrf)])
-def logout(response: Response) -> dict[str, str]:
+def logout(
+    request: Request,
+    response: Response,
+    db: DbSession,
+    access_token: Annotated[str | None, Cookie(alias=ACCESS_COOKIE_NAME)] = None,
+) -> dict[str, str | bool]:
+    session_revoked = False
+    if access_token:
+        try:
+            payload = decode_access_token(access_token, request.app.state.settings)
+            user = db.scalar(
+                select(User).where(
+                    User.id == payload.get("sub"),
+                    User.organization_id == payload.get("org"),
+                    User.is_active.is_(True),
+                )
+            )
+            if user is not None and user.session_version == payload.get("ver"):
+                user.session_version += 1
+                session_revoked = True
+                record_audit(
+                    db,
+                    actor=user,
+                    correlation_id=request.state.correlation_id,
+                    action="auth.logout",
+                    object_type="user",
+                    object_id=user.id,
+                    details={"sessions_revoked": True},
+                )
+                db.commit()
+        except AppError:
+            db.rollback()
     response.delete_cookie(ACCESS_COOKIE_NAME, path="/")
     response.delete_cookie(CSRF_COOKIE_NAME, path="/")
-    return {"status": "signed_out"}
+    return {"status": "signed_out", "sessions_revoked": session_revoked}
 
 
 @users_router.get("", response_model=list[UserPublic])

@@ -134,6 +134,18 @@ describe("AppShell footer navigation", () => {
 });
 
 describe("AppShell role boundaries", () => {
+  it("shows product branding separately from the configured workspace", () => {
+    render(
+      <AppShell role="viewer" organizationName="Example Newsroom" timezone="UTC">
+        <p>Viewer content</p>
+      </AppShell>
+    );
+
+    expect(screen.getByRole("link", { name: /Newsroom decision system/ })).toBeVisible();
+    expect(screen.getByText("Example Newsroom")).toBeVisible();
+    expect(screen.getByText("UTC")).toBeVisible();
+  });
+
   it("keeps the normal newsroom navigation focused on six primary workflows", () => {
     render(
       <AppShell role="viewer">

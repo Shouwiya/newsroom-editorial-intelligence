@@ -117,7 +117,7 @@ export function ReportView({
       <div className="scope-divider">
         <div>
           <DataScope scope="owned" />
-          <h2>GNN performance</h2>
+          <h2>Owned-newsroom performance</h2>
           <p>Only available through authorized owned-channel analytics.</p>
         </div>
       </div>
@@ -129,12 +129,12 @@ export function ReportView({
         <EmptyState
           compact
           title="Owned analytics not included"
-          description="The report does not have authorized GNN metrics for this coverage window."
+          description="The report does not have authorized owned-channel metrics for this coverage window."
         />
       )}
 
       <div className="dashboard-grid">
-        <Section title="Missed opportunities" description="High-response topics where a distinct GNN gap remained.">
+        <Section title="Missed opportunities" description="High-response topics where a distinct owned-newsroom gap remained.">
           <OpportunityList items={report.missed_opportunities ?? []} />
         </Section>
         <Section title="Saturated stories" description="Generic angles with concentrated monitored coverage.">

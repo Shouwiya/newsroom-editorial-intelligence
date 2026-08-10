@@ -51,8 +51,8 @@ export default async function CompliancePage() {
                 </article>
                 <article>
                   <DataScope scope="owned" />
-                  <h3>GNN owned authorized analytics</h3>
-                  <p>First-party analytics requires valid GNN OAuth authorization and uses a separately reviewed retention policy.</p>
+                  <h3>Owned-channel authorized analytics</h3>
+                  <p>First-party analytics requires valid workspace OAuth authorization and uses a separately reviewed retention policy.</p>
                   <StateTag state={settings.owned_channel_connected ? "authorized" : "not_authorized"} />
                 </article>
                 <article className="compliance-scope--locked">

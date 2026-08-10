@@ -2,7 +2,7 @@
 
 ## Shape
 
-GNN Editorial Intelligence is a modular monolith with independently runnable
+Newsroom Editorial Intelligence is a modular monolith with independently runnable
 web, API, worker, and scheduler processes:
 
 ```text

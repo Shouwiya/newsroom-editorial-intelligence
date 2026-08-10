@@ -7,7 +7,7 @@ from sqlalchemy import engine_from_config, pool
 from alembic import context
 from app import models  # noqa: F401
 from app.config import get_settings
-from app.db import Base, Database
+from app.db import Base, Database, normalize_database_url
 
 config = context.config
 if config.config_file_name is not None:
@@ -15,7 +15,10 @@ if config.config_file_name is not None:
 
 settings = get_settings()
 Database(settings.database_url).ensure_sqlite_parent()
-config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
+config.set_main_option(
+    "sqlalchemy.url",
+    normalize_database_url(settings.database_url).replace("%", "%%"),
+)
 target_metadata = Base.metadata
 
 

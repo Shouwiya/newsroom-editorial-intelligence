@@ -694,7 +694,7 @@ function adaptReport(value: unknown): ReportDetail {
     methodology: Object.keys(methodology).length
       ? [
           {
-            source: "GNN report methodology",
+            source: "Newsroom Editorial Intelligence report methodology",
             definition: text(methodology.views_definition) ?? null,
             observation_window: "Report coverage window",
             model_version: text(methodology.version) ?? null,

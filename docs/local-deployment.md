@@ -186,7 +186,7 @@ Before serving real editorial data:
 1. Set the runtime to production, use unique high-entropy secrets, disable demo
    mode, do not run `seed-demo`, and remove bootstrap credentials after the
    first administrator exists.
-2. Configure a restricted YouTube API key. Configure OAuth only if GNN has
+2. Configure a restricted YouTube API key. Configure OAuth only if the channel owner has
    approved the scopes, redirect URI, and channel authorization.
 3. Keep advanced live-derived metrics and every AI gate disabled unless there is an approved
    policy basis. Activation requires
@@ -203,9 +203,11 @@ Before serving real editorial data:
    APP_ENV=production
    DEMO_MODE=false
    SESSION_COOKIE_SECURE=true
-   CORS_ORIGINS=https://approved-gnn-host.example
-   REPORT_STORAGE_PATH=/var/lib/gnn/reports
-   BACKUP_HOST_PATH=/srv/gnn-backups
+   CORS_ORIGINS=https://newsroom.example.com
+   PUBLIC_APP_URL=https://newsroom.example.com
+   TRUSTED_HOSTS=newsroom.example.com
+   REPORT_STORAGE_PATH=/var/lib/newsroom/reports
+   BACKUP_HOST_PATH=/srv/newsroom-backups
    BACKUP_RETENTION_DAYS=14
    ```
 
@@ -218,9 +220,10 @@ Before serving real editorial data:
 7. Use Tailscale or another private network for administration. Do not publish
    PostgreSQL, Redis, Docker, or administration ports.
 
-Production configuration validation also requires PostgreSQL, Redis, explicit
+Production configuration validation also requires PostgreSQL, explicit
 HTTPS CORS origins, local report storage, a secure cookie, and no placeholder
-secrets. If any OAuth value is set, client ID, client secret, and a valid Fernet
+secrets. It requires either Redis/Celery or the explicitly enabled database-worker
+topology described in `public-deployment-readiness.md`. If any OAuth value is set, client ID, client secret, and a valid Fernet
 `TOKEN_ENCRYPTION_KEY` must be set together and the redirect URI must use
 HTTPS.
 
@@ -241,9 +244,10 @@ The migration chain is immutable: `20260729_0001` creates the original schema,
 `20260730_0002` widens large counters and makes sign-in email globally unique,
 `20260730_0003` adds session revocation, OAuth authorization-review time, and
 bounded alert-cooldown indexing; later revisions add durable collection,
-event/program/classification/review evidence; and `20260804_0011` adds the
-stored-report configuration, lineage, and approval workflow. The preceding
-`alembic current` command must report `20260804_0011 (head)`.
+event/program/classification/review evidence; `20260804_0011` adds the
+stored-report workflow; and revisions `0012` and `0013` add the platform-admin
+boundary and normalized search fields. The preceding `alembic current` command
+must report `20260804_0013 (head)`.
 
 ## Automatic restart
 
@@ -253,7 +257,7 @@ reboot. For a Linux host where the repository is installed at
 
 ```ini
 [Unit]
-Description=GNN Editorial Intelligence
+Description=Newsroom Editorial Intelligence
 Requires=docker.service
 After=docker.service network-online.target
 Wants=network-online.target

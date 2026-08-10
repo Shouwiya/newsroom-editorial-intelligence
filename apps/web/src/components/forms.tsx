@@ -782,7 +782,7 @@ export function PublishedVideoLinkForm({
             name="video_id"
             minLength={3}
             maxLength={128}
-            placeholder="Collected GNN video ID"
+            placeholder="Collected owned-channel video ID"
             autoComplete="off"
             required
           />
@@ -959,7 +959,7 @@ export function ComplianceForm({
               <option value="90">90 days</option>
               <option value="365">365 days</option>
             </select>
-            <small>This setting is separate and only applies after valid GNN authorization.</small>
+            <small>This setting is separate and applies only after valid workspace authorization.</small>
           </label>
         </div>
       </fieldset>
@@ -1048,9 +1048,9 @@ export function ChannelAddForm({ action }: { action: MutationAction }) {
         <span>Channel scope</span>
         <select name="kind" defaultValue="competitor">
           <option value="competitor">Public competitor</option>
-          <option value="owned">GNN public channel</option>
+          <option value="owned">Owned newsroom public channel</option>
         </select>
-        <small>Owned marks GNN’s public channel; it does not authorize private analytics.</small>
+        <small>Owned marks the newsroom’s public channel; it does not authorize private analytics.</small>
       </label>
       <label>
         <span>Priority</span>

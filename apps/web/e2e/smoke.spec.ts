@@ -18,11 +18,16 @@ test("unauthenticated visitors are directed to the secure login surface", async 
   await expect(page.getByText(/No default password is displayed/)).toBeVisible();
 });
 
-test("legal placeholders are available without exposing operational data", async ({ page }) => {
-  await page.goto("/legal/privacy");
+test("public privacy and terms are available without exposing operational data", async ({ page }) => {
+  await page.goto("/privacy");
   await expect(page.getByRole("heading", { name: "Privacy notice" })).toBeVisible();
-  await expect(page.getByText("Not an approved privacy notice")).toBeVisible();
-  await expect(page.getByText(/analytics/i)).toBeVisible();
+  await expect(page.getByText("Independent prototype", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Google Privacy Policy" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Terms", exact: true })).toBeVisible();
+
+  await page.goto("/terms");
+  await expect(page.getByRole("heading", { name: "Terms of use" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "YouTube Terms of Service" })).toBeVisible();
 });
 
 test("login return paths cannot navigate to another origin", async ({ page }) => {

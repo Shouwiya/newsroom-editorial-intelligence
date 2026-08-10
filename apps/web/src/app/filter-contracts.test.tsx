@@ -414,7 +414,7 @@ describe("list page filter contracts", () => {
     expect(screen.getByRole("combobox", { name: "Lifecycle" })).toHaveValue(
       "accelerating"
     );
-    expect(screen.getByRole("combobox", { name: "GNN coverage" })).toHaveValue(
+    expect(screen.getByRole("combobox", { name: "Owned-newsroom coverage" })).toHaveValue(
       "covered"
     );
   });

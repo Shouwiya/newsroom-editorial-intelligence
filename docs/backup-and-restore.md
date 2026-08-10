@@ -13,7 +13,7 @@ Initial single-machine targets are:
 - 14 daily local dumps by default, plus an encrypted off-host copy;
 - a restore drill before go-live and at least quarterly.
 
-GNN must choose the off-host destination and owner. A dump left only on the
+The deployment operator must choose the off-host destination and owner. A dump left only on the
 same laptop does not protect against disk loss, theft, or ransomware.
 
 ## Automatic Compose backup

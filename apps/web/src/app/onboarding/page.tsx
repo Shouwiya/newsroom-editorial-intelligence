@@ -52,7 +52,7 @@ export default async function OnboardingPage() {
               href: "/settings"
             },
             {
-              title: "Add GNN’s public YouTube channel",
+              title: "Add the newsroom’s public YouTube channel",
               detail: "Public collection does not grant access to first-party analytics.",
               complete: ownedChannel,
               href: "/settings"
@@ -82,7 +82,7 @@ export default async function OnboardingPage() {
               href: "/settings"
             },
             {
-              title: "Connect authorized GNN analytics",
+              title: "Connect authorized newsroom analytics",
               detail: "Optional. Required only for impressions, CTR, watch time, and retention.",
               complete: Boolean(settings.owned_channel_connected),
               href: "/settings",

@@ -55,7 +55,7 @@ Manual collection and report generation are also available to administrators
 in the UI. Do not repeatedly retry a quota-blocked job; the quota service
 records the reset boundary and defers non-critical work.
 
-`alembic current` must report `20260804_0011 (head)`. Only run `seed-demo` in
+`alembic current` must report `20260804_0013 (head)`. Only run `seed-demo` in
 an explicit `DEMO_MODE=true` evaluation environment.
 
 ## Guarded collection-data reset

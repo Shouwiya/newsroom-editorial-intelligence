@@ -848,7 +848,7 @@ function videoDataScope(
 function videoSourceName(video: VideoDetail): string {
   const labels = {
     public: "YouTube Public Data API",
-    owned: "GNN Authorized Analytics",
+    owned: "Workspace authorized YouTube Analytics",
     manual: "Manual Import",
     synthetic: "Synthetic Demo Data"
   };

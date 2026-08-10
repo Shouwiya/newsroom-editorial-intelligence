@@ -401,7 +401,7 @@ function AdministratorCollectionPanel({
 
 function healthMetrics(status: SystemStatus): MetricValue[] {
   const provenance = {
-    source: "GNN system observability",
+    source: "Newsroom Editorial Intelligence system observability",
     observation_window: "Latest health snapshot",
     last_updated: status.generated_at,
     limitation: "A last-known state is not current unless its heartbeat is recent."

@@ -2,17 +2,17 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import { apiGet } from "@/lib/api";
-import type { AuthenticatedUser } from "@/lib/types";
+import type { AppSettings, AuthenticatedUser } from "@/lib/types";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "Today | GNN Editorial Intelligence",
-    template: "%s | GNN Editorial Intelligence"
+    default: "Today | Newsroom Editorial Intelligence",
+    template: "%s | Newsroom Editorial Intelligence"
   },
   description:
-    "Competitive video intelligence and newsroom decision support for Gourmet News Network.",
-  applicationName: "GNN Editorial Intelligence",
+    "Evidence-first competitive video intelligence and newsroom decision support.",
+  applicationName: "Newsroom Editorial Intelligence",
   robots: { index: false, follow: false }
 };
 
@@ -27,12 +27,21 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
-  const userResult = await apiGet<AuthenticatedUser>("/auth/me");
+  const [userResult, settingsResult] = await Promise.all([
+    apiGet<AuthenticatedUser>("/auth/me"),
+    apiGet<AppSettings>("/settings")
+  ]);
   return (
     <html lang="en">
       <body>
         <a className="skip-link" href="#main-content">Skip to main content</a>
-        <AppShell role={userResult.ok ? userResult.data.role : undefined}>{children}</AppShell>
+        <AppShell
+          role={userResult.ok ? userResult.data.role : undefined}
+          organizationName={settingsResult.ok ? settingsResult.data.organization_name : undefined}
+          timezone={settingsResult.ok ? settingsResult.data.timezone : undefined}
+        >
+          {children}
+        </AppShell>
       </body>
     </html>
   );

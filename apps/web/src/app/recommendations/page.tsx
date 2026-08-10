@@ -66,7 +66,7 @@ export default async function RecommendationsPage({
       ) : null}
       <Section
         title="Build a direction"
-        description="The service compares relevant winners, losers, saturation, timing, and GNN history before producing editorial options."
+        description="The service compares relevant winners, losers, saturation, timing, and owned-channel history before producing editorial options."
       >
         <RecommendationLabForm action={generateRecommendation} />
       </Section>

@@ -334,7 +334,7 @@ export function OwnedYouTubeOAuthCard({
           <StateTag state={usable ? "authorization_usable" : "authorization_not_usable"} />
         </div>
         <p>
-          Authorization is restricted to GNN first-party YouTube data and remains
+          Authorization is restricted to workspace first-party YouTube data and remains
           separate from public competitor metrics.
         </p>
 
@@ -351,7 +351,7 @@ export function OwnedYouTubeOAuthCard({
           }
         >
           <StateTag state={analyticsCollectionStatus} /> Collection runs only when an
-          authorized user triggers it. It covers locally known recent GNN videos,
+          authorized user triggers it. It covers locally known recent owned-channel videos,
           remains separate from public competitor metrics, and is not a scheduled or
           continuous collection service. This targeted report does not collect
           thumbnail impressions or thumbnail CTR.
@@ -438,7 +438,7 @@ export function OwnedYouTubeOAuthCard({
           </div>
         ) : !usable ? (
           <small>
-            A usable GNN authorization is required before manual collection can run.
+            A usable workspace authorization is required before manual collection can run.
           </small>
         ) : !canCollectForRole ? (
           <small>Your role does not permit manual owned-analytics collection.</small>

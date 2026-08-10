@@ -14,8 +14,16 @@ class Base(DeclarativeBase):
     pass
 
 
+def normalize_database_url(url: str) -> str:
+    """Use the installed psycopg v3 driver for provider-issued PostgreSQL URLs."""
+    if url.startswith("postgresql://"):
+        return f"postgresql+psycopg://{url.removeprefix('postgresql://')}"
+    return url
+
+
 class Database:
     def __init__(self, url: str) -> None:
+        url = normalize_database_url(url)
         self.url = url
         engine_kwargs: dict[str, Any] = {"pool_pre_ping": True}
         if url.startswith("sqlite"):

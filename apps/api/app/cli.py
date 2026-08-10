@@ -15,7 +15,7 @@ from app.config import get_settings
 from app.db import Database
 from app.enums import PriorityTier, Provenance, Role
 from app.errors import AppError
-from app.models import Channel, Organization, User
+from app.models import AuditLog, Channel, Organization, User
 from app.security import hash_password, verify_password
 from app.seed import seed_database
 from app.services.collection import collect_channel
@@ -52,6 +52,18 @@ def _parser() -> argparse.ArgumentParser:
         default=Role.ADMINISTRATOR.value,
         help="Create an organization administrator or explicit platform owner.",
     )
+    reviewer = commands.add_parser(
+        "create-reviewer",
+        help="Create a least-privilege reviewer account with an interactive password prompt.",
+    )
+    reviewer.add_argument("--email", required=True)
+    reviewer.add_argument("--name", default="YouTube Compliance Reviewer")
+    reviewer.add_argument("--organization-slug", default="gourmet-news-network")
+    deactivate_reviewer = commands.add_parser(
+        "deactivate-reviewer",
+        help="Deactivate a viewer account and revoke all of its sessions.",
+    )
+    deactivate_reviewer.add_argument("--email", required=True)
     reset_password = commands.add_parser(
         "reset-password",
         help="Reset a local user's password interactively and revoke existing sessions.",
@@ -119,17 +131,54 @@ def _create_admin(
         normalized_email = email.strip().lower()
         if session.scalar(select(User.id).where(User.email == normalized_email)):
             raise SystemExit("That sign-in email is already in use.")
+        user = User(
+            organization_id=organization.id,
+            name=name.strip(),
+            email=normalized_email,
+            password_hash=hash_password(password),
+            role=role,
+        )
+        session.add(user)
+        session.flush()
         session.add(
-            User(
+            AuditLog(
                 organization_id=organization.id,
-                name=name.strip(),
-                email=normalized_email,
-                password_hash=hash_password(password),
-                role=role,
+                actor_user_id=None,
+                action="cli.user.create",
+                object_type="user",
+                object_id=user.id,
+                details={"role": role.value, "interactive_password": True},
+                correlation_id="cli-account-provisioning",
             )
         )
         session.commit()
-    print(f"Created administrator {normalized_email}.")
+    print(f"Created {role.value} account {normalized_email}.")
+
+
+def _deactivate_reviewer(database: Database, *, email: str) -> None:
+    normalized_email = email.strip().lower()
+    with database.session() as session:
+        user = session.scalar(select(User).where(User.email == normalized_email))
+        if user is None:
+            raise SystemExit(f"User '{normalized_email}' was not found.")
+        if user.role != Role.VIEWER:
+            raise SystemExit("The reviewer command can deactivate only viewer accounts.")
+        if user.is_active:
+            user.is_active = False
+            user.session_version += 1
+            session.add(
+                AuditLog(
+                    organization_id=user.organization_id,
+                    actor_user_id=None,
+                    action="cli.reviewer.deactivate",
+                    object_type="user",
+                    object_id=user.id,
+                    details={"sessions_revoked": True},
+                    correlation_id="cli-account-provisioning",
+                )
+            )
+            session.commit()
+    print(f"Deactivated reviewer {normalized_email}; existing sessions were revoked.")
 
 
 def _reset_password(database: Database, *, email: str) -> None:
@@ -245,6 +294,18 @@ def main(argv: Sequence[str] | None = None) -> None:
             organization_slug=arguments.organization_slug,
             role=Role(arguments.role),
         )
+        return
+    if arguments.command == "create-reviewer":
+        _create_admin(
+            database,
+            email=arguments.email,
+            name=arguments.name,
+            organization_slug=arguments.organization_slug,
+            role=Role.VIEWER,
+        )
+        return
+    if arguments.command == "deactivate-reviewer":
+        _deactivate_reviewer(database, email=arguments.email)
         return
     if arguments.command == "reset-password":
         _reset_password(database, email=arguments.email)

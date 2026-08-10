@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { safeReturnPath } from "@/lib/navigation";
 
-const publicPaths = ["/login", "/legal/terms", "/legal/privacy"];
+const publicPaths = ["/login", "/privacy", "/terms", "/legal/terms", "/legal/privacy"];
 
 function contentSecurityPolicy(nonce: string): string {
   const development = process.env.NODE_ENV === "development";
@@ -39,6 +39,23 @@ export function proxy(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("content-security-policy", csp);
+  const configuredPublicUrl = process.env.PUBLIC_APP_URL;
+  if (process.env.APP_ENV === "production" && configuredPublicUrl) {
+    const expectedHost = new URL(configuredPublicUrl).host;
+    if (request.headers.get("host") !== expectedHost) {
+      const response = NextResponse.json(
+        { error: { code: "untrusted_host", message: "The requested host is not allowed." } },
+        { status: 421 }
+      );
+      response.headers.set("content-security-policy", csp);
+      return response;
+    }
+  }
+  if (pathname === "/api" || pathname.startsWith("/api/")) {
+    const response = NextResponse.next({ request: { headers: requestHeaders } });
+    response.headers.set("content-security-policy", csp);
+    return response;
+  }
   const isPublic = publicPaths.some(
     (path) => pathname === path || pathname.startsWith(`${path}/`)
   );
@@ -64,5 +81,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|robots.txt).*)"]
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|robots.txt).*)"]
 };

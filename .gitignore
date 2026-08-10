@@ -4,6 +4,12 @@
 !.env.example
 *.pem
 *.key
+*.crt
+*.cer
+*.p12
+*.pfx
+*.jks
+.secrets/
 
 # JavaScript
 node_modules/
@@ -29,6 +35,11 @@ venv/
 data/
 reports/
 backups/
+logs/
+tmp/
+temp/
+*.log
+*.sqlite
 *.sqlite3
 *.db
 celerybeat-schedule*
@@ -42,4 +53,3 @@ Thumbs.db
 # Generated
 playwright-report/
 test-results/
-
