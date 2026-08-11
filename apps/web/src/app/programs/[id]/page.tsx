@@ -18,11 +18,13 @@ import { Notice, PageHeader, ResourceBoundary, Section } from "@/components/ui";
 import { apiGet, collectionFromPayload } from "@/lib/api";
 import type {
   ApiCollection,
+  AppSettings,
   ChannelSummary,
   Program,
   ProgramMatchRule,
   UploadClassificationRule
 } from "@/lib/types";
+import { youtubeDerivedAnalyticsApproved } from "@/lib/youtube-policy";
 
 export const metadata: Metadata = { title: "Edit Program" };
 
@@ -32,17 +34,20 @@ export default async function EditProgramPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const settingsResult = await apiGet<AppSettings>("/settings");
+  const derivedEnabled =
+    settingsResult.ok && youtubeDerivedAnalyticsApproved(settingsResult.data);
   const [programResult, channelResult, matchRulesResult, classificationRulesResult] = await Promise.all([
     apiGet<Program>(`/programs/${encodeURIComponent(id)}`),
     apiGet<ApiCollection<ChannelSummary> | ChannelSummary[]>("/channels", {
       limit: 200
     }),
-    apiGet<ProgramMatchRule[]>(
+    derivedEnabled ? apiGet<ProgramMatchRule[]>(
       `/programs/${encodeURIComponent(id)}/match-rules`
-    ),
-    apiGet<UploadClassificationRule[]>(
+    ) : Promise.resolve({ ok: true as const, data: [] }),
+    derivedEnabled ? apiGet<UploadClassificationRule[]>(
       `/programs/${encodeURIComponent(id)}/upload-classification-rules`
-    )
+    ) : Promise.resolve({ ok: true as const, data: [] })
   ]);
 
   return (
@@ -57,7 +62,7 @@ export default async function EditProgramPage({
           </Link>
         }
       />
-      <Section
+      {derivedEnabled ? <Section
         title="Registry entry"
         description="Schedule periods on the same broadcast day cannot overlap. Preserve the prior period and add a new effective range when a slot changes."
       >
@@ -74,8 +79,8 @@ export default async function EditProgramPage({
             </ResourceBoundary>
           )}
         </ResourceBoundary>
-      </Section>
-      <Section
+      </Section> : null}
+      {derivedEnabled ? <Section
         title="Approved deterministic match rules"
         description="These channel-scoped rules run after official playlist membership and exact aliases. Adding or removing a rule re-evaluates affected videos without overriding manual corrections."
       >
@@ -113,7 +118,7 @@ export default async function EditProgramPage({
             The registry entry is still editable, but its match rules could not be loaded.
           </Notice>
         )}
-      </Section>
+      </Section> : null}
       <Section
         title="Approved clip and full-program rules"
         description="Only approved playlist or title rules auto-classify uploads. Alias shape, upload timing, and duration remain supporting evidence and cannot classify a video by themselves."

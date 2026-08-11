@@ -756,6 +756,7 @@ function adaptToday(value: unknown): TodayDashboard {
   const staleChannels = number(freshnessSource.stale_channel_count);
   return {
     data_mode: text(source.data_mode) as TodayDashboard["data_mode"],
+    derived_analytics_enabled: boolean(source.derived_analytics_enabled) ?? false,
     fixture_version: text(source.fixture_version) ?? null,
     generated_at: text(source.generated_at) ?? text(window.end) ?? null,
     report_window: {
@@ -778,6 +779,7 @@ function adaptToday(value: unknown): TodayDashboard {
           : `${staleChannels} monitored channels are stale.`
     },
     quota_state: text(source.quota_state) as TodayDashboard["quota_state"],
+    recent_uploads: list(source.recent_uploads).map(adaptVideo),
     top_developments: list(source.top_developments).map(adaptDevelopment),
     opportunities: list(source.opportunities).map(adaptOpportunity),
     recommended_actions: list(source.recommended_actions).map(adaptRecommendation),

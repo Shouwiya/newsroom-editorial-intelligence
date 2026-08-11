@@ -268,8 +268,18 @@ def test_recurring_candidates_require_explicit_approve_or_ignore(
     harness: AppHarness,
 ) -> None:
     seeded = _seed_registry_users(harness)
-    now = datetime.now(UTC)
+    now = datetime.now(UTC).replace(minute=5, second=0, microsecond=0)
+    harness.settings.youtube_derived_analytics_external_approval = True
+    harness.settings.advanced_derived_metrics = True
+    harness.settings.policy_amendment_accepted_at = now
     with harness.session() as session:
+        session.add(
+            AppSetting(
+                organization_id=seeded["organization_id"],
+                key="policy_amendment_accepted_at",
+                value=now.isoformat(),
+            )
+        )
         for index, title in enumerate(
             [
                 "Morning Brief | Budget update",

@@ -8,7 +8,12 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import and_, or_, select
 
-from app.api.dependencies import DbSession, RequestSettings, record_audit
+from app.api.dependencies import (
+    DbSession,
+    RequestSettings,
+    record_audit,
+    require_approved_youtube_derivation,
+)
 from app.enums import AlertSeverity, Role
 from app.errors import AppError, NotFoundError
 from app.models import Alert, Channel, User, Video
@@ -18,7 +23,11 @@ from app.schemas import AlertAction, AlertCreate
 from app.security import CurrentUser, require_csrf, require_minimum_role
 from app.services.alert_cooldown import lock_alert_fingerprint
 
-router = APIRouter(prefix="/alerts", tags=["alerts"])
+router = APIRouter(
+    prefix="/alerts",
+    tags=["alerts"],
+    dependencies=[Depends(require_approved_youtube_derivation)],
+)
 
 AlertStatus = Literal["active", "acknowledged", "resolved"]
 

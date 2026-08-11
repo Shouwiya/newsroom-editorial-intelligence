@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { apiGet, collectionFromPayload } from "@/lib/api";
-import type { ApiCollection, Recommendation } from "@/lib/types";
+import type { ApiCollection, AppSettings, Recommendation } from "@/lib/types";
+import { youtubeDerivedAnalyticsApproved } from "@/lib/youtube-policy";
 import { RecommendationList } from "@/components/data-views";
 import { AssignmentForm, PublishedVideoLinkForm } from "@/components/forms";
-import { DataScope, PageHeader, ResourceBoundary, Section } from "@/components/ui";
+import { DataScope, Notice, PageHeader, ResourceBoundary, Section } from "@/components/ui";
 import { linkRecommendationVideo, mutateRecommendation } from "@/app/_mutations";
 
 export const metadata: Metadata = { title: "Editorial action board" };
@@ -18,6 +19,17 @@ const stages = [
 ] as const;
 
 export default async function ActionBoardPage() {
+  const settingsResult = await apiGet<AppSettings>("/settings");
+  if (!settingsResult.ok || !youtubeDerivedAnalyticsApproved(settingsResult.data)) {
+    return (
+      <>
+        <PageHeader eyebrow="Policy-controlled analytics" title="Editorial action board" />
+        <Notice tone="neutral" title="Unavailable before external YouTube approval">
+          Recommendation-derived actions remain disabled.
+        </Notice>
+      </>
+    );
+  }
   const result = await apiGet<ApiCollection<Recommendation> | Recommendation[]>(
     "/recommendations",
     { workflow: "active", limit: 200 }

@@ -20,7 +20,7 @@ from app.pagination import (
     encode_cursor,
     encode_offset_cursor,
 )
-from app.presentation import present_channel, present_video
+from app.presentation import present_video
 from app.schemas import (
     ChannelCreate,
     ChannelPublic,
@@ -39,7 +39,7 @@ from app.services.bounded_presentation import (
     CHANNEL_LIST_VIDEO_SAMPLE_LIMIT,
     present_channels_bounded,
 )
-from app.services.collection import get_channel_for_org
+from app.services.collection import get_channel_for_org, organization_live_derivation_allowed
 from app.services.manual_refresh import request_manual_refresh
 
 router = APIRouter(prefix="/channels", tags=["channels"])
@@ -56,13 +56,19 @@ def _present_channel_detail(
     channel: Channel,
     settings: RequestSettings,
 ) -> dict[str, Any]:
-    item = present_channel(db, channel, settings)
-    item["analysis_scope"] = {
-        "video_sample_limit": CHANNEL_DETAIL_VIDEO_SUMMARY_LIMIT,
-        "limitation": (
-            "Channel-derived summary fields use at most the 1,000 most recent stored videos."
-        ),
-    }
+    item = present_channels_bounded(
+        db,
+        [channel],
+        settings,
+        video_limit=CHANNEL_DETAIL_VIDEO_SUMMARY_LIMIT,
+    )[channel.id]
+    if item.get("derived_analytics_enabled", True):
+        item["analysis_scope"] = {
+            "video_sample_limit": CHANNEL_DETAIL_VIDEO_SUMMARY_LIMIT,
+            "limitation": (
+                "Channel-derived summary fields use at most the 1,000 most recent stored videos."
+            ),
+        }
     return item
 
 
@@ -95,6 +101,18 @@ def list_channels(
     cursor: str | None = None,
     limit: int = Query(default=50, ge=1, le=200),
 ) -> dict[str, Any]:
+    live_youtube_allowed = organization_live_derivation_allowed(
+        db,
+        organization_id=user.organization_id,
+        provenance=Provenance.YOUTUBE_PUBLIC,
+        settings=settings,
+    )
+    if momentum is not None and not live_youtube_allowed:
+        raise AppError(
+            "youtube_derived_filter_not_approved",
+            "Momentum filtering is unavailable before external approval.",
+            status_code=409,
+        )
     statement = select(Channel).where(Channel.organization_id == user.organization_id)
     effective_kind = kind or scope
     if effective_kind is not None:
@@ -267,34 +285,43 @@ def get_channel(
     presented = [
         present_video(db, video, request.app.state.settings, channel=channel) for video in videos
     ]
-    data.update(
-        {
-            "upload_cadence": [
-                {
-                    "label": "Collection interval",
-                    "value": channel.collection_frequency_minutes,
-                    "unit": "minutes",
-                    "provenance": {
-                        "source": "Manual Editorial Input",
-                        "definition": "Configured collection interval.",
-                    },
-                }
-            ],
-            "performance_timeline": [],
-            "recurring_topics": [],
-            "title_patterns": [],
-            "thumbnail_patterns": [],
-            "strong_publication_windows": [],
-            "recent_winners": presented[:5],
-            "recent_losers": list(reversed(presented[-5:])),
-            "gnn_comparison": [],
-            "limitations": [
-                "Configured monitored set; not all of YouTube.",
-                "Competitor CTR, retention, and watch time are unavailable.",
-                "Channel-derived summary fields use at most 1,000 recent stored videos.",
-            ],
-        }
-    )
+    raw_limitations = [
+        "Configured monitored set; not all of YouTube.",
+        "Competitor CTR, retention, and watch time are unavailable.",
+    ]
+    raw_details = {
+        "upload_cadence": [
+            {
+                "label": "Collection interval",
+                "value": channel.collection_frequency_minutes,
+                "unit": "minutes",
+                "provenance": {
+                    "source": "Manual Editorial Input",
+                    "definition": "Configured collection interval.",
+                },
+            }
+        ],
+        "recent_uploads": presented,
+        "limitations": raw_limitations,
+    }
+    data.update(raw_details)
+    if data.get("derived_analytics_enabled", True):
+        data.update(
+            {
+                "performance_timeline": [],
+                "recurring_topics": [],
+                "title_patterns": [],
+                "thumbnail_patterns": [],
+                "strong_publication_windows": [],
+                "recent_winners": presented[:5],
+                "recent_losers": list(reversed(presented[-5:])),
+                "gnn_comparison": [],
+                "limitations": [
+                    *raw_limitations,
+                    "Channel-derived summary fields use at most 1,000 recent stored videos.",
+                ],
+            }
+        )
     return data
 
 

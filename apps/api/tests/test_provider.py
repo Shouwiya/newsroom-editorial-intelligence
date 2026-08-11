@@ -96,6 +96,7 @@ def test_official_provider_uses_playlist_and_batched_video_endpoints(
                     api_key="test-key",
                     quota=quota,
                     client=client,
+                    derived_analytics_approved=True,
                 )
                 batch = await provider.collect(
                     youtube_channel_id="UC_OFFICIAL",
@@ -547,6 +548,7 @@ def test_official_provider_classifies_completed_livestream_and_preserves_live_de
                     api_key="test-key",
                     quota=quota,
                     client=client,
+                    derived_analytics_approved=True,
                 )
                 batch = await provider.collect(
                     youtube_channel_id="UC_LIVE",
@@ -559,8 +561,6 @@ def test_official_provider_classifies_completed_livestream_and_preserves_live_de
         assert video.live_status == "completed"
         assert video.event_type_review_required is True
         assert video.raw_audit["format_classification"]["format"] == ("completed_live_event")
-        assert video.raw_audit["live_streaming_details"]["actualEndTime"] == (
-            "2026-07-30T15:01:00Z"
-        )
+        assert video.raw_audit["youtube_lifecycle"]["actualEndTime"] == ("2026-07-30T15:01:00Z")
 
     asyncio.run(run())

@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from app.enums import AvailabilityStatus, EventState, JobStatus, Provenance, Role
 from app.local_worker import run_local_worker_cycle
 from app.models import (
+    AppSetting,
     Channel,
     CollectionJob,
     DerivedVideoMetric,
@@ -276,7 +277,7 @@ def test_repeat_collection_normalizes_sqlite_snapshot_timezones(
         )
         assert second.status.value == "succeeded"
         assert session.scalar(select(func.count(VideoStatisticSnapshot.id))) == 2
-        assert session.scalar(select(func.count(DerivedVideoMetric.id))) == 2
+        assert session.scalar(select(func.count(DerivedVideoMetric.id))) == 0
 
 
 def test_manual_import_cannot_reclassify_or_derive_from_public_observations(
@@ -494,8 +495,18 @@ def test_public_refresh_scheduler_prioritizes_classification_backfill(
     harness: AppHarness,
 ) -> None:
     now = datetime(2026, 7, 31, 8, tzinfo=UTC)
+    harness.settings.youtube_derived_analytics_external_approval = True
+    harness.settings.advanced_derived_metrics = True
+    harness.settings.policy_amendment_accepted_at = now
     with harness.session() as session:
         organization = create_organization(session, slug="classification-backfill")
+        session.add(
+            AppSetting(
+                organization_id=organization.id,
+                key="policy_amendment_accepted_at",
+                value=now.isoformat(),
+            )
+        )
         channel = Channel(
             organization_id=organization.id,
             youtube_channel_id="UC_CLASSIFICATION_BACKFILL",

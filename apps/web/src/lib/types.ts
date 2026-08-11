@@ -117,6 +117,8 @@ export interface TodayDashboard {
   topic_saturation?: Topic[];
   alerts?: Alert[];
   recent_outcomes?: OutcomeSummary[];
+  derived_analytics_enabled?: boolean;
+  recent_uploads?: Video[];
 }
 
 export interface ChannelSummary {
@@ -139,6 +141,10 @@ export interface ChannelSummary {
   momentum?: MomentumState | string | null;
   freshness?: Freshness | null;
   best_video?: Pick<Video, "id" | "title" | "thumbnail_url"> | null;
+  subscriber_count?: number | null;
+  total_view_count?: number | null;
+  total_video_count?: number | null;
+  derived_analytics_enabled?: boolean;
 }
 
 export interface ChannelDetail extends ChannelSummary {
@@ -632,6 +638,8 @@ export interface StoredReportVideo {
   youtube_video_id: string;
   youtube_url: string;
   title: string;
+  description?: string | null;
+  thumbnail_url?: string | null;
   channel_id: Identifier;
   channel_name: string;
   program_id?: Identifier | null;
@@ -640,22 +648,29 @@ export interface StoredReportVideo {
   current_views?: number | null;
   current_likes?: number | null;
   current_comments?: number | null;
-  selected_checkpoint: string;
+  selected_checkpoint?: string;
   selected_views?: number | null;
-  selected_checkpoint_status: string;
+  selected_checkpoint_status?: string;
   views_gained_6h?: number | null;
   views_gained_6h_status?: string | null;
   views_gained_24h?: number | null;
   views_gained_24h_status?: string | null;
   last_refreshed_at?: string | null;
   freshness_status: string;
-  upload_classification: string;
-  video_type: string;
+  upload_classification?: string;
+  video_type?: string;
   event_state: string;
   availability_status: string;
   mapping_method?: string | null;
   mapping_confidence?: number | null;
-  mapping_review_status: string;
+  mapping_review_status?: string;
+  duration_seconds?: number | null;
+  observation_count?: number | null;
+  live_broadcast_content?: string | null;
+  live_status?: string | null;
+  scheduled_start_time?: string | null;
+  actual_start_time?: string | null;
+  actual_end_time?: string | null;
 }
 
 export interface StoredReportProgramGroup {
@@ -694,6 +709,7 @@ export interface ReportDetail extends ReportSummary {
   recipients?: string[];
   report_mode?: string | null;
   basic_reporting?: boolean;
+  raw_only_reporting?: boolean;
   data_cutoff?: string | null;
   configuration?: {
     report_type?: string;

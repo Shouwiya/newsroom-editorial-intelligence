@@ -167,6 +167,7 @@ def test_live_derivation_requires_runtime_and_organization_gates(
         demo_mode=False,
         secret_key="test-secret-key-that-is-longer-than-32-characters",
         cors_origins=["http://testserver"],
+        youtube_derived_analytics_external_approval=True,
         advanced_derived_metrics=True,
         policy_amendment_accepted_at=datetime.now(UTC),
     )
@@ -180,7 +181,7 @@ def test_live_derivation_requires_runtime_and_organization_gates(
             provenance=Provenance.YOUTUBE_PUBLIC,
             settings=enabled_settings,
         )
-        assert organization_live_derivation_allowed(
+        assert not organization_live_derivation_allowed(
             session,
             organization_id=organization.id,
             provenance=Provenance.DEMO,
@@ -199,6 +200,12 @@ def test_live_derivation_requires_runtime_and_organization_gates(
             session,
             organization_id=organization.id,
             provenance=Provenance.YOUTUBE_PUBLIC,
+            settings=enabled_settings,
+        )
+        assert organization_live_derivation_allowed(
+            session,
+            organization_id=organization.id,
+            provenance=Provenance.DEMO,
             settings=enabled_settings,
         )
 

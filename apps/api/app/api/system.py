@@ -10,7 +10,12 @@ import jwt
 from fastapi import APIRouter, Cookie, Depends, Query, Request, Response
 from sqlalchemy import func, select
 
-from app.api.dependencies import DbSession, RequestSettings, record_audit
+from app.api.dependencies import (
+    DbSession,
+    RequestSettings,
+    record_audit,
+    require_approved_youtube_derivation,
+)
 from app.enums import Role
 from app.errors import AppError, CredentialRequiredError, NotFoundError
 from app.models import (
@@ -56,7 +61,11 @@ from app.services.system import (
 router = APIRouter(tags=["system"])
 system_router = APIRouter(prefix="/system", tags=["system"])
 settings_router = APIRouter(prefix="/settings", tags=["settings"])
-models_router = APIRouter(prefix="/models", tags=["model registry"])
+models_router = APIRouter(
+    prefix="/models",
+    tags=["model registry"],
+    dependencies=[Depends(require_approved_youtube_derivation)],
+)
 oauth_router = APIRouter(prefix="/oauth/youtube", tags=["owned YouTube analytics"])
 
 

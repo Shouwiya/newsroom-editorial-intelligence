@@ -19,11 +19,11 @@ test.describe("isolated synthetic operational flow", () => {
     "Operational mutations require the managed synthetic runtime or an explicitly disposable target."
   );
 
-  test("authenticated dashboard exposes synthetic editorial data", async ({ page }) => {
+  test("authenticated dashboard exposes raw synthetic source data", async ({ page }) => {
     await signIn(page);
 
     await expect(page.getByRole("status").filter({ hasText: "Synthetic demo" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Three developments to understand" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Recent monitored uploads" })).toBeVisible();
     await expect(page.getByText("[SYNTHETIC]", { exact: false }).first()).toBeVisible();
 
     await page.goto("/videos");
@@ -34,18 +34,20 @@ test.describe("isolated synthetic operational flow", () => {
     await expect(page.getByText("[SYNTHETIC]", { exact: false }).first()).toBeVisible();
 
     await page.goto("/competitors");
-    await expect(page.getByRole("heading", { name: "Competitor scoreboard", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Monitored competitors", level: 1 })).toBeVisible();
     await expect(
-      page.getByRole("region", { name: "Competitor scoreboard" }).getByRole("table")
+      page.getByRole("region", { name: "Monitored channel metadata" }).getByRole("table")
     ).toBeVisible();
     await expect(page.getByRole("link", { name: /Demo Newsroom/i }).first()).toBeVisible();
   });
 
-  test("video explorer keeps filters, sorting, comparison, and help in the URL-driven view", async ({
+  test("video explorer keeps raw filters and removes derived controls", async ({
     page
   }) => {
     await signIn(page);
-    await page.goto("/videos?window=48h&sort=-views&limit=25");
+    await page.goto(
+      "/videos?window=48h&sort=-views&limit=25&format=standard&compare=1&topic=budget&event_type=short"
+    );
 
     await expect(
       page.getByRole("combobox", { name: "Published within" })
@@ -63,10 +65,8 @@ test.describe("isolated synthetic operational flow", () => {
         .getByText(/Views are public lifetime totals.*stored observations/i)
     ).toBeVisible();
     await expect(
-      page.getByRole("option", {
-        name: "Recent velocity — highest first"
-      })
-    ).not.toHaveAttribute("disabled", "");
+      page.getByRole("option", { name: "Recent velocity — highest first" })
+    ).toHaveCount(0);
     await page.getByRole("button", { name: /More filters/ }).click();
 
     const viewsHeader = page.getByRole("columnheader", { name: /^Current views/ });
@@ -96,10 +96,16 @@ test.describe("isolated synthetic operational flow", () => {
     await expect(firstChannel).toBeVisible();
     await firstChannel.check();
     await page.locator(".channel-picker > summary").click();
-    await page.getByRole("radio", { name: "Standard" }).check();
+    await expect(page.getByRole("radio", { name: "Standard" })).toHaveCount(0);
+    await expect(page.getByRole("checkbox", { name: "Compare formats" })).toHaveCount(0);
+    await expect(page.getByRole("combobox", { name: "Event type" })).toHaveCount(0);
+    await expect(page.getByRole("combobox", { name: "Event state" })).toBeVisible();
     await page.getByRole("button", { name: "Apply" }).click();
     await expect(page).toHaveURL(/(?:\?|&)channels=[^&]+/);
-    await expect(page).toHaveURL(/(?:\?|&)format=standard(?:&|$)/);
+    await expect(page).not.toHaveURL(/(?:\?|&)format=/);
+    await expect(page).not.toHaveURL(/(?:\?|&)compare=/);
+    await expect(page).not.toHaveURL(/(?:\?|&)topic=/);
+    await expect(page).not.toHaveURL(/(?:\?|&)event_type=/);
     await expect(
       page.getByRole("combobox", { name: "Published within" })
     ).toHaveValue("48h");
@@ -107,80 +113,29 @@ test.describe("isolated synthetic operational flow", () => {
       "views"
     );
 
-    await page.getByText("Compare formats", { exact: true }).click();
-    await expect(
-      page.getByRole("checkbox", { name: "Compare formats" })
-    ).toBeChecked();
-    await page.getByRole("button", { name: "Apply" }).click();
-    await expect(page).toHaveURL(/(?:\?|&)compare=1(?:&|$)/);
-    await expect(
-      page.getByRole("heading", { name: "Standard", exact: true })
-    ).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Livestream", exact: true })
-    ).toBeVisible();
     await expect(page.getByRole("button", { name: "Previous" }).first()).toBeDisabled();
     await expect(page.getByText(/Page 1 of \d+/).first()).toBeVisible();
     await expect(page.getByRole("button", { name: "Next" }).first()).toBeDisabled();
   });
 
-  test("editor can generate, inspect evidence for, and accept a recommendation", async ({
+  test("derived intelligence routes remain unavailable before approval", async ({
     page
   }) => {
     await signIn(page);
     await page.goto("/recommendations");
 
-    await page.getByLabel("Topic").fill("budget");
-    await page
-      .getByLabel("Verified facts")
-      .fill("The E2E synthetic bulletin contains no real-world claims.");
-    await page
-      .getByLabel("Editorial angle")
-      .fill("Demonstrate a bounded, evidence-first newsroom review.");
-    await page.getByRole("button", { name: "Build evidence-backed directions" }).click();
     await expect(
-      page
-        .getByRole("status")
-        .filter({ hasText: "Evidence-based directions generated" })
+      page.getByText("Unavailable before external YouTube approval")
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Build evidence-backed directions" })).toHaveCount(0);
+
+    await page.goto("/topics");
+    await expect(
+      page.getByText("Unavailable before external YouTube approval")
     ).toBeVisible();
 
-    await page.reload();
-    const recommendation = page
-      .locator("article.recommendation")
-      .filter({
-        has: page.getByRole("heading", {
-          level: 3,
-          name: /^Budget recommendation$/i
-        })
-      })
-      .filter({ has: page.getByRole("button", { name: "Accept" }) })
-      .first();
-
-    await expect(recommendation).toBeVisible();
-    await recommendation.getByText(/Inspect evidence \(\d+\)/).click();
-    await expect(
-      recommendation.getByText("Source: Synthetic Demo Data").first()
-    ).toBeVisible();
-
-    const acceptResponse = page.waitForResponse(
-      (response) =>
-        response.request().method() === "POST" &&
-        new URL(response.url()).pathname === "/recommendations"
-    );
-    await recommendation.getByRole("button", { name: "Accept" }).click();
-    expect((await acceptResponse).status()).toBeLessThan(400);
-    await page.reload();
-    const acceptedRecommendation = page
-      .locator("article.recommendation")
-      .filter({
-        has: page.getByRole("heading", {
-          level: 3,
-          name: /^Budget recommendation$/i
-        })
-      })
-      .first();
-    await expect(acceptedRecommendation.getByText(/^Accepted$/i)).toBeVisible();
-    await expect(acceptedRecommendation.getByRole("button", { name: "Accept" })).toHaveCount(0);
+    await page.goto("/reviews");
+    await expect(page.getByText("No automated inference is available")).toBeVisible();
   });
 
   test("analyst can generate and view an auditable report", async ({ page }) => {
@@ -205,20 +160,21 @@ test.describe("isolated synthetic operational flow", () => {
 
     await expect(
       page.getByRole("heading", {
-        name: "Newsroom 48 Hour Intelligence Report",
+        name: "Newsroom 48 Hour Raw Report",
         level: 1
       })
     ).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByText("Basic report available from stored data")).toBeVisible();
+    await expect(page.getByText("Pre-approval raw-only report")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Report summary" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Programs and broadcast slots" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Raw monitored uploads" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Methodology and limitations" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Underlying CSV" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Why the winners won" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Programs and broadcast slots" })).toHaveCount(0);
 
     await page.getByRole("link", { name: "Print view" }).click();
     await expect(
-      page.getByText("Synthetic data — not for editorial use", { exact: true })
+      page.getByText("Pre-approval raw-only report")
     ).toBeVisible();
   });
 

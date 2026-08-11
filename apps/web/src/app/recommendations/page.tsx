@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { apiGet, collectionFromPayload } from "@/lib/api";
-import type { ApiCollection, Recommendation } from "@/lib/types";
+import type { ApiCollection, AppSettings, Recommendation } from "@/lib/types";
+import { youtubeDerivedAnalyticsApproved } from "@/lib/youtube-policy";
 import { getSearchValue, queryFromSearchParams } from "@/lib/format";
 import { RecommendationList } from "@/components/data-views";
 import {
@@ -41,6 +42,17 @@ export default async function RecommendationsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
+  const settingsResult = await apiGet<AppSettings>("/settings");
+  if (!settingsResult.ok || !youtubeDerivedAnalyticsApproved(settingsResult.data)) {
+    return (
+      <>
+        <PageHeader eyebrow="Policy-controlled analytics" title="Recommendation lab" />
+        <Notice tone="neutral" title="Unavailable before external YouTube approval">
+          Derived recommendations remain disabled.
+        </Notice>
+      </>
+    );
+  }
   const query = queryFromSearchParams(params, allowedQuery);
   const mutation = getSearchValue(params, "mutation");
   const result = await apiGet<ApiCollection<Recommendation> | Recommendation[]>(

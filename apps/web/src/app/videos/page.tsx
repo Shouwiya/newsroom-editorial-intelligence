@@ -16,6 +16,7 @@ import type {
   ChannelSummary,
   Video
 } from "@/lib/types";
+import { youtubeDerivedAnalyticsApproved } from "@/lib/youtube-policy";
 import {
   DERIVED_SORT_FIELDS,
   DEFAULT_VIDEO_SORT,
@@ -330,9 +331,7 @@ export default async function VideosPage({
     ? collectionFromPayload(channelsResult.data).items
     : [];
   const settingsDerivedFallback =
-    settingsResult.ok &&
-    settingsResult.data.compliance?.runtime_policy_authorized === true &&
-    settingsResult.data.compliance?.advanced_derived_metrics_enabled === true;
+    settingsResult.ok && youtubeDerivedAnalyticsApproved(settingsResult.data);
 
   const selectedChannels = selectedChannelIds(params);
   const defaultActiveChannels = channels
@@ -344,11 +343,14 @@ export default async function VideosPage({
   const window = normalizeVideoWindow(requestedWindow, DEFAULT_VIDEO_WINDOW);
   const publishedFrom = getSearchValue(params, "published_from");
   const publishedTo = getSearchValue(params, "published_to");
-  const format = getSearchValue(params, "format");
-  const eventType = getSearchValue(params, "event_type");
+  const format = settingsDerivedFallback ? getSearchValue(params, "format") : "";
+  const eventType = settingsDerivedFallback ? getSearchValue(params, "event_type") : "";
   const eventState = getSearchValue(params, "event_state");
-  const eventTypeSource = getSearchValue(params, "event_type_source");
-  const compareFormats = getSearchValue(params, "compare") === "1";
+  const eventTypeSource = settingsDerivedFallback
+    ? getSearchValue(params, "event_type_source")
+    : "";
+  const compareFormats =
+    settingsDerivedFallback && getSearchValue(params, "compare") === "1";
   const limit = pageSize(params);
   const preferredSort = Object.hasOwn(params, "sort")
     ? getSearchValue(params, "sort")
@@ -361,7 +363,7 @@ export default async function VideosPage({
 
   const filterQueryWithoutSort: Record<string, string> = {};
   const search = getSearchValue(params, "q");
-  const topic = getSearchValue(params, "topic");
+  const topic = settingsDerivedFallback ? getSearchValue(params, "topic") : "";
   if (search) filterQueryWithoutSort.q = search;
   if (topic) filterQueryWithoutSort.topic = topic;
   const queriedChannels = selectedChannels.length

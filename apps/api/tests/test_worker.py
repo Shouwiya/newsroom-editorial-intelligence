@@ -36,6 +36,29 @@ from app.models import (
 from .conftest import AppHarness, create_user, login
 
 
+def _approve_youtube_derivation(
+    harness: AppHarness,
+    *,
+    organization_ids: list[int],
+) -> None:
+    approved_at = datetime.now(UTC)
+    harness.settings.youtube_derived_analytics_external_approval = True
+    harness.settings.advanced_derived_metrics = True
+    harness.settings.policy_amendment_accepted_at = approved_at
+    with harness.session() as session:
+        session.add_all(
+            [
+                AppSetting(
+                    organization_id=organization_id,
+                    key="policy_amendment_accepted_at",
+                    value=approved_at.isoformat(),
+                )
+                for organization_id in organization_ids
+            ]
+        )
+        session.commit()
+
+
 def test_outcome_windows_require_nearby_valid_snapshots_and_preserve_estimation(
     harness: AppHarness,
     monkeypatch: MonkeyPatch,
@@ -131,6 +154,9 @@ def test_outcome_windows_require_nearby_valid_snapshots_and_preserve_estimation(
         )
         session.commit()
         recommendation_id = recommendation.id
+        organization_id = organization.id
+
+    _approve_youtube_derivation(harness, organization_ids=[organization_id])
 
     monkeypatch.setattr(worker, "_database", lambda: harness.database)
     monkeypatch.setattr(worker, "settings", harness.settings)
@@ -181,6 +207,8 @@ def test_quota_alerts_cover_every_tenant_with_scoped_cooldowns(
             )
         )
         session.commit()
+
+    _approve_youtube_derivation(harness, organization_ids=organization_ids)
 
     monkeypatch.setattr(worker, "_database", lambda: harness.database)
     monkeypatch.setattr(worker, "settings", harness.settings)

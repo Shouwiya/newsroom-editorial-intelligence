@@ -86,6 +86,8 @@ def latest_visible_metric(
             source = Provenance(source_value) if isinstance(source_value, str) else video.provenance
         except (TypeError, ValueError):
             source = video.provenance
+        if source != video.provenance:
+            continue
         if organization_live_derivation_allowed(
             session,
             organization_id=organization_id,
@@ -252,7 +254,7 @@ def present_video(
         if snapshot
         else video.provenance.value
     )
-    return {
+    presented = {
         "id": video.id,
         "youtube_video_id": video.youtube_video_id,
         "title": video.title,
@@ -289,36 +291,14 @@ def present_video(
         "last_successfully_refreshed_at": (
             ensure_utc(snapshot.observed_at).isoformat() if snapshot else None
         ),
-        "recent_velocity": metric.recent_view_velocity if metric else None,
-        "acceleration": metric.view_acceleration if metric else None,
-        "relative_performance": (metric.actual_vs_expected_ratio if metric else None),
-        "performance_percentile": (metric.performance_percentile if metric else None),
-        "momentum": (metric.momentum_status.value if metric else "insufficient_data"),
-        "topic": topic_row[1] if topic_row else None,
-        "topic_id": topic_row[0] if topic_row else None,
         "duration_seconds": video.duration_seconds,
-        "format": public_video_format(video.video_type, video.live_status).value,
         "live_status": video.live_status,
-        "event_type": video.video_type.value,
         "event_state": video.event_state.value,
-        "event_type_source": video.event_type_source.value,
-        "event_type_review_required": video.event_type_review_required,
-        "event_type_label": event_display_label(
-            video.video_type,
-            video.event_state,
+        "youtube_lifecycle": (
+            dict(video.source_audit.get("youtube_lifecycle", {}))
+            if isinstance(video.source_audit.get("youtube_lifecycle"), dict)
+            else {}
         ),
-        "event_type_established_at": (
-            ensure_utc(video.event_type_established_at).isoformat()
-            if video.event_type_established_at
-            else None
-        ),
-        "event_type_confirmed_by_id": video.event_type_confirmed_by_id,
-        "event_type_confirmed_at": (
-            ensure_utc(video.event_type_confirmed_at).isoformat()
-            if video.event_type_confirmed_at
-            else None
-        ),
-        "event_type_confirmation_note": video.event_type_confirmation_note,
         "availability_status": video.availability_status.value,
         "freshness": freshness(
             statistics_observed_at,
@@ -347,7 +327,7 @@ def present_video(
                 if snapshot
                 else 0
             ),
-            "confidence": metric.confidence if metric else "insufficient_data",
+            **({"confidence": metric.confidence} if metric else {}),
             "limitation": (
                 "Stored derived metrics are suppressed because current policy "
                 "acceptance does not permit calculations over this YouTube API Data."
@@ -355,12 +335,42 @@ def present_video(
                 else "Public metrics do not include competitor CTR or retention."
             ),
             "definition": ("Raw observed counts plus policy-permitted transparent calculations."),
-            "model_version": metric.model_version if metric else None,
+            **({"model_version": metric.model_version} if metric else {}),
             "estimated": snapshot.estimated if snapshot else False,
         },
         "synthetic": video.synthetic,
         "raw_provenance": video.provenance.value,
     }
+    if not policy_limited:
+        presented.update(
+            {
+                "recent_velocity": metric.recent_view_velocity if metric else None,
+                "acceleration": metric.view_acceleration if metric else None,
+                "relative_performance": metric.actual_vs_expected_ratio if metric else None,
+                "performance_percentile": metric.performance_percentile if metric else None,
+                "momentum": metric.momentum_status.value if metric else "insufficient_data",
+                "topic": topic_row[1] if topic_row else None,
+                "topic_id": topic_row[0] if topic_row else None,
+                "format": public_video_format(video.video_type, video.live_status).value,
+                "event_type": video.video_type.value,
+                "event_type_source": video.event_type_source.value,
+                "event_type_review_required": video.event_type_review_required,
+                "event_type_label": event_display_label(video.video_type, video.event_state),
+                "event_type_established_at": (
+                    ensure_utc(video.event_type_established_at).isoformat()
+                    if video.event_type_established_at
+                    else None
+                ),
+                "event_type_confirmed_by_id": video.event_type_confirmed_by_id,
+                "event_type_confirmed_at": (
+                    ensure_utc(video.event_type_confirmed_at).isoformat()
+                    if video.event_type_confirmed_at
+                    else None
+                ),
+                "event_type_confirmation_note": video.event_type_confirmation_note,
+            }
+        )
+    return presented
 
 
 def present_channel(session: Session, channel: Channel, settings: Settings) -> dict[str, Any]:
@@ -376,10 +386,12 @@ def present_channel(session: Session, channel: Channel, settings: Settings) -> d
     relative_values = [
         float(item["relative_performance"])
         for item in presented_videos
-        if item["relative_performance"] is not None
+        if item.get("relative_performance") is not None
     ]
     accelerations = [
-        float(item["acceleration"]) for item in presented_videos if item["acceleration"] is not None
+        float(item["acceleration"])
+        for item in presented_videos
+        if item.get("acceleration") is not None
     ]
     snapshot = session.scalar(
         select(ChannelStatisticSnapshot)
@@ -410,11 +422,15 @@ def present_channel(session: Session, channel: Channel, settings: Settings) -> d
         "median_relative_performance": (median(relative_values) if relative_values else None),
         "largest_acceleration": max(accelerations) if accelerations else None,
         "strongest_topic": next(
-            (str(item["topic"]) for item in presented_videos if item["topic"]), None
+            (str(item["topic"]) for item in presented_videos if item.get("topic")), None
         ),
         "cadence": f"{channel.collection_frequency_minutes} minute collection interval",
         "period_change": None,
-        "momentum": (str(best["momentum"]) if best is not None else "insufficient_data"),
+        "momentum": (
+            str(best.get("momentum", "insufficient_data"))
+            if best is not None
+            else "insufficient_data"
+        ),
         "freshness": freshness(
             channel.last_successfully_refreshed_at,
             channel.collection_frequency_minutes,
@@ -923,6 +939,42 @@ def present_report_detail(report: Report) -> dict[str, Any]:
     content = report.content
     summary = present_report_summary(report)
     briefing_text = str(content.get("executive_briefing") or "")
+    if content.get("report_mode") == "pre_approval_raw_only":
+        return {
+            **summary,
+            "title": f"Newsroom {report.report_type.replace('_', ' ').title()} Raw Report",
+            "report_mode": "pre_approval_raw_only",
+            "basic_reporting": True,
+            "raw_only_reporting": True,
+            "data_cutoff": content.get("data_cutoff"),
+            "configuration": report.configuration or content.get("configuration", {}),
+            "data_freshness": report.data_freshness,
+            "synthetic_data": content.get("synthetic_data"),
+            "executive_briefing": [
+                {
+                    "id": f"{report.id}-briefing",
+                    "title": "Raw-data briefing",
+                    "summary": briefing_text,
+                    "why_it_matters": "Summarizes the configured raw observation window.",
+                    "status": "stable",
+                    "evidence": [],
+                }
+            ],
+            "video_table": content.get("video_table", []),
+            "methodology": [
+                {
+                    "source": f"Newsroom Raw YouTube Data {report.version}",
+                    "observation_window": (
+                        f"{summary['coverage_start']} — {summary['coverage_end']}"
+                    ),
+                    "sample_size": len(content.get("video_table", [])),
+                    "limitation": limitation,
+                    "definition": content.get("methodology", {}).get("views_definition"),
+                }
+                for limitation in content.get("methodology", {}).get("limitations", [])
+            ],
+            "recipients": report.recipients,
+        }
     return {
         **summary,
         "title": (f"Newsroom {report.report_type.replace('_', ' ').title()} Intelligence Report"),

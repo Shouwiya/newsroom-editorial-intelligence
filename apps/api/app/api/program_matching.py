@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select
 
-from app.api.dependencies import DbSession, record_audit
+from app.api.dependencies import DbSession, record_audit, require_approved_youtube_derivation
 from app.enums import Role
 from app.errors import AppError
 from app.models import Channel, Program, User, Video, VideoPlaylistMembership, VideoProgramMatch
@@ -28,7 +28,11 @@ from app.services.upload_classification import (
     run_classification_for_channel,
 )
 
-router = APIRouter(prefix="/videos", tags=["program-matching"])
+router = APIRouter(
+    prefix="/videos",
+    tags=["program-matching"],
+    dependencies=[Depends(require_approved_youtube_derivation)],
+)
 
 
 def _video_for_org(db: DbSession, organization_id: str, video_id: str) -> Video:

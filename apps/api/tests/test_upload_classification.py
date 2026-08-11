@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 
 from app.enums import ChannelKind, PriorityTier, Provenance, Role, VideoType
 from app.models import (
+    AppSetting,
     Channel,
     Program,
     ProgramAlias,
@@ -28,8 +29,19 @@ from .conftest import AppHarness, create_organization, create_user, login
 
 
 def _seed(harness: AppHarness) -> dict[str, str]:
+    now = datetime.now(UTC)
+    harness.settings.youtube_derived_analytics_external_approval = True
+    harness.settings.advanced_derived_metrics = True
+    harness.settings.policy_amendment_accepted_at = now
     with harness.session() as session:
         organization = create_organization(session, slug="upload-classification")
+        session.add(
+            AppSetting(
+                organization_id=organization.id,
+                key="policy_amendment_accepted_at",
+                value=now.isoformat(),
+            )
+        )
         administrator = create_user(
             session,
             organization,

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import { apiGet } from "@/lib/api";
 import type { AppSettings, AuthenticatedUser } from "@/lib/types";
+import { youtubeDerivedAnalyticsApproved } from "@/lib/youtube-policy";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -39,6 +40,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           role={userResult.ok ? userResult.data.role : undefined}
           organizationName={settingsResult.ok ? settingsResult.data.organization_name : undefined}
           timezone={settingsResult.ok ? settingsResult.data.timezone : undefined}
+          derivedAnalyticsEnabled={
+            settingsResult.ok && youtubeDerivedAnalyticsApproved(settingsResult.data)
+          }
         >
           {children}
         </AppShell>

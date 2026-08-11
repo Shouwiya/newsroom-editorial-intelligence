@@ -60,6 +60,7 @@ from app.services.collection_freshness import collection_freshness_summary
 from app.services.review_queue import sync_video_review_items
 from app.services.scheduler import automatic_refresh_enabled
 from app.video_classification import public_video_format
+from app.youtube_policy import require_youtube_derivation_approval
 
 router = APIRouter(prefix="/videos", tags=["videos"])
 
@@ -127,6 +128,34 @@ DERIVED_SORTS = frozenset(
 )
 DERIVED_SORT_UNAVAILABLE_REASON = "Unavailable until advanced derived intelligence is authorized."
 VIDEO_CURSOR_MAX_AGE = timedelta(hours=24)
+
+
+def _require_raw_only_filters(
+    *,
+    live_youtube_allowed: bool,
+    topic: object = None,
+    video_format: object = None,
+    event_type: object = None,
+    event_type_source: object = None,
+    event_review_required: object = None,
+    momentum: object = None,
+) -> None:
+    requested = {
+        "topic": topic,
+        "format": video_format,
+        "event_type": event_type,
+        "event_type_source": event_type_source,
+        "event_review_required": event_review_required,
+        "momentum": momentum,
+    }
+    prohibited = sorted(key for key, value in requested.items() if value is not None)
+    if prohibited and not live_youtube_allowed:
+        raise AppError(
+            "youtube_derived_filter_not_approved",
+            "Derived YouTube filters are unavailable before external approval.",
+            status_code=409,
+            details={"filters": prohibited},
+        )
 
 
 def _video_query_fingerprint(values: dict[str, Any]) -> str:
@@ -464,7 +493,7 @@ def _video_statement(
             or_(
                 Video.search_title_normalized.contains(normalized_query, autoescape=True),
                 Channel.search_name_normalized.contains(normalized_query, autoescape=True),
-                program_search,
+                *([program_search] if live_topic_derivation_allowed else []),
             )
             if normalized_query
             else false()
@@ -476,7 +505,7 @@ def _video_statement(
                 normalized_text_search,
                 Channel.handle.icontains(query, autoescape=True),
                 Channel.youtube_channel_id == query,
-                topic_search,
+                *([topic_search] if live_topic_derivation_allowed else []),
             )
         )
     if topic:
@@ -656,18 +685,14 @@ def _latest_metric_value(
         DerivedVideoMetric.video_id == Video.id,
         DerivedVideoMetric.calculated_at <= as_of,
     )
-    if not live_youtube_allowed:
-        source = DerivedVideoMetric.explanation["source"].as_string()
-        known_sources = tuple(item.value for item in Provenance)
-        statement = statement.where(
-            or_(
-                source.in_(tuple(item.value for item in SAFE_DERIVED_PROVENANCE)),
-                and_(
-                    Video.provenance.in_(SAFE_DERIVED_PROVENANCE),
-                    or_(source.is_(None), source.not_in(known_sources)),
-                ),
-            )
+    source = DerivedVideoMetric.explanation["source"].as_string()
+    known_sources = tuple(item.value for item in Provenance)
+    statement = statement.where(
+        or_(
+            source == Video.provenance,
+            or_(source.is_(None), source.not_in(known_sources)),
         )
+    )
     return (
         statement.order_by(
             DerivedVideoMetric.calculated_at.desc(),
@@ -841,19 +866,8 @@ def _organization_derived_sorts_available(
     live_youtube_allowed: bool,
     as_of: datetime,
 ) -> bool:
-    if live_youtube_allowed:
-        return True
-    policy_limited_video_id = db.scalar(
-        select(Video.id)
-        .join(Channel)
-        .where(
-            Channel.organization_id == organization_id,
-            Video.provenance.not_in(SAFE_DERIVED_PROVENANCE),
-            Video.created_at <= as_of,
-        )
-        .limit(1)
-    )
-    return policy_limited_video_id is None
+    del db, organization_id, as_of
+    return live_youtube_allowed
 
 
 def _sort_capabilities(derived_sorts_available: bool) -> dict[str, dict[str, Any]]:
@@ -1079,6 +1093,15 @@ def export_videos_csv(
         provenance=Provenance.YOUTUBE_PUBLIC,
         settings=settings,
     )
+    _require_raw_only_filters(
+        live_youtube_allowed=live_youtube_allowed,
+        topic=topic,
+        video_format=format,
+        event_type=event_type,
+        event_type_source=event_type_source,
+        event_review_required=event_review_required,
+        momentum=momentum,
+    )
     derived_sorts_available = _organization_derived_sorts_available(
         db,
         organization_id=user.organization_id,
@@ -1133,52 +1156,54 @@ def export_videos_csv(
     )
     output = StringIO(newline="")
     writer = csv.writer(output)
-    writer.writerow(
-        [
-            "video_id",
-            "youtube_video_id",
-            "channel_id",
-            "title",
-            "published_at_utc",
-            "latest_observed_at_utc",
-            "views",
-            "likes",
-            "comments",
-            "recent_pace_15m",
-            "recent_pace_15m_status",
-            "recent_pace_15m_window_seconds",
-            "sustained_pace_1h",
-            "sustained_pace_1h_status",
-            "sustained_pace_1h_window_seconds",
-            "views_gained_6h",
-            "views_gained_6h_status",
-            "views_gained_24h",
-            "views_gained_24h_status",
-            "views_at_6h",
-            "views_at_6h_status",
-            "views_at_12h",
-            "views_at_12h_status",
-            "views_at_24h",
-            "views_at_24h_status",
-            "views_at_48h",
-            "views_at_48h_status",
-            "video_age_seconds",
-            "video_age_bucket",
-            "observation_window_seconds",
-            "calculation_basis",
-            "format",
-            "event_type",
-            "event_state",
-            "event_type_source",
-            "event_type_review_required",
-            "event_type_established_at_utc",
-            "event_type_confirmed_at_utc",
-            "live_status",
-            "availability",
-            "provenance",
-            "synthetic",
-        ]
-    )
+    raw_headers = [
+        "video_id",
+        "youtube_video_id",
+        "channel_id",
+        "title",
+        "published_at_utc",
+        "latest_observed_at_utc",
+        "views",
+        "likes",
+        "comments",
+        "recent_pace_15m",
+        "recent_pace_15m_status",
+        "recent_pace_15m_window_seconds",
+        "sustained_pace_1h",
+        "sustained_pace_1h_status",
+        "sustained_pace_1h_window_seconds",
+        "views_gained_6h",
+        "views_gained_6h_status",
+        "views_gained_24h",
+        "views_gained_24h_status",
+        "views_at_6h",
+        "views_at_6h_status",
+        "views_at_12h",
+        "views_at_12h_status",
+        "views_at_24h",
+        "views_at_24h_status",
+        "views_at_48h",
+        "views_at_48h_status",
+        "video_age_seconds",
+        "video_age_bucket",
+        "observation_window_seconds",
+        "calculation_basis",
+        "event_state",
+        "live_status",
+        "live_broadcast_content",
+        "availability",
+        "provenance",
+        "synthetic",
+    ]
+    derived_headers = [
+        "format",
+        "event_type",
+        "event_type_source",
+        "event_type_review_required",
+        "event_type_established_at_utc",
+        "event_type_confirmed_at_utc",
+    ]
+    writer.writerow(raw_headers + (derived_headers if live_youtube_allowed else []))
     for video in videos:
         canonical_snapshots = [
             snapshot
@@ -1211,64 +1236,71 @@ def export_videos_csv(
         )
         metrics = performance["metrics"]
         checkpoints = performance["checkpoints"]
-        writer.writerow(
-            [
-                _csv_safe(video.id),
-                _csv_safe(video.youtube_video_id),
-                _csv_safe(video.channel_id),
-                _csv_safe(video.title),
-                ensure_utc(video.published_at).isoformat(),
-                ensure_utc(latest.observed_at).isoformat() if latest else None,
-                latest.view_count if latest else None,
-                latest.like_count if latest else None,
-                latest.comment_count if latest else None,
-                metrics["recent_pace_15m"]["value"],
-                metrics["recent_pace_15m"]["status"],
-                metrics["recent_pace_15m"]["actual_seconds"],
-                metrics["sustained_pace_1h"]["value"],
-                metrics["sustained_pace_1h"]["status"],
-                metrics["sustained_pace_1h"]["actual_seconds"],
-                metrics["views_gained_6h"]["value"],
-                metrics["views_gained_6h"]["status"],
-                metrics["views_gained_24h"]["value"],
-                metrics["views_gained_24h"]["status"],
-                checkpoints["6h"]["value"],
-                checkpoints["6h"]["status"],
-                checkpoints["12h"]["value"],
-                checkpoints["12h"]["status"],
-                checkpoints["24h"]["value"],
-                checkpoints["24h"]["status"],
-                checkpoints["48h"]["value"],
-                checkpoints["48h"]["status"],
-                performance["video_age_seconds"],
-                performance["video_age_bucket"],
-                (
-                    performance["observation_window"]["seconds"]
-                    if performance["observation_window"]
-                    else None
-                ),
-                "Calculated from stored observations; not provided by YouTube.",
-                public_video_format(video.video_type, video.live_status).value,
-                video.video_type.value,
-                video.event_state.value,
-                video.event_type_source.value,
-                video.event_type_review_required,
-                (
-                    ensure_utc(video.event_type_established_at).isoformat()
-                    if video.event_type_established_at
-                    else None
-                ),
-                (
-                    ensure_utc(video.event_type_confirmed_at).isoformat()
-                    if video.event_type_confirmed_at
-                    else None
-                ),
-                video.live_status,
-                video.availability_status.value,
-                video.provenance.value,
-                video.synthetic,
-            ]
+        lifecycle = (
+            video.source_audit.get("youtube_lifecycle", {})
+            if isinstance(video.source_audit.get("youtube_lifecycle"), dict)
+            else {}
         )
+        raw_row = [
+            _csv_safe(video.id),
+            _csv_safe(video.youtube_video_id),
+            _csv_safe(video.channel_id),
+            _csv_safe(video.title),
+            ensure_utc(video.published_at).isoformat(),
+            ensure_utc(latest.observed_at).isoformat() if latest else None,
+            latest.view_count if latest else None,
+            latest.like_count if latest else None,
+            latest.comment_count if latest else None,
+            metrics["recent_pace_15m"]["value"],
+            metrics["recent_pace_15m"]["status"],
+            metrics["recent_pace_15m"]["actual_seconds"],
+            metrics["sustained_pace_1h"]["value"],
+            metrics["sustained_pace_1h"]["status"],
+            metrics["sustained_pace_1h"]["actual_seconds"],
+            metrics["views_gained_6h"]["value"],
+            metrics["views_gained_6h"]["status"],
+            metrics["views_gained_24h"]["value"],
+            metrics["views_gained_24h"]["status"],
+            checkpoints["6h"]["value"],
+            checkpoints["6h"]["status"],
+            checkpoints["12h"]["value"],
+            checkpoints["12h"]["status"],
+            checkpoints["24h"]["value"],
+            checkpoints["24h"]["status"],
+            checkpoints["48h"]["value"],
+            checkpoints["48h"]["status"],
+            performance["video_age_seconds"],
+            performance["video_age_bucket"],
+            (
+                performance["observation_window"]["seconds"]
+                if performance["observation_window"]
+                else None
+            ),
+            "Calculated from stored observations; not provided by YouTube.",
+            video.event_state.value,
+            video.live_status,
+            lifecycle.get("live_broadcast_content"),
+            video.availability_status.value,
+            video.provenance.value,
+            video.synthetic,
+        ]
+        derived_row = [
+            public_video_format(video.video_type, video.live_status).value,
+            video.video_type.value,
+            video.event_type_source.value,
+            video.event_type_review_required,
+            (
+                ensure_utc(video.event_type_established_at).isoformat()
+                if video.event_type_established_at
+                else None
+            ),
+            (
+                ensure_utc(video.event_type_confirmed_at).isoformat()
+                if video.event_type_confirmed_at
+                else None
+            ),
+        ]
+        writer.writerow(raw_row + (derived_row if live_youtube_allowed else []))
     return Response(
         output.getvalue(),
         media_type="text/csv; charset=utf-8",
@@ -1341,6 +1373,15 @@ def list_videos(
         provenance=Provenance.YOUTUBE_PUBLIC,
         settings=settings,
     )
+    _require_raw_only_filters(
+        live_youtube_allowed=live_youtube_allowed,
+        topic=topic,
+        video_format=format,
+        event_type=event_type,
+        event_type_source=event_type_source,
+        event_review_required=event_review_required,
+        momentum=momentum,
+    )
     derived_sorts_available = _organization_derived_sorts_available(
         db,
         organization_id=user.organization_id,
@@ -1412,7 +1453,7 @@ def list_videos(
         organization_id=user.organization_id,
         as_of=operational_as_of,
     )
-    return {
+    response = {
         "items": [
             present_video(
                 db,
@@ -1451,10 +1492,12 @@ def list_videos(
         "result_start": offset + 1 if items else 0,
         "result_end": result_end,
         "pagination_snapshot_at": as_of.isoformat(),
-        "sort_capabilities": _sort_capabilities(derived_sorts_available),
         "collection_status": collection_status,
         "data_last_collected": collection_status["database_collected_at"],
     }
+    if live_youtube_allowed:
+        response["sort_capabilities"] = _sort_capabilities(derived_sorts_available)
+    return response
 
 
 @router.get("/{video_id}")
@@ -1489,6 +1532,12 @@ def get_video(
         settings,
         organization_id=user.organization_id,
     )
+    derived_enabled = organization_live_derivation_allowed(
+        db,
+        organization_id=user.organization_id,
+        provenance=video.provenance,
+        settings=settings,
+    )
     data.update(
         {
             "timeline": [
@@ -1502,40 +1551,44 @@ def get_video(
                 }
                 for item in timeline
             ],
-            "comparables": [],
-            "topic_context": None,
-            "title_analysis": [],
-            "thumbnail_analysis": [],
-            "performance_explanation": (
-                [
-                    {
-                        "label": "Momentum classification",
-                        "finding": metric.momentum_status.value,
-                        "confidence": metric.confidence,
-                        "limitation": "; ".join(metric.explanation.get("limitations", [])),
-                        "evidence": [],
-                    }
-                ]
-                if metric
-                else []
-            ),
-            "model_explanation": [],
             "editorial_notes": [
                 _present_editorial_note(note, author, action_owner)
                 for note, author, action_owner in note_rows
             ],
-            "recommendation_opportunities": [],
             "limitations": [
                 "Competitor CTR, retention, and watch time are not public.",
                 (
                     "Current policy settings suppress calculations over live YouTube API Data."
-                    if metric is None
-                    and video.provenance in {Provenance.YOUTUBE_PUBLIC, Provenance.GNN_AUTHORIZED}
+                    if not derived_enabled
                     else "No missing observation is interpolated."
                 ),
             ],
         }
     )
+    if derived_enabled:
+        data.update(
+            {
+                "comparables": [],
+                "topic_context": None,
+                "title_analysis": [],
+                "thumbnail_analysis": [],
+                "performance_explanation": (
+                    [
+                        {
+                            "label": "Momentum classification",
+                            "finding": metric.momentum_status.value,
+                            "confidence": metric.confidence,
+                            "limitation": "; ".join(metric.explanation.get("limitations", [])),
+                            "evidence": [],
+                        }
+                    ]
+                    if metric
+                    else []
+                ),
+                "model_explanation": [],
+                "recommendation_opportunities": [],
+            }
+        )
     return data
 
 
@@ -1556,6 +1609,12 @@ def update_event_classification(
 ) -> dict[str, Any]:
     """Confirm or reopen an ambiguous public live-event type."""
     video = _video_for_org(db, administrator.organization_id, video_id)
+    require_youtube_derivation_approval(
+        db,
+        organization_id=administrator.organization_id,
+        provenance=video.provenance,
+        settings=settings,
+    )
     previous_type = video.video_type
     previous_source = video.event_type_source
     changed_at = datetime.now(UTC)
@@ -1776,6 +1835,12 @@ def video_comparables(
     limit: int = Query(default=10, ge=1, le=50),
 ) -> dict[str, Any]:
     video = _video_for_org(db, user.organization_id, video_id)
+    require_youtube_derivation_approval(
+        db,
+        organization_id=user.organization_id,
+        provenance=video.provenance,
+        settings=settings,
+    )
     candidates = db.execute(
         select(Video, DerivedVideoMetric)
         .join(DerivedVideoMetric, DerivedVideoMetric.video_id == Video.id)
@@ -1833,6 +1898,12 @@ def video_explanation(
     user: CurrentUser,
 ) -> dict[str, Any]:
     video = _video_for_org(db, user.organization_id, video_id)
+    require_youtube_derivation_approval(
+        db,
+        organization_id=user.organization_id,
+        provenance=video.provenance,
+        settings=settings,
+    )
     metric = latest_visible_metric(
         db,
         video,

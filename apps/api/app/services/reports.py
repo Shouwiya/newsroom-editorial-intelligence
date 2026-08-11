@@ -70,7 +70,7 @@ def _is_basic_stored_report(report: Report) -> bool:
     methodology = report.content.get("methodology")
     return bool(
         report.snapshot_schema_version == SNAPSHOT_SCHEMA_VERSION
-        and report.content.get("report_mode") == "basic_stored_data"
+        and report.content.get("report_mode") == "pre_approval_raw_only"
         and isinstance(methodology, dict)
         and methodology.get("requires_live_youtube_policy") is False
         and methodology.get("provider_requests_during_generation") == 0
@@ -78,48 +78,10 @@ def _is_basic_stored_report(report: Report) -> bool:
 
 
 def report_requires_live_policy(report: Report) -> bool:
-    methodology = report.content.get("methodology", {})
-    explicitly_policy_independent = False
-    if isinstance(methodology, dict):
-        explicit = methodology.get("requires_live_youtube_policy")
-        if explicit is True:
-            return True
-        explicitly_policy_independent = explicit is False
-    if _is_basic_stored_report(report) and explicitly_policy_independent:
-        return False
-    classified_provenance = False
-    unclassified_data_row = False
-    for key in ("video_table", "top_videos", "competitor_scoreboard"):
-        rows = report.content.get(key, [])
-        if not isinstance(rows, list):
-            unclassified_data_row = True
-            continue
-        for item in rows:
-            if not isinstance(item, dict) or not isinstance(item.get("provenance"), str):
-                unclassified_data_row = True
-                continue
-            classified_provenance = True
-            if _provenance_requires_live_policy(item["provenance"]):
-                return True
-    actions = report.content.get("recommended_actions", [])
-    if isinstance(actions, list) and any(
-        isinstance(item, dict) and _evidence_requires_live_policy(item.get("evidence"))
-        for item in actions
-    ):
-        return True
-    if explicitly_policy_independent or (classified_provenance and not unclassified_data_row):
-        return False
-    if (
-        "coverage_window" in report.content
-        and report.content.get("video_table") == []
-        and report.content.get("competitor_scoreboard") == []
-        and report.content.get("recommended_actions") == []
-        and report.content.get("active_alerts") == []
-    ):
-        return False
-    # Legacy or externally created content without a source classification is
-    # intentionally unavailable until an operator regenerates or classifies it.
-    return True
+    # Only the current, explicitly raw-only schema is safe without approval.
+    # Legacy and externally created reports fail closed because their payloads
+    # cannot be proven free of stored derived classifications or rankings.
+    return not _is_basic_stored_report(report)
 
 
 def require_report_policy_access(
@@ -608,6 +570,8 @@ def report_csv(
                 status_code=409,
             )
         require_report_policy_access(session, settings=settings, report=report)
+    if report.snapshot_schema_version == SNAPSHOT_SCHEMA_VERSION:
+        return stored_report_csv(report.content)
 
     def safe_cell(value: Any) -> Any:
         if not isinstance(value, str):

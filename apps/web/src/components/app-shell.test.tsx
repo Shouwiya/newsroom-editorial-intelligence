@@ -148,7 +148,7 @@ describe("AppShell role boundaries", () => {
 
   it("keeps the normal newsroom navigation focused on six primary workflows", () => {
     render(
-      <AppShell role="viewer">
+      <AppShell role="viewer" derivedAnalyticsEnabled>
         <p>Viewer content</p>
       </AppShell>
     );
@@ -160,6 +160,22 @@ describe("AppShell role boundaries", () => {
     expect(screen.queryByRole("link", { name: "Review queue" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "System health" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Cost control" })).not.toBeInTheDocument();
+  });
+
+  it("hides every derived-only navigation surface before external approval", () => {
+    render(
+      <AppShell role="administrator" derivedAnalyticsEnabled={false}>
+        <p>Raw-only workspace</p>
+      </AppShell>
+    );
+
+    for (const name of ["Topics", "Actions", "Recommendations", "Alerts", "Review queue"]) {
+      expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
+    }
+    for (const name of ["Today", "Competitors", "Videos", "Reports", "Program registry"] ) {
+      expect(screen.getByRole("link", { name })).toBeVisible();
+    }
+    expect(screen.queryByRole("link", { name: "Open alerts" })).not.toBeInTheDocument();
   });
 
   it("shows vendor cost control only to the platform administrator", () => {

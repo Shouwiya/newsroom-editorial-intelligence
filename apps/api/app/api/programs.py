@@ -7,8 +7,8 @@ from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from app.api.dependencies import DbSession, record_audit
-from app.enums import Role
+from app.api.dependencies import DbSession, RequestSettings, record_audit
+from app.enums import Provenance, Role
 from app.errors import AppError
 from app.models import Program, ProgramAlias, ProgramHost, ProgramMatchRule, ProgramSchedule, User
 from app.schemas import (
@@ -40,8 +40,34 @@ from app.services.program_registry import (
     update_program,
 )
 from app.services.upload_classification import run_classification_for_channel
+from app.youtube_policy import (
+    organization_youtube_derivation_allowed,
+    require_youtube_derivation_approval,
+)
 
 router = APIRouter(prefix="/programs", tags=["programs"])
+
+
+def _program_derivation_allowed(
+    db: DbSession, settings: RequestSettings, organization_id: str
+) -> bool:
+    return organization_youtube_derivation_allowed(
+        db,
+        organization_id=organization_id,
+        provenance=Provenance.YOUTUBE_PUBLIC,
+        settings=settings,
+    )
+
+
+def _require_program_derivation(
+    db: DbSession, settings: RequestSettings, organization_id: str
+) -> None:
+    require_youtube_derivation_approval(
+        db,
+        organization_id=organization_id,
+        provenance=Provenance.YOUTUBE_PUBLIC,
+        settings=settings,
+    )
 
 
 @router.get("")
@@ -98,11 +124,13 @@ def create_program_endpoint(
     payload: ProgramCreate,
     request: Request,
     db: DbSession,
+    settings: RequestSettings,
     administrator: Annotated[User, Depends(require_minimum_role(Role.ADMINISTRATOR))],
 ) -> dict[str, object]:
     program = create_program(db, actor=administrator, payload=payload)
-    matching = run_matching_for_channel(db, program.channel_id)
-    classification = run_classification_for_channel(db, program.channel_id)
+    allowed = _program_derivation_allowed(db, settings, administrator.organization_id)
+    matching = run_matching_for_channel(db, program.channel_id) if allowed else None
+    classification = run_classification_for_channel(db, program.channel_id) if allowed else None
     record_audit(
         db,
         actor=administrator,
@@ -129,16 +157,24 @@ def create_program_endpoint(
 def import_known_programs_endpoint(
     request: Request,
     db: DbSession,
+    settings: RequestSettings,
     administrator: Annotated[User, Depends(require_minimum_role(Role.ADMINISTRATOR))],
 ) -> dict[str, object]:
     created, skipped, missing = import_known_programs(db, actor=administrator)
-    matching = {
-        channel_id: run_matching_for_channel(db, channel_id)
-        for channel_id in sorted({program.channel_id for program in created})
-    }
-    classification = {
-        channel_id: run_classification_for_channel(db, channel_id) for channel_id in matching
-    }
+    allowed = _program_derivation_allowed(db, settings, administrator.organization_id)
+    matching = (
+        {
+            channel_id: run_matching_for_channel(db, channel_id)
+            for channel_id in sorted({program.channel_id for program in created})
+        }
+        if allowed
+        else {}
+    )
+    classification = (
+        {channel_id: run_classification_for_channel(db, channel_id) for channel_id in matching}
+        if allowed
+        else {}
+    )
     record_audit(
         db,
         actor=administrator,
@@ -165,8 +201,10 @@ def import_known_programs_endpoint(
 @router.get("/candidates")
 def program_candidates_endpoint(
     db: DbSession,
+    settings: RequestSettings,
     user: CurrentUser,
 ) -> dict[str, object]:
+    _require_program_derivation(db, settings, user.organization_id)
     candidates = list_program_candidates(db, organization_id=user.organization_id)
     return {
         "items": [candidate.public() for candidate in candidates],
@@ -187,8 +225,10 @@ def approve_program_candidate_endpoint(
     payload: ProgramCandidateApproval,
     request: Request,
     db: DbSession,
+    settings: RequestSettings,
     administrator: Annotated[User, Depends(require_minimum_role(Role.ADMINISTRATOR))],
 ) -> dict[str, object]:
+    _require_program_derivation(db, settings, administrator.organization_id)
     candidate = get_program_candidate(
         db,
         organization_id=administrator.organization_id,
@@ -268,8 +308,10 @@ def ignore_program_candidate_endpoint(
     candidate_id: str,
     request: Request,
     db: DbSession,
+    settings: RequestSettings,
     administrator: Annotated[User, Depends(require_minimum_role(Role.ADMINISTRATOR))],
 ) -> dict[str, str]:
+    _require_program_derivation(db, settings, administrator.organization_id)
     candidate = ignore_program_candidate(
         db,
         actor=administrator,
@@ -333,12 +375,14 @@ def update_program_endpoint(
     payload: ProgramUpdate,
     request: Request,
     db: DbSession,
+    settings: RequestSettings,
     administrator: Annotated[User, Depends(require_minimum_role(Role.ADMINISTRATOR))],
 ) -> dict[str, object]:
     program = get_program_for_org(db, administrator.organization_id, program_id)
     fields = update_program(db, actor=administrator, program=program, payload=payload)
-    matching = run_matching_for_channel(db, program.channel_id)
-    classification = run_classification_for_channel(db, program.channel_id)
+    allowed = _program_derivation_allowed(db, settings, administrator.organization_id)
+    matching = run_matching_for_channel(db, program.channel_id) if allowed else None
+    classification = run_classification_for_channel(db, program.channel_id) if allowed else None
     record_audit(
         db,
         actor=administrator,
@@ -360,8 +404,10 @@ def update_program_endpoint(
 def list_program_match_rules(
     program_id: str,
     db: DbSession,
+    settings: RequestSettings,
     user: CurrentUser,
 ) -> list[ProgramMatchRule]:
+    _require_program_derivation(db, settings, user.organization_id)
     program = get_program_for_org(db, user.organization_id, program_id)
     return list(
         db.scalars(
@@ -383,8 +429,10 @@ def add_program_match_rule(
     payload: ProgramMatchRuleCreate,
     request: Request,
     db: DbSession,
+    settings: RequestSettings,
     administrator: Annotated[User, Depends(require_minimum_role(Role.ADMINISTRATOR))],
 ) -> ProgramMatchRule:
+    _require_program_derivation(db, settings, administrator.organization_id)
     program = get_program_for_org(db, administrator.organization_id, program_id)
     rule = create_match_rule(db, actor=administrator, program=program, payload=payload)
     matching = run_matching_for_channel(db, program.channel_id)
@@ -417,8 +465,10 @@ def delete_program_match_rule(
     rule_id: str,
     request: Request,
     db: DbSession,
+    settings: RequestSettings,
     administrator: Annotated[User, Depends(require_minimum_role(Role.ADMINISTRATOR))],
 ) -> dict[str, str]:
+    _require_program_derivation(db, settings, administrator.organization_id)
     program = get_program_for_org(db, administrator.organization_id, program_id)
     rule = db.scalar(
         select(ProgramMatchRule).where(

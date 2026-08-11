@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import case, func, select
 
-from app.api.dependencies import DbSession, RequestSettings
+from app.api.dependencies import DbSession, RequestSettings, require_approved_youtube_derivation
 from app.enums import Role
 from app.errors import AppError, NotFoundError
 from app.models import Channel, Topic, User, Video, VideoTopic
@@ -19,7 +19,11 @@ from app.services.bounded_presentation import (
     present_topic_bounded,
 )
 
-router = APIRouter(prefix="/topics", tags=["topics"])
+router = APIRouter(
+    prefix="/topics",
+    tags=["topics"],
+    dependencies=[Depends(require_approved_youtube_derivation)],
+)
 
 TopicLifecycle = Literal["emerging", "accelerating", "saturated", "fading"]
 TopicCoverage = Literal["missing", "early", "covered", "late"]

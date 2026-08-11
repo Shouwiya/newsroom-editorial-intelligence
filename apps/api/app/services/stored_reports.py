@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.config import Settings
+from app.enums import Provenance
 from app.errors import AppError
 from app.metrics import ensure_utc
 from app.models import (
@@ -23,10 +24,11 @@ from app.models import (
     VideoUploadClassification,
 )
 from app.observation_metrics import Observation, calculate_observation_metrics
+from app.youtube_policy import organization_youtube_derivation_allowed
 
 REPORT_HOURS = {"daily": 24, "48_hour": 48, "weekly": 24 * 7}
-REPORT_VERSION = "report-v2"
-SNAPSHOT_SCHEMA_VERSION = "stored-report-v2"
+REPORT_VERSION = "report-v3"
+SNAPSHOT_SCHEMA_VERSION = "stored-report-v3"
 
 
 def _report_window(
@@ -246,6 +248,105 @@ def _video_row(
     }
 
 
+def _raw_video_row(
+    video: Video,
+    *,
+    channel: Channel,
+    coverage_end: datetime,
+    generated_at: datetime,
+    checkpoint: str,
+    stale_multiplier: float,
+) -> dict[str, Any]:
+    observations = calculate_observation_metrics(
+        _observations(video, coverage_end),
+        published_at=ensure_utc(video.published_at),
+        as_of=coverage_end,
+    )
+    current = observations["current"]
+    selected = (
+        {
+            "value": current["views"],
+            "status": "available" if current["views"] is not None else "unavailable",
+            "observed_at": (
+                observations["observation_window"]["to"]
+                if observations["observation_window"]
+                else None
+            ),
+        }
+        if checkpoint == "current"
+        else observations["checkpoints"][checkpoint]
+    )
+    last_refreshed = (
+        observations["observation_window"]["to"] if observations["observation_window"] else None
+    )
+    if video.availability_status.value != "available":
+        freshness = video.availability_status.value
+    elif last_refreshed is None:
+        freshness = "missing"
+    else:
+        threshold = timedelta(minutes=channel.collection_frequency_minutes * stale_multiplier)
+        freshness = (
+            "overdue"
+            if generated_at - ensure_utc(datetime.fromisoformat(last_refreshed)) > threshold
+            else "fresh"
+        )
+    lifecycle = (
+        video.source_audit.get("youtube_lifecycle", {})
+        if isinstance(video.source_audit.get("youtube_lifecycle"), dict)
+        else {}
+    )
+    movement_6h = observations["metrics"]["views_gained_6h"]
+    movement_24h = observations["metrics"]["views_gained_24h"]
+    return {
+        "video_id": video.id,
+        "youtube_video_id": video.youtube_video_id,
+        "youtube_url": (
+            f"https://www.youtube.com/watch?v={quote(video.youtube_video_id, safe='-_')}"
+        ),
+        "title": video.title,
+        "description": video.description,
+        "thumbnail_url": next(
+            (
+                str(value["url"])
+                for key in ("maxres", "standard", "high", "medium", "default")
+                if isinstance((value := video.thumbnails.get(key)), dict) and value.get("url")
+            ),
+            None,
+        ),
+        "channel_id": channel.id,
+        "channel_name": channel.name,
+        "published_at": ensure_utc(video.published_at).isoformat(),
+        "duration_seconds": video.duration_seconds,
+        "current_views": current["views"],
+        "current_likes": current["likes"],
+        "current_comments": current["comments"],
+        "selected_checkpoint": checkpoint,
+        "selected_views": selected.get("value"),
+        "selected_checkpoint_status": selected.get("status", "unavailable"),
+        "views_gained_6h": _metric_value(movement_6h),
+        "views_gained_6h_status": movement_6h.get("status"),
+        "views_gained_24h": _metric_value(movement_24h),
+        "views_gained_24h_status": movement_24h.get("status"),
+        "observation_count": observations["unique_observation_count"],
+        "last_refreshed_at": last_refreshed,
+        "freshness_status": freshness,
+        "collection_timestamp": (
+            ensure_utc(video.last_metadata_refresh_at).isoformat()
+            if video.last_metadata_refresh_at
+            else ensure_utc(video.first_discovered_at).isoformat()
+        ),
+        "live_broadcast_content": lifecycle.get("live_broadcast_content"),
+        "live_status": video.live_status,
+        "event_state": video.event_state.value,
+        "scheduled_start_time": lifecycle.get("scheduledStartTime"),
+        "actual_start_time": lifecycle.get("actualStartTime"),
+        "actual_end_time": lifecycle.get("actualEndTime"),
+        "availability_status": video.availability_status.value,
+        "provenance": video.provenance.value,
+        "synthetic": video.synthetic,
+    }
+
+
 def _empty_program_group(program: Program, channel: Channel) -> dict[str, Any]:
     return {
         "channel_id": channel.id,
@@ -345,6 +446,145 @@ def build_stored_report_snapshot(
         )
     selected_channel_ids = [channel.id for channel in channels]
     channel_by_id = {channel.id: channel for channel in channels}
+
+    derived_enabled = organization_youtube_derivation_allowed(
+        session,
+        organization_id=organization_id,
+        provenance=Provenance.YOUTUBE_PUBLIC,
+        settings=settings,
+    )
+    if not derived_enabled:
+        videos = list(
+            session.scalars(
+                select(Video)
+                .where(
+                    Video.channel_id.in_(selected_channel_ids or ["__none__"]),
+                    Video.published_at >= start,
+                    Video.published_at < end,
+                )
+                .options(selectinload(Video.snapshots))
+                .order_by(Video.published_at.desc(), Video.id)
+            )
+            .unique()
+            .all()
+        )
+        raw_video_rows = [
+            _raw_video_row(
+                video,
+                channel=channel_by_id[video.channel_id],
+                coverage_end=end,
+                generated_at=generated_at,
+                checkpoint=checkpoint,
+                stale_multiplier=settings.freshness_stale_multiplier,
+            )
+            for video in videos
+        ]
+        channel_freshness = [
+            _channel_freshness(
+                channel,
+                generated_at=generated_at,
+                stale_multiplier=settings.freshness_stale_multiplier,
+            )
+            for channel in channels
+        ]
+        latest_collection = max(
+            (
+                ensure_utc(channel.last_successfully_refreshed_at)
+                for channel in channels
+                if channel.last_successfully_refreshed_at
+            ),
+            default=None,
+        )
+        fresh_count = sum(item["state"] == "fresh" for item in channel_freshness)
+        overdue_count = sum(item["state"] == "overdue" for item in channel_freshness)
+        missing_count = sum(item["state"] == "missing" for item in channel_freshness)
+        latest_job = session.scalar(
+            select(CollectionJob)
+            .where(
+                CollectionJob.organization_id == organization_id,
+                CollectionJob.finished_at.is_not(None),
+            )
+            .order_by(CollectionJob.finished_at.desc())
+            .limit(1)
+        )
+        freshness_state = (
+            "stale" if overdue_count or missing_count else "fresh" if channels else "unknown"
+        )
+        data_freshness = {
+            "state": freshness_state,
+            "message": (
+                f"{fresh_count} of {len(channels)} active channels are within schedule."
+                if channels
+                else "No active monitored channels are available for this report."
+            ),
+            "generated_at": generated_at.isoformat(),
+            "latest_system_collection_activity": (
+                ensure_utc(latest_job.finished_at).isoformat()
+                if latest_job and latest_job.finished_at
+                else None
+            ),
+            "latest_successful_channel_refresh": (
+                latest_collection.isoformat() if latest_collection else None
+            ),
+            "active_channels": len(channels),
+            "fresh_channels": fresh_count,
+            "overdue_channels": overdue_count,
+            "missing_channels": missing_count,
+            "channels": channel_freshness,
+        }
+        configuration = {
+            "report_type": report_type,
+            "coverage_start": start.isoformat(),
+            "coverage_end": end.isoformat(),
+            "report_date": report_date.isoformat() if report_date else None,
+            "broadcast_slot": broadcast_slot.isoformat() if broadcast_slot else None,
+            "channel_ids": requested_channel_ids,
+            "checkpoint": checkpoint,
+            "timezone": settings.timezone,
+        }
+        synthetic_present = any(item["synthetic"] for item in raw_video_rows)
+        live_present = any(not item["synthetic"] for item in raw_video_rows)
+        raw_content = {
+            "report_type": report_type,
+            "report_mode": "pre_approval_raw_only",
+            "coverage_window": {"start": start.isoformat(), "end": end.isoformat()},
+            "data_cutoff": end.isoformat(),
+            "configuration": configuration,
+            "executive_briefing": (
+                f"{len(raw_video_rows)} stored uploads from {len(channels)} active monitored "
+                "channels fall within this raw-data report window."
+            ),
+            "video_table": raw_video_rows,
+            "methodology": {
+                "version": REPORT_VERSION,
+                "mode": "pre_approval_raw_only",
+                "provider_requests_during_generation": 0,
+                "requires_live_youtube_policy": False,
+                "views_definition": (
+                    "Counts are the latest valid stored YouTube observations no later "
+                    "than the cutoff; movement is simple subtraction between observations."
+                ),
+                "limitations": [
+                    "Configured channels are not all of YouTube.",
+                    "Missing observations are not interpolated.",
+                    "No program, format, event-type, topic, ranking, score, recommendation, "
+                    "or other derived intelligence is included.",
+                ],
+            },
+            "synthetic_data": {
+                "present": synthetic_present,
+                "label": "Synthetic Demo Data" if synthetic_present else None,
+                "mixed_with_live": synthetic_present and live_present,
+                "warning": (
+                    "This snapshot mixes synthetic and non-synthetic rows."
+                    if synthetic_present and live_present
+                    else "Every row in this snapshot is synthetic demonstration data."
+                    if synthetic_present
+                    else None
+                ),
+            },
+        }
+        return start, end, configuration, raw_content, data_freshness
 
     programs = list(
         session.scalars(
@@ -612,7 +852,7 @@ def build_stored_report_snapshot(
             "version": REPORT_VERSION,
             "mode": "basic_stored_data",
             "provider_requests_during_generation": 0,
-            "requires_live_youtube_policy": False,
+            "requires_live_youtube_policy": True,
             "views_definition": (
                 "Current views are the latest valid stored public total observed no later "
                 "than the data cutoff. Movement is a difference between stored observations."
@@ -643,6 +883,56 @@ def build_stored_report_snapshot(
 
 
 def render_stored_report_html(content: dict[str, Any]) -> str:
+    if content.get("report_mode") == "pre_approval_raw_only":
+
+        def raw_display(value: object) -> str:
+            return html.escape(str(value if value is not None else "—"))
+
+        rows = (
+            "".join(
+                "<tr>"
+                f"<td>{raw_display(item.get('channel_name'))}</td>"
+                f"<td><a href='{html.escape(str(item.get('youtube_url')), quote=True)}'>"
+                f"{raw_display(item.get('title'))}</a></td>"
+                f"<td>{raw_display(item.get('published_at'))}</td>"
+                f"<td>{raw_display(item.get('current_views'))}</td>"
+                f"<td>{raw_display(item.get('current_likes'))}</td>"
+                f"<td>{raw_display(item.get('current_comments'))}</td>"
+                f"<td>{raw_display(item.get('views_gained_6h'))}</td>"
+                f"<td>{raw_display(item.get('views_gained_24h'))}</td>"
+                f"<td>{raw_display(item.get('last_refreshed_at'))}</td>"
+                "</tr>"
+                for item in content.get("video_table", [])
+            )
+            or "<tr><td colspan='9'>No stored uploads in this window.</td></tr>"
+        )
+        limitations = " ".join(content.get("methodology", {}).get("limitations", []))
+        warning = content.get("synthetic_data", {}).get("warning")
+        warning_html = (
+            f"<p><strong>Synthetic Demo Data:</strong> {html.escape(str(warning))}</p>"
+            if warning
+            else ""
+        )
+        return (
+            "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
+            "<meta name='viewport' content='width=device-width, initial-scale=1'>"
+            "<title>Newsroom raw YouTube report</title>"
+            "<style>body{font:15px/1.5 system-ui;max-width:1200px;margin:32px auto;"
+            "padding:0 20px;color:#171717}h1{border-bottom:3px solid #7b1e25}"
+            "table{border-collapse:collapse;width:100%;margin:16px 0 28px}"
+            "td,th{padding:8px;border:1px solid #ccc;text-align:left;vertical-align:top}"
+            "@media print{body{margin:0;max-width:none}a{color:inherit}}</style></head><body>"
+            "<h1>Raw YouTube data report</h1>"
+            f"{warning_html}<p>{html.escape(str(content['executive_briefing']))}</p>"
+            f"<p><strong>Data cutoff:</strong> {raw_display(content.get('data_cutoff'))}. "
+            "No YouTube request was made during report generation.</p>"
+            "<table><thead><tr><th>Channel</th><th>Original title</th><th>Published</th>"
+            "<th>Views</th><th>Likes</th><th>Comments</th><th>6h movement</th>"
+            f"<th>24h movement</th><th>Refreshed</th></tr></thead><tbody>{rows}</tbody></table>"
+            f"<h2>Methodology and limitations</h2><p>{html.escape(limitations)}</p>"
+            "</body></html>"
+        )
+
     def display(value: object) -> str:
         return html.escape(str(value if value is not None else "—"))
 
@@ -724,6 +1014,74 @@ def stored_report_csv(content: dict[str, Any]) -> str:
     configuration = content.get("configuration", {})
     output = StringIO(newline="")
     writer = csv.writer(output)
+    if content.get("report_mode") == "pre_approval_raw_only":
+        headers = [
+            "report_type",
+            "coverage_start",
+            "coverage_end",
+            "channel_id",
+            "channel_name",
+            "video_id",
+            "youtube_video_id",
+            "original_title",
+            "description",
+            "youtube_url",
+            "thumbnail_url",
+            "published_at",
+            "duration_seconds",
+            "current_views",
+            "current_likes",
+            "current_comments",
+            "views_gained_6h",
+            "views_gained_24h",
+            "observation_count",
+            "last_refreshed_at",
+            "freshness_status",
+            "live_broadcast_content",
+            "live_status",
+            "event_state",
+            "scheduled_start_time",
+            "actual_start_time",
+            "actual_end_time",
+            "availability_status",
+            "provenance",
+        ]
+        writer.writerow(headers)
+        for item in content.get("video_table", []):
+            writer.writerow(
+                [
+                    configuration.get("report_type"),
+                    configuration.get("coverage_start"),
+                    configuration.get("coverage_end"),
+                    safe_cell(item.get("channel_id")),
+                    safe_cell(item.get("channel_name")),
+                    safe_cell(item.get("video_id")),
+                    safe_cell(item.get("youtube_video_id")),
+                    safe_cell(item.get("title")),
+                    safe_cell(item.get("description")),
+                    safe_cell(item.get("youtube_url")),
+                    safe_cell(item.get("thumbnail_url")),
+                    item.get("published_at"),
+                    item.get("duration_seconds"),
+                    item.get("current_views"),
+                    item.get("current_likes"),
+                    item.get("current_comments"),
+                    item.get("views_gained_6h"),
+                    item.get("views_gained_24h"),
+                    item.get("observation_count"),
+                    item.get("last_refreshed_at"),
+                    item.get("freshness_status"),
+                    item.get("live_broadcast_content"),
+                    item.get("live_status"),
+                    item.get("event_state"),
+                    item.get("scheduled_start_time"),
+                    item.get("actual_start_time"),
+                    item.get("actual_end_time"),
+                    item.get("availability_status"),
+                    safe_cell(item.get("provenance")),
+                ]
+            )
+        return output.getvalue()
     writer.writerow(
         [
             "report_type",

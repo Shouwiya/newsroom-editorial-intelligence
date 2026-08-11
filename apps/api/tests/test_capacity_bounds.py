@@ -21,11 +21,31 @@ from app.services import bounded_presentation
 from .conftest import AppHarness, create_organization, create_user, login
 
 
+def _approve_derivation(
+    harness: AppHarness,
+    session: Session,
+    organization_id: str,
+    approved_at: datetime,
+) -> None:
+    harness.settings.youtube_derived_analytics_external_approval = True
+    harness.settings.advanced_derived_metrics = True
+    harness.settings.policy_amendment_accepted_at = approved_at
+    session.add(
+        AppSetting(
+            organization_id=organization_id,
+            key="policy_amendment_accepted_at",
+            value=approved_at.isoformat(),
+        )
+    )
+
+
 def test_channel_list_batches_two_hundred_summaries_and_bounds_computed_scan(
     harness: AppHarness,
 ) -> None:
+    now = datetime.now(UTC)
     with harness.session() as session:
         organization = create_organization(session, slug="bounded-channels")
+        _approve_derivation(harness, session, organization.id, now)
         create_user(
             session,
             organization,
@@ -53,7 +73,7 @@ def test_channel_list_batches_two_hundred_summaries_and_bounds_computed_scan(
                     title=f"Bounded channel video {index:04d}",
                     description="",
                     tags=[],
-                    published_at=datetime.now(UTC) - timedelta(minutes=index),
+                    published_at=now - timedelta(minutes=index),
                     duration_seconds=60,
                     thumbnails={},
                     video_type=VideoType.STANDARD,
@@ -97,7 +117,7 @@ def test_channel_list_batches_two_hundred_summaries_and_bounds_computed_scan(
     assert page.status_code == 200, page.text
     assert len(page.json()["items"]) == 200
     assert page.json()["next_cursor"] is not None
-    assert len(statements) <= 15
+    assert len(statements) <= 16
     assert all(item["analysis_scope"]["video_sample_limit"] == 20 for item in page.json()["items"])
     assert all(item["analysis_scope"]["video_sample_size"] == 1 for item in page.json()["items"])
     assert all(
@@ -132,8 +152,10 @@ def test_topic_lists_page_before_computed_presentation(
     harness: AppHarness,
     monkeypatch: Any,
 ) -> None:
+    now = datetime.now(UTC)
     with harness.session() as session:
         organization = create_organization(session, slug="bounded-topics")
+        _approve_derivation(harness, session, organization.id, now)
         create_user(
             session,
             organization,
@@ -194,6 +216,7 @@ def test_topic_detail_timeline_and_coverage_have_hard_expansion_bounds(
     now = datetime.now(UTC)
     with harness.session() as session:
         organization = create_organization(session, slug="bounded-topic-detail")
+        _approve_derivation(harness, session, organization.id, now)
         create_user(
             session,
             organization,
@@ -303,6 +326,7 @@ def test_bounded_topic_routes_redact_revoked_live_intelligence(
     now = datetime.now(UTC)
     policy_settings = harness.settings.model_copy(
         update={
+            "youtube_derived_analytics_external_approval": True,
             "advanced_derived_metrics": True,
             "policy_amendment_accepted_at": now,
         }
@@ -391,39 +415,13 @@ def test_bounded_topic_routes_redact_revoked_live_intelligence(
         session.delete(acceptance)
         session.commit()
 
-    redacted = harness.client.get(f"/api/topics/{topic_id}")
-    assert redacted.status_code == 200, redacted.text
-    assert redacted.json()["label"] == "Policy-limited topic"
-    assert redacted.json()["state"] == "unknown"
-    assert redacted.json()["monitored_attention"] == 0
-    assert redacted.json()["top_angle"] is None
-    assert redacted.json()["policy_limited"] is True
-    assert redacted.json()["provenance"]["population_size"] == 0
-    assert redacted.json()["provenance"]["suppressed_video_count"] == 1
-
-    topic_list = harness.client.get("/api/topics", params={"limit": 10})
-    assert topic_list.status_code == 200, topic_list.text
-    assert topic_list.json()["items"][0]["label"] == "Policy-limited topic"
-    topic_probe = harness.client.get(
-        "/api/topics",
-        params={"q": "sensitive derived policy topic", "limit": 10},
-    )
-    assert topic_probe.status_code == 200, topic_probe.text
-    assert topic_probe.json()["items"] == []
-
-    timeline = harness.client.get(f"/api/topics/{topic_id}/timeline")
-    assert timeline.status_code == 200, timeline.text
-    assert timeline.json()["items"] == []
-    assert timeline.json()["topic"]["canonical_label"] == "Policy-limited topic"
-    assert timeline.json()["topic"]["alternate_labels"] == []
-    assert timeline.json()["topic"]["named_entities"] == []
-    assert timeline.json()["topic"]["active_from"] is None
-    assert timeline.json()["policy_limited"] is True
-    assert timeline.json()["suppressed_item_count"] == 1
-
-    coverage = harness.client.get(f"/api/topics/{topic_id}/coverage")
-    assert coverage.status_code == 200, coverage.text
-    assert coverage.json()["coverage"] == []
-    assert coverage.json()["configured_channel_count"] == 0
-    assert coverage.json()["policy_limited"] is True
-    assert coverage.json()["suppressed_item_count"] == 1
+    for path, params in (
+        (f"/api/topics/{topic_id}", None),
+        ("/api/topics", {"limit": 10}),
+        ("/api/topics", {"q": "sensitive derived policy topic", "limit": 10}),
+        (f"/api/topics/{topic_id}/timeline", None),
+        (f"/api/topics/{topic_id}/coverage", None),
+    ):
+        blocked = harness.client.get(path, params=params)
+        assert blocked.status_code == 409, blocked.text
+        assert "sensitive derived policy topic" not in blocked.text

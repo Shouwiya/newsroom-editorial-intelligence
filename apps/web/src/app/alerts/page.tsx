@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { apiGet, collectionFromPayload } from "@/lib/api";
-import type { Alert, ApiCollection } from "@/lib/types";
+import type { Alert, ApiCollection, AppSettings } from "@/lib/types";
+import { youtubeDerivedAnalyticsApproved } from "@/lib/youtube-policy";
 import { getSearchValue, queryFromSearchParams } from "@/lib/format";
 import { AlertList } from "@/components/data-views";
 import { FilterBar, Pagination } from "@/components/filters";
 import { MutationForm } from "@/components/forms";
-import { PageHeader, ResourceBoundary, Section } from "@/components/ui";
+import { Notice, PageHeader, ResourceBoundary, Section } from "@/components/ui";
 import { mutateAlert } from "@/app/_mutations";
 
 export const metadata: Metadata = { title: "Alerts" };
@@ -18,6 +19,17 @@ export default async function AlertsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
+  const settingsResult = await apiGet<AppSettings>("/settings");
+  if (!settingsResult.ok || !youtubeDerivedAnalyticsApproved(settingsResult.data)) {
+    return (
+      <>
+        <PageHeader eyebrow="Policy-controlled analytics" title="Alerts" />
+        <Notice tone="neutral" title="Unavailable before external YouTube approval">
+          Derived alerts remain disabled.
+        </Notice>
+      </>
+    );
+  }
   const query = queryFromSearchParams(params, allowedQuery);
   const result = await apiGet<ApiCollection<Alert> | Alert[]>("/alerts", query);
   return (

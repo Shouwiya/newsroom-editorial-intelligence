@@ -66,12 +66,19 @@ export default async function CompetitorDetailPage({
   return (
     <ResourceBoundary result={channelResult}>
       {(channel) => (
-        <>
+        (() => {
+          const derivedEnabled = channel.derived_analytics_enabled !== false;
+          return <>
           <Link className="back-link" href="/competitors"><ArrowLeft aria-hidden="true" />Competitors</Link>
           <PageHeader
             eyebrow="Competitor profile"
             title={channel.name}
-            description={channel.description ?? "Public channel intelligence and comparable-age performance."}
+            description={
+              channel.description ??
+              (derivedEnabled
+                ? "Public channel intelligence and comparable-age performance."
+                : "Raw public channel metadata and collection evidence.")
+            }
             meta={
               <>
                 <DataScope scope="public" />
@@ -137,7 +144,7 @@ export default async function CompetitorDetailPage({
               publicMetric("Subscribers", channel.subscriber_count, "Current public subscriber count when available."),
               publicMetric("Channel views", channel.total_view_count, "Current total public channel view count."),
               publicMetric("Public videos", channel.total_video_count, "Current total public video count."),
-              {
+              ...(derivedEnabled ? [{
                 label: "Relative performance",
                 value: formatMultiplier(channel.median_relative_performance),
                 provenance: {
@@ -146,11 +153,11 @@ export default async function CompetitorDetailPage({
                   definition: "Median actual views divided by this channel's historical median at comparable video age.",
                   limitation: "Requires a sufficient comparable sample and does not measure viewer satisfaction."
                 }
-              }
+              }] : [])
             ].map((metric) => <MetricReadout key={metric.label} metric={metric} />)}
           </div>
 
-          <Section
+          {derivedEnabled ? <Section
             title="Performance timeline"
             description="Observed channel performance against its comparable historical baseline."
           >
@@ -160,16 +167,16 @@ export default async function CompetitorDetailPage({
               title={`${channel.name} performance`}
               description="Hover or inspect the raw table for exact timestamps and missing observations."
             />
-          </Section>
+          </Section> : null}
 
           <div className="dashboard-grid">
-            <Section title="Recurring editorial patterns" description="Correlations in the monitored history; not causal claims.">
+            {derivedEnabled ? <Section title="Recurring editorial patterns" description="Correlations in the monitored history; not causal claims.">
               <div className="pattern-columns">
                 <PatternList title="Title structures" items={channel.title_patterns ?? []} />
                 <PatternList title="Thumbnail patterns" items={channel.thumbnail_patterns ?? []} />
                 <PatternList title="Publication windows" items={channel.strong_publication_windows ?? []} />
               </div>
-            </Section>
+            </Section> : null}
             <Section title="Channel context" description="Configuration and collection evidence.">
               <DefinitionList
                 items={[
@@ -195,7 +202,12 @@ export default async function CompetitorDetailPage({
             actions={<Link className="text-link" href={`/videos?channel=${idPath(channel.id)}`}>Open filtered explorer</Link>}
           >
             <ResourceBoundary result={videosResult}>
-              {(payload) => <VideoTable videos={collectionFromPayload(payload).items} />}
+              {(payload) => (
+                <VideoTable
+                  videos={collectionFromPayload(payload).items}
+                  derivedEnabled={derivedEnabled}
+                />
+              )}
             </ResourceBoundary>
           </Section>
 
@@ -204,7 +216,8 @@ export default async function CompetitorDetailPage({
               <ul>{channel.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}</ul>
             </Notice>
           ) : null}
-        </>
+        </>;
+        })()
       )}
     </ResourceBoundary>
   );

@@ -7,7 +7,7 @@ from fastapi import APIRouter
 from sqlalchemy import func, select
 
 from app.api.dependencies import DbSession, RequestSettings
-from app.enums import RecommendationStatus
+from app.enums import Provenance, RecommendationStatus
 from app.models import (
     Alert,
     Channel,
@@ -31,6 +31,7 @@ from app.services.bounded_presentation import (
 from app.services.collection_freshness import collection_freshness_summary
 from app.services.quota import QuotaService
 from app.services.scheduler import automatic_refresh_enabled
+from app.youtube_policy import organization_youtube_derivation_allowed
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
@@ -52,6 +53,47 @@ def dashboard_today(db: DbSession, settings: RequestSettings, user: CurrentUser)
     presented_videos = [
         present_video(db, video, settings, channel=channel) for video, channel in video_rows
     ]
+    derived_enabled = organization_youtube_derivation_allowed(
+        db,
+        organization_id=user.organization_id,
+        provenance=Provenance.YOUTUBE_PUBLIC,
+        settings=settings,
+    )
+    if not derived_enabled:
+        collection_freshness = collection_freshness_summary(
+            db,
+            settings,
+            organization_id=user.organization_id,
+            automatic_refresh_enabled=automatic_refresh_enabled(
+                db,
+                organization_id=user.organization_id,
+            ),
+            as_of=now,
+        )
+        quota = QuotaService(db, settings).status()
+        return {
+            "data_mode": "demo" if settings.demo_mode else "live",
+            "derived_analytics_enabled": False,
+            "generated_at": now.isoformat(),
+            "report_window": {
+                "start": start.isoformat(),
+                "end": now.isoformat(),
+                "label": "Last 24 hours",
+                "timezone": settings.timezone,
+            },
+            "freshness": {
+                "state": collection_freshness["state"],
+                "observed_at": collection_freshness["observed_at"],
+                "message": collection_freshness["message"],
+            },
+            "quota_state": "degraded" if quota.degraded else quota.level,
+            "recent_uploads": presented_videos,
+            "empty_state": (
+                "Add channels and run an initial import to establish the first baseline."
+                if not presented_videos
+                else None
+            ),
+        }
     presented_videos.sort(
         key=lambda item: (
             item["recent_velocity"] if item["recent_velocity"] is not None else -1,
@@ -167,6 +209,7 @@ def dashboard_today(db: DbSession, settings: RequestSettings, user: CurrentUser)
     presented_channels = present_channels_bounded(db, list(channels), settings)
     return {
         "data_mode": "demo" if settings.demo_mode else "live",
+        "derived_analytics_enabled": True,
         "fixture_version": "demo-v1" if settings.demo_mode else None,
         "generated_at": now.isoformat(),
         "report_window": {

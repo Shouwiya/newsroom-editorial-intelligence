@@ -202,7 +202,7 @@ export function VideoExplorerControls({
   return (
     <>
       <form className="video-filters video-filters--compact" action="/videos" method="get" role="search">
-        {topic ? <input type="hidden" name="topic" value={topic} /> : null}
+        {derivedEnabled && topic ? <input type="hidden" name="topic" value={topic} /> : null}
         {selected.size ? (
           <input type="hidden" name="channels" value={[...selected].join(",")} />
         ) : null}
@@ -306,18 +306,12 @@ export function VideoExplorerControls({
                 rememberVideoExplorerPreference(VIDEO_SORT_PREFERENCE_COOKIE, value);
               }}
             >
-              {VIDEO_SORTS.map((option) => {
-                const locked =
-                  "derived" in option && option.derived && !derivedEnabled;
+              {VIDEO_SORTS.filter(
+                (option) => derivedEnabled || !("derived" in option && option.derived)
+              ).map((option) => {
                 return (
-                  <option
-                    key={option.value}
-                    value={option.value}
-                    disabled={locked}
-                    title={locked ? DERIVED_LOCK_REASON : undefined}
-                  >
+                  <option key={option.value} value={option.value}>
                     {option.label}
-                    {locked ? " — unavailable" : ""}
                   </option>
                 );
               })}
@@ -366,7 +360,7 @@ export function VideoExplorerControls({
                 </div>
               ) : null}
 
-              <fieldset className="format-controls">
+              {derivedEnabled ? <fieldset className="format-controls">
                 <legend>Format</legend>
                 <div className="segmented-control">
                   {([
@@ -408,10 +402,10 @@ export function VideoExplorerControls({
                   />
                   <span>Compare formats</span>
                 </label>
-              </fieldset>
+              </fieldset> : null}
 
               <div className="field-grid event-filter-grid">
-                <label className="select-field">
+                {derivedEnabled ? <label className="select-field">
                   <span>Event type</span>
                   <select name="event_type" defaultValue={eventType}>
                     <option value="">All event types</option>
@@ -423,7 +417,7 @@ export function VideoExplorerControls({
                       Live event — type unconfirmed
                     </option>
                   </select>
-                </label>
+                </label> : null}
                 <label className="select-field">
                   <span>Event state</span>
                   <select name="event_state" defaultValue={eventState}>
@@ -434,7 +428,7 @@ export function VideoExplorerControls({
                     <option value="completed">Completed</option>
                   </select>
                 </label>
-                <label className="select-field">
+                {derivedEnabled ? <label className="select-field">
                   <span>Type confidence/source</span>
                   <select
                     name="event_type_source"
@@ -446,7 +440,7 @@ export function VideoExplorerControls({
                     <option value="inferred">Inferred</option>
                     <option value="unconfirmed">Unconfirmed</option>
                   </select>
-                </label>
+                </label> : null}
               </div>
 
               <label className="select-field page-size-filter">

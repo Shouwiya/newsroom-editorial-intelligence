@@ -89,7 +89,9 @@ export function ReportView({
         </Section>
       ) : null}
 
-      {report.basic_reporting ? (
+      {report.raw_only_reporting ? (
+        <RawOnlyReportSections report={report} />
+      ) : report.basic_reporting ? (
         <BasicStoredReportSections report={report} />
       ) : (
         <>
@@ -173,6 +175,50 @@ export function ReportView({
         )}
       </Section>
     </article>
+  );
+}
+
+function RawOnlyReportSections({ report }: { report: ReportDetail }) {
+  const videos = report.video_table ?? [];
+  return (
+    <>
+      <Notice tone="success" title="Pre-approval raw-only report">
+        This immutable snapshot contains raw YouTube metadata and statistics, simple
+        observation movement, freshness, timestamps, and source links only.
+      </Notice>
+      <Section title="Report summary" description={`Data cutoff: ${formatDateTime(report.data_cutoff)}`}>
+        <DevelopmentList items={report.executive_briefing ?? []} />
+      </Section>
+      <Section
+        title="Raw monitored uploads"
+        description="Rows are ordered by publication time and are not ranked by performance."
+      >
+        {videos.length ? (
+          <TableFrame label="Raw report uploads">
+            <table className="data-table data-table--reports">
+              <thead><tr><th>Video</th><th>Channel</th><th>Published</th><th>Views</th><th>Likes</th><th>Comments</th><th>6h movement</th><th>24h movement</th><th>Freshness</th></tr></thead>
+              <tbody>
+                {videos.map((video) => (
+                  <tr key={String(video.video_id)}>
+                    <th scope="row"><a href={video.youtube_url} target="_blank" rel="noreferrer">{video.title}</a></th>
+                    <td>{video.channel_name}</td>
+                    <td><Timestamp value={video.published_at} /></td>
+                    <td>{formatNumber(video.current_views)}</td>
+                    <td>{formatNumber(video.current_likes)}</td>
+                    <td>{formatNumber(video.current_comments)}</td>
+                    <td>{formatNumber(video.views_gained_6h)}</td>
+                    <td>{formatNumber(video.views_gained_24h)}</td>
+                    <td><StateTag state={video.freshness_status} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableFrame>
+        ) : (
+          <EmptyState compact title="No stored uploads in this window" description="No rows were fabricated." />
+        )}
+      </Section>
+    </>
   );
 }
 

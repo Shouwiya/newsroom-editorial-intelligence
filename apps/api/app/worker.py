@@ -47,6 +47,7 @@ from app.services.quota import QuotaService
 from app.services.reports import generate_report
 from app.services.retention import resolve_retention_policy
 from app.services.scheduler import run_scheduler_cycle
+from app.youtube_policy import organization_youtube_derivation_allowed
 
 settings = get_settings()
 celery_app = Celery("gnn_editorial_intelligence", broker=settings.redis_url)
@@ -525,6 +526,13 @@ def evaluate_workflows() -> dict[str, int]:
             )
         ).all()
         for recommendation in recommendations:
+            if not organization_youtube_derivation_allowed(
+                session,
+                organization_id=recommendation.organization_id,
+                provenance=Provenance.YOUTUBE_PUBLIC,
+                settings=settings,
+            ):
+                continue
             recommendation.status = RecommendationStatus.EXPIRED
             expired += 1
 
@@ -538,6 +546,13 @@ def evaluate_workflows() -> dict[str, int]:
         ).all()
         windows = {"6h": 6, "24h": 24, "48h": 48, "7d": 168}
         for outcome, recommendation, video in outcome_rows:
+            if not organization_youtube_derivation_allowed(
+                session,
+                organization_id=recommendation.organization_id,
+                provenance=video.provenance,
+                settings=settings,
+            ):
+                continue
             snapshots = session.scalars(
                 select(VideoStatisticSnapshot)
                 .where(
@@ -606,6 +621,13 @@ def evaluate_workflows() -> dict[str, int]:
                 select(Organization.id).order_by(Organization.id)
             ).all()
             for organization_id in organization_ids:
+                if not organization_youtube_derivation_allowed(
+                    session,
+                    organization_id=organization_id,
+                    provenance=Provenance.YOUTUBE_PUBLIC,
+                    settings=settings,
+                ):
+                    continue
                 fingerprint = hashlib.sha256(
                     (f"quota:{organization_id}:{quota.usage_date}:{quota.level}").encode()
                 ).hexdigest()

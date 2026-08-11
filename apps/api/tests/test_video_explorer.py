@@ -15,6 +15,7 @@ from app.enums import (
     VideoType,
 )
 from app.models import (
+    AppSetting,
     Channel,
     DerivedVideoMetric,
     Program,
@@ -46,11 +47,24 @@ def _seed_video_explorer(
     harness: AppHarness,
     *,
     provenance: Provenance = Provenance.DEMO,
+    approve_derived: bool = True,
 ) -> dict[str, str]:
     now = datetime.now(UTC)
+    if approve_derived:
+        harness.settings.youtube_derived_analytics_external_approval = True
+        harness.settings.advanced_derived_metrics = True
+        harness.settings.policy_amendment_accepted_at = now
     synthetic = provenance == Provenance.DEMO
     with harness.session() as session:
         organization = create_organization(session)
+        if approve_derived:
+            session.add(
+                AppSetting(
+                    organization_id=organization.id,
+                    key="policy_amendment_accepted_at",
+                    value=now.isoformat(),
+                )
+            )
         create_user(
             session,
             organization,
@@ -255,8 +269,18 @@ def _seed_video_explorer(
 
 def _seed_search_records(harness: AppHarness) -> dict[str, str]:
     now = datetime.now(UTC)
+    harness.settings.youtube_derived_analytics_external_approval = True
+    harness.settings.advanced_derived_metrics = True
+    harness.settings.policy_amendment_accepted_at = now
     with harness.session() as session:
         organization = create_organization(session, slug="video-search")
+        session.add(
+            AppSetting(
+                organization_id=organization.id,
+                key="policy_amendment_accepted_at",
+                value=now.isoformat(),
+            )
+        )
         create_user(
             session,
             organization,
@@ -650,14 +674,15 @@ def test_derived_metric_timestamp_ties_use_metric_id_descending(
 def test_derived_sorts_fail_closed_when_live_policy_is_locked(
     harness: AppHarness,
 ) -> None:
-    _seed_video_explorer(harness, provenance=Provenance.YOUTUBE_PUBLIC)
+    _seed_video_explorer(
+        harness,
+        provenance=Provenance.YOUTUBE_PUBLIC,
+        approve_derived=False,
+    )
 
     ordinary = harness.client.get("/api/videos", params={"sort": "-published_at"})
     assert ordinary.status_code == 200, ordinary.text
-    assert ordinary.json()["sort_capabilities"]["-recent_velocity"] == {
-        "available": False,
-        "reason": "Unavailable until advanced derived intelligence is authorized.",
-    }
+    assert "sort_capabilities" not in ordinary.json()
 
     locked = harness.client.get("/api/videos", params={"sort": "-recent_velocity"})
     assert locked.status_code == 409, locked.text

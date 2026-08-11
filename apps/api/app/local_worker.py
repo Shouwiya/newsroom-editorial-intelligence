@@ -33,6 +33,7 @@ from app.services.scheduler import (
     scheduler_owner_token,
     seconds_until_next_scheduler_slot,
 )
+from app.youtube_policy import organization_youtube_derivation_allowed
 
 ProviderFactory = Callable[[Session, Settings, CollectionJob, Channel, str], Provider]
 RETRYABLE_COLLECTION_CODES = {
@@ -60,7 +61,7 @@ def _provider_for_job(
     channel: Channel,
     provider_name: str,
 ) -> Provider:
-    del job, channel
+    del job
     if provider_name == "demo":
         return DemoProvider(enabled=settings.demo_mode)
     return YouTubeOfficialProvider(
@@ -70,6 +71,12 @@ def _provider_for_job(
         backoff_base_seconds=settings.provider_backoff_base_seconds,
         backoff_max_seconds=settings.provider_backoff_max_seconds,
         initial_lookback_hours=settings.initial_collection_lookback_hours,
+        derived_analytics_approved=organization_youtube_derivation_allowed(
+            session,
+            organization_id=channel.organization_id,
+            provenance=channel.provenance,
+            settings=settings,
+        ),
     )
 
 

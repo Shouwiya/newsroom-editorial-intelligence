@@ -46,7 +46,7 @@ test.describe("authenticated newsroom smoke", () => {
     await signIn(page);
 
     for (const [label, path] of [
-      ["Competitor scoreboard", "/competitors"],
+      ["Monitored competitors", "/competitors"],
       ["Video explorer", "/videos"],
       ["Topic radar", "/topics"],
       ["Reports", "/reports"],

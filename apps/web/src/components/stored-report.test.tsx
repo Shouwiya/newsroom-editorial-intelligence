@@ -31,6 +31,39 @@ const storedVideo = {
 };
 
 describe("stored-data report experience", () => {
+  it("renders a pre-approval report without program, type, or ranking sections", () => {
+    const report: ReportDetail = {
+      id: "raw-report",
+      report_type: "daily",
+      coverage_start: "2026-08-03T19:00:00Z",
+      coverage_end: "2026-08-04T19:00:00Z",
+      generated_at: "2026-08-04T19:05:00Z",
+      freshness: { state: "fresh" },
+      raw_only_reporting: true,
+      basic_reporting: true,
+      data_cutoff: "2026-08-04T19:00:00Z",
+      executive_briefing: [],
+      video_table: [{
+        ...storedVideo,
+        program_id: undefined,
+        program_name: undefined,
+        upload_classification: undefined,
+        video_type: undefined,
+        mapping_review_status: undefined,
+        current_likes: 50,
+        current_comments: 8
+      }],
+      methodology: []
+    };
+
+    render(<ReportView report={report} />);
+    expect(screen.getByText("Pre-approval raw-only report")).toBeVisible();
+    expect(screen.getByText("Raw monitored uploads")).toBeVisible();
+    expect(screen.queryByText("Programs and broadcast slots")).toBeNull();
+    expect(screen.queryByText("Competitor scoreboard")).toBeNull();
+    expect(screen.queryByText("Type", { selector: "th" })).toBeNull();
+  });
+
   it("shows basic evidence without presenting policy-gated intelligence", () => {
     const report: ReportDetail = {
       id: "report-1",

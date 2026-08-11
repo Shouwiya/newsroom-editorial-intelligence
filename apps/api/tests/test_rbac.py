@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, select
 
 from app.enums import Role
-from app.models import Alert
+from app.models import Alert, AppSetting
 
 from .conftest import (
     AppHarness,
@@ -15,11 +15,26 @@ from .conftest import (
 )
 
 
+def _approve_derivation(harness: AppHarness, session, organization_id: str) -> None:
+    approved_at = datetime.now(UTC)
+    harness.settings.youtube_derived_analytics_external_approval = True
+    harness.settings.advanced_derived_metrics = True
+    harness.settings.policy_amendment_accepted_at = approved_at
+    session.add(
+        AppSetting(
+            organization_id=organization_id,
+            key="policy_amendment_accepted_at",
+            value=approved_at.isoformat(),
+        )
+    )
+
+
 def test_viewer_cannot_create_channel_but_administrator_can(
     harness: AppHarness,
 ) -> None:
     with harness.session() as session:
         organization = create_organization(session)
+        _approve_derivation(harness, session, organization.id)
         create_user(
             session,
             organization,
@@ -95,6 +110,7 @@ def test_identical_manual_alerts_are_suppressed_only_during_the_cooldown(
 ) -> None:
     with harness.session() as session:
         organization = create_organization(session, slug="alert-cooldown")
+        _approve_derivation(harness, session, organization.id)
         create_user(
             session,
             organization,

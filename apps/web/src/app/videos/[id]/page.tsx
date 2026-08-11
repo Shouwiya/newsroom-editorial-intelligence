@@ -17,6 +17,7 @@ import type {
   VideoProgramMatch,
   VideoUploadClassification
 } from "@/lib/types";
+import { youtubeDerivedAnalyticsApproved } from "@/lib/youtube-policy";
 import {
   formatDuration,
   formatNumber,
@@ -83,25 +84,30 @@ export default async function VideoDetailPage({
     Array.isArray(query.return_to) ? query.return_to[0] : query.return_to
   );
   const encodedId = encodeURIComponent(id);
+  const settingsResult = await apiGet<AppSettings>("/settings");
+  const advancedAuthorized =
+    settingsResult.ok && youtubeDerivedAnalyticsApproved(settingsResult.data);
   const [
     videoResult,
     timelineResult,
     comparablesResult,
     explanationResult,
-    userResult,
-    settingsResult
+    userResult
   ] =
     await Promise.all([
       apiGet<VideoDetail>(`/videos/${encodedId}`),
       apiGet<TrendPoint[]>(`/videos/${encodedId}/timeline`),
-      apiGet<ApiCollection<Video> | Video[]>(`/videos/${encodedId}/comparables`),
-      apiGet<{ findings?: AnalysisFinding[] } | AnalysisFinding[]>(
-        `/videos/${encodedId}/explanation`
-      ),
-      apiGet<AuthenticatedUser>("/auth/me"),
-      apiGet<AppSettings>("/settings")
+      advancedAuthorized
+        ? apiGet<ApiCollection<Video> | Video[]>(`/videos/${encodedId}/comparables`)
+        : Promise.resolve({ ok: true as const, data: { items: [] } }),
+      advancedAuthorized
+        ? apiGet<{ findings?: AnalysisFinding[] } | AnalysisFinding[]>(
+            `/videos/${encodedId}/explanation`
+          )
+        : Promise.resolve({ ok: true as const, data: [] }),
+      apiGet<AuthenticatedUser>("/auth/me")
     ]);
-  const programContext = videoResult.ok
+  const programContext = advancedAuthorized && videoResult.ok
     ? await Promise.all([
         apiGet<VideoProgramMatch>(`/videos/${encodedId}/program-match`),
         apiGet<ApiCollection<Program> | Program[]>("/programs", {
@@ -160,10 +166,6 @@ export default async function VideoDetailPage({
           uploadClassificationResult?.ok === true
             ? uploadClassificationResult.data
             : null;
-        const advancedAuthorized =
-          settingsResult.ok &&
-          settingsResult.data.compliance?.runtime_policy_authorized === true &&
-          settingsResult.data.compliance?.advanced_derived_metrics_enabled === true;
         const observationWindow = video.observation_window;
         const sourceCorrections =
           video.public_observations?.source_corrections ?? {};
@@ -191,9 +193,11 @@ export default async function VideoDetailPage({
             <div className="video-hero">
               <Thumbnail src={video.thumbnail_url} title={video.title} className="video-hero__thumbnail" />
               <PageHeader
-                eyebrow={`${video.channel_name} · ${
-                  video.event_type_label ?? sentenceCase(video.format)
-                }`}
+                eyebrow={
+                  advancedAuthorized
+                    ? `${video.channel_name} · ${video.event_type_label ?? sentenceCase(video.format)}`
+                    : `${video.channel_name} · Public video`
+                }
                 title={video.title}
                 description={video.description ?? "No public description is available."}
                 meta={
@@ -213,7 +217,7 @@ export default async function VideoDetailPage({
               </Notice>
             ) : null}
 
-            {video.event_type_review_required ? (
+            {advancedAuthorized && video.event_type_review_required ? (
               <Notice tone="warning" title="Live-event type requires review">
                 YouTube confirms the event lifecycle but does not reliably
                 distinguish a livestream from a prerecorded Premiere. This
@@ -351,6 +355,7 @@ export default async function VideoDetailPage({
               </div>
             </Section>
 
+            {advancedAuthorized ? <>
             <div className="dashboard-grid">
               <Section title="Why performance moved" description="Advanced derived findings remain policy-gated.">
                 <DataScope scope="derived" />
@@ -585,6 +590,18 @@ export default async function VideoDetailPage({
                 </Notice>
               )}
             </Section>
+            </> : (
+              <Section title="Video context" description="Raw public source metadata and lifecycle state.">
+                <DefinitionList
+                  items={[
+                    { label: "Channel", value: video.channel_name },
+                    { label: "Duration", value: formatDuration(video.duration_seconds) },
+                    { label: "Event state", value: sentenceCase(video.event_state) },
+                    { label: "Availability", value: sentenceCase(video.availability_status) }
+                  ]}
+                />
+              </Section>
+            )}
 
             <Section title="Editorial notes" description="Human context remains separate from collected and derived data.">
               <DataScope scope="manual" />

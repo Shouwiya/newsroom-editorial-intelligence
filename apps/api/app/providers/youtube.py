@@ -11,7 +11,7 @@ from typing import Any
 
 import httpx
 
-from app.enums import AvailabilityStatus, Provenance
+from app.enums import AvailabilityStatus, EventTypeSource, Provenance, VideoType
 from app.errors import AppError, CredentialRequiredError
 from app.providers.base import ChannelData, CollectionBatch, VideoData
 from app.services.circuit_breaker import CircuitBreakerService
@@ -19,6 +19,7 @@ from app.services.quota import QuotaRequestContext, QuotaService
 from app.video_classification import (
     VIDEO_FORMAT_CLASSIFICATION_VERSION,
     classify_youtube_video,
+    youtube_source_lifecycle,
 )
 
 YOUTUBE_API_BASE = "https://www.googleapis.com/youtube/v3"
@@ -105,6 +106,7 @@ class YouTubeOfficialProvider:
         backoff_max_seconds: float = 60.0,
         request_context: QuotaRequestContext | None = None,
         initial_lookback_hours: int | None = None,
+        derived_analytics_approved: bool = False,
     ) -> None:
         # Celery configures the process root logger independently of FastAPI.
         # Keep dependency request logging below INFO in workers so query-string
@@ -119,6 +121,7 @@ class YouTubeOfficialProvider:
         self.backoff_max_seconds = backoff_max_seconds
         self.request_context = request_context or QuotaRequestContext()
         self.initial_lookback_hours = initial_lookback_hours
+        self.derived_analytics_approved = derived_analytics_approved
         quota_session = getattr(quota, "session", None)
         quota_settings = getattr(quota, "settings", None)
         self.breakers = (
@@ -615,17 +618,25 @@ class YouTubeOfficialProvider:
             if not isinstance(live_streaming_details, dict):
                 live_streaming_details = {}
             published_at = parse_youtube_datetime(item_snippet["publishedAt"])
-            classification = classify_youtube_video(
-                title=str(item_snippet.get("title") or playlist_snippet.get("title") or ""),
-                description=str(item_snippet.get("description") or ""),
-                tags=tags,
-                duration_seconds=duration,
-                published_at=published_at,
-                thumbnails=thumbnails,
-                live_broadcast_content=(
-                    str(live_broadcast_content) if isinstance(live_broadcast_content, str) else None
-                ),
-                live_streaming_details=live_streaming_details,
+            raw_live_broadcast_content = (
+                str(live_broadcast_content) if isinstance(live_broadcast_content, str) else None
+            )
+            live_status, event_state = youtube_source_lifecycle(
+                raw_live_broadcast_content, live_streaming_details
+            )
+            classification = (
+                classify_youtube_video(
+                    title=str(item_snippet.get("title") or playlist_snippet.get("title") or ""),
+                    description=str(item_snippet.get("description") or ""),
+                    tags=tags,
+                    duration_seconds=duration,
+                    published_at=published_at,
+                    thumbnails=thumbnails,
+                    live_broadcast_content=raw_live_broadcast_content,
+                    live_streaming_details=live_streaming_details,
+                )
+                if self.derived_analytics_approved
+                else None
             )
             availability_status = (
                 AvailabilityStatus.DELETED
@@ -654,11 +665,23 @@ class YouTubeOfficialProvider:
                     tags=tags,
                     category_id=item_snippet.get("categoryId"),
                     thumbnails=thumbnails,
-                    video_type=classification.video_type,
-                    live_status=classification.live_status,
-                    event_state=classification.event_state,
-                    event_type_source=classification.event_type_source,
-                    event_type_review_required=(classification.event_type_review_required),
+                    video_type=(
+                        classification.video_type
+                        if classification is not None
+                        else VideoType.STANDARD
+                    ),
+                    event_type_source=(
+                        classification.event_type_source
+                        if classification is not None
+                        else EventTypeSource.UNCONFIRMED
+                    ),
+                    event_type_review_required=(
+                        classification.event_type_review_required
+                        if classification is not None
+                        else False
+                    ),
+                    live_status=live_status,
+                    event_state=event_state,
                     concurrent_viewer_count=(
                         int(live_streaming_details["concurrentViewers"])
                         if "concurrentViewers" in live_streaming_details
@@ -681,32 +704,37 @@ class YouTubeOfficialProvider:
                                 initial_cutoff.isoformat() if initial_cutoff is not None else None
                             ),
                         },
-                        "format_classification": {
-                            "version": VIDEO_FORMAT_CLASSIFICATION_VERSION,
-                            "format": classification.public_format.value,
-                            "video_type": classification.video_type.value,
-                            "live_status": classification.live_status,
-                            "event_state": classification.event_state.value,
-                            "event_type_source": (classification.event_type_source.value),
-                            "review_required": (classification.event_type_review_required),
-                            "signals": classification.signals,
-                            "limitation": (
-                                "The YouTube Data API does not expose a definitive Shorts "
-                                "flag. Shorts are classified conservatively from explicit "
-                                "Shorts markers or a short-duration portrait combination."
-                            ),
-                        },
-                        "live_streaming_details": {
-                            key: live_streaming_details.get(key)
-                            for key in (
-                                "scheduledStartTime",
-                                "actualStartTime",
-                                "actualEndTime",
-                                "concurrentViewers",
-                            )
-                            if live_streaming_details.get(key) is not None
+                        **(
+                            {
+                                "format_classification": {
+                                    "version": VIDEO_FORMAT_CLASSIFICATION_VERSION,
+                                    "format": classification.public_format.value,
+                                    "video_type": classification.video_type.value,
+                                    "live_status": classification.live_status,
+                                    "event_state": classification.event_state.value,
+                                    "event_type_source": classification.event_type_source.value,
+                                    "review_required": classification.event_type_review_required,
+                                    "signals": classification.signals,
+                                }
+                            }
+                            if classification is not None
+                            else {}
+                        ),
+                        "youtube_lifecycle": {
+                            "live_broadcast_content": raw_live_broadcast_content,
+                            **{
+                                key: live_streaming_details.get(key)
+                                for key in (
+                                    "scheduledStartTime",
+                                    "actualStartTime",
+                                    "actualEndTime",
+                                    "concurrentViewers",
+                                )
+                                if live_streaming_details.get(key) is not None
+                            },
                         },
                     },
+                    derived_classification_applied=classification is not None,
                 )
             )
 

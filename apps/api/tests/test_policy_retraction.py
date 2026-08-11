@@ -17,6 +17,7 @@ def test_alert_and_outcome_evidence_retract_after_policy_revocation(
     harness: AppHarness,
 ) -> None:
     now = datetime.now(UTC)
+    harness.settings.youtube_derived_analytics_external_approval = True
     harness.settings.advanced_derived_metrics = True
     harness.settings.policy_amendment_accepted_at = now
     with harness.session() as session:
@@ -109,48 +110,24 @@ def test_alert_and_outcome_evidence_retract_after_policy_revocation(
         session.delete(stored_acceptance)
         session.commit()
 
-    alerts = harness.client.get("/api/alerts")
-    assert alerts.status_code == 200
-    retracted_alert = alerts.json()["items"][0]
-    assert retracted_alert["policy_limited"] is True
-    assert retracted_alert["raw_evidence"] == {}
-    assert "secret-live" not in str(retracted_alert)
-    probe = harness.client.get("/api/alerts", params={"q": "secret-live-trigger"})
-    assert probe.status_code == 200
-    assert probe.json()["items"] == []
-    type_probe = harness.client.get(
-        "/api/alerts",
-        params={"type": "competitor_video_breakout"},
-    )
-    assert type_probe.status_code == 200
-    assert type_probe.json()["items"] == []
-
-    recommendations = harness.client.get("/api/recommendations")
-    assert recommendations.status_code == 200
-    retracted_recommendation = recommendations.json()["items"][0]
-    assert retracted_recommendation["policy_limited"] is True
-    assert retracted_recommendation["topic"] is None
-    assert "secret-live" not in str(retracted_recommendation)
-    for protected_filter in (
-        {"q": "secret-live"},
-        {"topic": topic_id},
-        {"type": "editorial_opportunity"},
-        {"priority": "standard"},
+    for path, params in (
+        ("/api/alerts", None),
+        ("/api/alerts", {"q": "secret-live-trigger"}),
+        ("/api/alerts", {"type": "competitor_video_breakout"}),
+        ("/api/recommendations", None),
+        ("/api/recommendations", {"q": "secret-live"}),
+        ("/api/recommendations", {"topic": topic_id}),
+        ("/api/recommendations", {"type": "editorial_opportunity"}),
+        ("/api/recommendations", {"priority": "standard"}),
+        (f"/api/recommendations/{recommendation_id}/outcome", None),
     ):
-        filtered = harness.client.get("/api/recommendations", params=protected_filter)
-        assert filtered.status_code == 200
-        assert filtered.json()["items"] == []
-
-    outcome_response = harness.client.get(f"/api/recommendations/{recommendation_id}/outcome")
-    assert outcome_response.status_code == 200
-    retracted_outcome = outcome_response.json()
-    assert retracted_outcome["policy_limited"] is True
-    assert retracted_outcome["outcomes_by_window"] == {}
-    assert "secret-live-comparison" not in str(retracted_outcome)
+        response = harness.client.get(path, params=params)
+        assert response.status_code == 409
+        assert "secret-live" not in response.text
 
     dashboard = harness.client.get("/api/dashboard/today")
     assert dashboard.status_code == 200
     dashboard_data = dashboard.json()
-    assert dashboard_data["alerts"][0]["policy_limited"] is True
-    assert dashboard_data["recent_outcomes"][0]["policy_limited"] is True
-    assert "secret-live-comparison" not in str(dashboard_data["recent_outcomes"][0])
+    assert "alerts" not in dashboard_data
+    assert "recent_outcomes" not in dashboard_data
+    assert "secret-live" not in str(dashboard_data)

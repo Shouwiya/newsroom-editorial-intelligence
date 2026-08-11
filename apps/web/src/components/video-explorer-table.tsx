@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  Columns3,
-  LockKeyhole
-} from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Columns3 } from "lucide-react";
 import { useMemo, useSyncExternalStore } from "react";
 import { FloatingHeaderInformation } from "@/components/floating-header-information";
 import {
@@ -64,27 +58,13 @@ const COLUMN_LABELS: Record<OptionalColumn, string> = {
 };
 
 const DERIVED_COLUMNS = new Set<OptionalColumn>([
+  "event_provenance",
+  "classification_confidence",
   "recent_velocity",
   "relative_performance",
   "momentum",
   "topic"
 ]);
-const DERIVED_LOCK_REASON =
-  "Unavailable until advanced derived intelligence is authorized.";
-const LOCKED_COLUMN_EXPLANATIONS: Record<
-  Extract<
-    OptionalColumn,
-    "recent_velocity" | "relative_performance" | "momentum" | "topic"
-  >,
-  string
-> = {
-  recent_velocity: "Recent velocity describes recent view-count growth over time.",
-  relative_performance:
-    "Relative performance compares this video with same-channel videos at a similar age.",
-  momentum: "Momentum is a policy-derived growth state.",
-  topic: "Topic is an internally assigned classification."
-};
-
 function isOptionalColumn(value: unknown): value is OptionalColumn {
   return typeof value === "string" &&
     (OPTIONAL_COLUMNS as readonly string[]).includes(value);
@@ -226,33 +206,17 @@ export function VideoExplorerTable({
           </summary>
           <div className="column-picker__panel">
             <strong>Optional columns</strong>
-            {OPTIONAL_COLUMNS.map((column) => {
-              const locked = DERIVED_COLUMNS.has(column) && !derivedEnabled;
-              const lockReasonId = `column-${column}-lock-reason`;
+            {OPTIONAL_COLUMNS.filter(
+              (column) => derivedEnabled || !DERIVED_COLUMNS.has(column)
+            ).map((column) => {
               return (
-                <label key={column} className={locked ? "column-option--locked" : ""}>
+                <label key={column}>
                   <input
                     type="checkbox"
                     checked={shown(column)}
-                    disabled={locked}
-                    aria-describedby={locked ? lockReasonId : undefined}
                     onChange={(event) => updateColumn(column, event.target.checked)}
                   />
                   <span>{COLUMN_LABELS[column]}</span>
-                  {locked ? (
-                    <>
-                      <LockKeyhole aria-hidden="true" />
-                      <small id={lockReasonId}>
-                        Policy locked.{" "}
-                        {
-                          LOCKED_COLUMN_EXPLANATIONS[
-                            column as keyof typeof LOCKED_COLUMN_EXPLANATIONS
-                          ]
-                        }{" "}
-                        {DERIVED_LOCK_REASON}
-                      </small>
-                    </>
-                  ) : null}
                 </label>
               );
             })}

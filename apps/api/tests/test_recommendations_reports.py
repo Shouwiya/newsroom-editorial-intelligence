@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from sqlalchemy import select
 
 from app.enums import (
     DeliveryStatus,
@@ -47,8 +48,19 @@ def seed_evidence(
     provenance: Provenance = Provenance.DEMO,
     title: str = "Verified development",
 ) -> tuple[Organization, Channel, Video]:
+    approval_time = datetime.now(UTC)
+    harness.settings.youtube_derived_analytics_external_approval = True
+    harness.settings.advanced_derived_metrics = True
+    harness.settings.policy_amendment_accepted_at = approval_time
     with harness.session() as session:
         organization = create_organization(session)
+        session.add(
+            AppSetting(
+                organization_id=organization.id,
+                key="policy_amendment_accepted_at",
+                value=approval_time.isoformat(),
+            )
+        )
         channel = Channel(
             organization_id=organization.id,
             youtube_channel_id="EVIDENCE_CHANNEL",
@@ -159,6 +171,7 @@ def test_live_youtube_metric_is_blocked_at_recommendation_read_gate(
     harness: AppHarness,
 ) -> None:
     organization, _, _ = seed_evidence(harness, provenance=Provenance.YOUTUBE_PUBLIC)
+    harness.settings.youtube_derived_analytics_external_approval = False
     with harness.session() as session:
         with pytest.raises(AppError) as blocked:
             generate_recommendation(
@@ -182,18 +195,19 @@ def test_persisted_recommendation_evidence_is_redacted_after_policy_revocation(
     )
     policy_settings = harness.settings.model_copy(
         update={
+            "youtube_derived_analytics_external_approval": True,
             "advanced_derived_metrics": True,
             "policy_amendment_accepted_at": datetime.now(UTC),
         }
     )
     with harness.session() as session:
-        acceptance = AppSetting(
-            organization_id=organization.id,
-            key="policy_amendment_accepted_at",
-            value=datetime.now(UTC).isoformat(),
+        acceptance = session.scalar(
+            select(AppSetting).where(
+                AppSetting.organization_id == organization.id,
+                AppSetting.key == "policy_amendment_accepted_at",
+            )
         )
-        session.add(acceptance)
-        session.commit()
+        assert acceptance is not None
         recommendation = generate_recommendation(
             session,
             settings=policy_settings,
@@ -230,16 +244,19 @@ def test_topic_intelligence_is_redacted_after_policy_revocation(
     )
     policy_settings = harness.settings.model_copy(
         update={
+            "youtube_derived_analytics_external_approval": True,
             "advanced_derived_metrics": True,
             "policy_amendment_accepted_at": datetime.now(UTC),
         }
     )
     with harness.session() as session:
-        acceptance = AppSetting(
-            organization_id=organization.id,
-            key="policy_amendment_accepted_at",
-            value=datetime.now(UTC).isoformat(),
+        acceptance = session.scalar(
+            select(AppSetting).where(
+                AppSetting.organization_id == organization.id,
+                AppSetting.key == "policy_amendment_accepted_at",
+            )
         )
+        assert acceptance is not None
         topic = Topic(
             organization_id=organization.id,
             canonical_label="policy-derived-topic",
@@ -247,7 +264,7 @@ def test_topic_intelligence_is_redacted_after_policy_revocation(
             named_entities=[],
             language="en",
         )
-        session.add_all([acceptance, topic])
+        session.add(topic)
         session.flush()
         session.add(
             VideoTopic(
@@ -335,7 +352,7 @@ def test_report_persists_methodology_and_escapes_csv_formulas(
         assert report.content["methodology"]["limitations"]
         assert report.content["synthetic_data"]["present"] is True
         assert "<html" in report.html_content
-        exported = report_csv(report)
+        exported = report_csv(report, session=session, settings=settings)
         assert "'=HYPERLINK" in exported
         assert "Synthetic Demo Data" in report.html_content
         assert report.html_location is not None
@@ -351,6 +368,7 @@ def test_manual_report_remains_available_without_live_policy(
         harness,
         provenance=Provenance.MANUAL,
     )
+    harness.settings.youtube_derived_analytics_external_approval = False
     with harness.session() as session:
         report = generate_report(
             session,
@@ -358,10 +376,10 @@ def test_manual_report_remains_available_without_live_policy(
             organization_id=organization.id,
             report_type="daily",
         )
-        assert report.content["methodology"]["requires_live_youtube_policy"] is False
-        exported = report_csv(report)
+        assert report.content["report_mode"] == "pre_approval_raw_only"
+        exported = report_csv(report, session=session, settings=harness.settings)
 
-    assert "Manual Editorial Input" in exported
+    assert Provenance.MANUAL.value in exported
 
 
 def test_unclassified_legacy_report_content_fails_closed(
@@ -444,7 +462,7 @@ def test_report_ignores_snapshots_from_a_different_provenance(
             report_type="daily",
         )
 
-    assert report.content["top_videos"][0]["views"] == 5_000
+    assert report.content["top_videos"][0]["current_views"] == 5_000
     assert report.content["top_videos"][0]["provenance"] == Provenance.DEMO.value
     assert all(item["video_id"] != inactive_video.id for item in report.content["top_videos"])
 
@@ -482,7 +500,7 @@ def test_report_includes_only_recommendations_that_are_still_actionable(
         "video_classification_ai_enabled": False,
         "recommendation_phrasing_enabled": False,
     }
-    assert report.content["methodology"]["requires_live_youtube_policy"] is False
+    assert report.content["methodology"]["requires_live_youtube_policy"] is True
 
 
 def test_live_report_content_and_delivery_are_retracted_after_policy_revocation(
@@ -495,6 +513,7 @@ def test_live_report_content_and_delivery_are_retracted_after_policy_revocation(
     )
     policy_settings = harness.settings.model_copy(
         update={
+            "youtube_derived_analytics_external_approval": True,
             "advanced_derived_metrics": True,
             "policy_amendment_accepted_at": datetime.now(UTC),
             "smtp_host": "smtp.example.test",
@@ -503,12 +522,13 @@ def test_live_report_content_and_delivery_are_retracted_after_policy_revocation(
     )
     harness.client.app.state.settings = policy_settings
     with harness.session() as session:
-        acceptance = AppSetting(
-            organization_id=organization.id,
-            key="policy_amendment_accepted_at",
-            value=datetime.now(UTC).isoformat(),
+        acceptance = session.scalar(
+            select(AppSetting).where(
+                AppSetting.organization_id == organization.id,
+                AppSetting.key == "policy_amendment_accepted_at",
+            )
         )
-        session.add(acceptance)
+        assert acceptance is not None
         create_user(
             session,
             organization,
@@ -542,7 +562,6 @@ def test_live_report_content_and_delivery_are_retracted_after_policy_revocation(
         )
         session.add(manual_archive)
         session.flush()
-        manual_archive_id = manual_archive.id
         stored_acceptance = session.get(AppSetting, acceptance_id)
         assert stored_acceptance is not None
         session.delete(stored_acceptance)
@@ -583,13 +602,13 @@ def test_live_report_content_and_delivery_are_retracted_after_policy_revocation(
         params={"q": "Manual newsroom brief"},
     )
     assert archive.status_code == 200
-    assert [item["id"] for item in archive.json()["items"]] == [report_id, manual_archive_id]
+    assert archive.json()["items"] == []
     assert content_probe.status_code == 200
-    assert [item["id"] for item in content_probe.json()["items"]] == [report_id]
+    assert content_probe.json()["items"] == []
     assert manual_probe.status_code == 200
-    assert [item["id"] for item in manual_probe.json()["items"]] == [manual_archive_id]
+    assert manual_probe.json()["items"] == []
 
-    available_requests = [
+    gated_requests = [
         harness.client.get(f"/api/reports/{report_id}"),
         harness.client.get(f"/api/reports/{report_id}/print"),
         harness.client.get(f"/api/reports/{report_id}/export.csv"),
@@ -598,23 +617,27 @@ def test_live_report_content_and_delivery_are_retracted_after_policy_revocation(
             json={"recipients": ["editor@example.test"]},
             headers={"X-CSRF-Token": csrf},
         ),
-        harness.client.post(
-            "/api/reports/generate",
-            json={"report_type": "daily"},
-            headers={"X-CSRF-Token": csrf},
-        ),
     ]
-    assert [response.status_code for response in available_requests] == [200, 200, 200, 200, 201]
-    assert smtp_calls == 1
+    assert [response.status_code for response in gated_requests] == [409, 409, 409, 409]
+    raw_report = harness.client.post(
+        "/api/reports/generate",
+        json={"report_type": "daily"},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert raw_report.status_code == 201
+    raw_report_id = raw_report.json()["id"]
+    assert smtp_calls == 0
 
     with harness.session() as session:
+        raw_stored_report = session.get(Report, raw_report_id)
+        assert raw_stored_report is not None
+        assert raw_stored_report.content["report_mode"] == "pre_approval_raw_only"
         report = session.get(Report, report_id)
         assert report is not None
-        assert report.delivery_status == DeliveryStatus.DELIVERED
-        assert report.recipients == ["editor@example.test"]
-        assert "Verified development" in report_csv(
-            report, session=session, settings=policy_settings
-        )
+        assert report.delivery_status == DeliveryStatus.NOT_REQUESTED
+        assert report.recipients == []
+        with pytest.raises(AppError, match="policy acceptance"):
+            report_csv(report, session=session, settings=policy_settings)
 
 
 def test_report_and_endpoint_audit_share_one_transaction(

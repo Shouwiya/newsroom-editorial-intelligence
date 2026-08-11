@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from app.enums import AlertSeverity, Provenance, Role
-from app.models import Alert, Channel, Video
+from app.models import Alert, AppSetting, Channel, Video
 
 from .conftest import (
     AppHarness,
@@ -19,6 +19,17 @@ def test_alert_relations_cannot_cross_organization_boundaries(
     with harness.session() as session:
         first_org = create_organization(session, slug="alert-first")
         second_org = create_organization(session, slug="alert-second")
+        approved_at = datetime.now(UTC)
+        harness.settings.youtube_derived_analytics_external_approval = True
+        harness.settings.advanced_derived_metrics = True
+        harness.settings.policy_amendment_accepted_at = approved_at
+        session.add(
+            AppSetting(
+                organization_id=first_org.id,
+                key="policy_amendment_accepted_at",
+                value=approved_at.isoformat(),
+            )
+        )
         create_user(
             session,
             first_org,

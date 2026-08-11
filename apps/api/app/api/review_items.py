@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import select
 
-from app.api.dependencies import DbSession, record_audit
+from app.api.dependencies import DbSession, record_audit, require_approved_youtube_derivation
 from app.enums import Role
 from app.errors import AppError
 from app.models import Channel, Program, ReviewItem, User, Video
@@ -24,7 +24,11 @@ from app.services.review_queue import (
     sync_organization_review_queue,
 )
 
-router = APIRouter(prefix="/review-items", tags=["review-items"])
+router = APIRouter(
+    prefix="/review-items",
+    tags=["review-items"],
+    dependencies=[Depends(require_approved_youtube_derivation)],
+)
 
 
 def _validate_targets(db: DbSession, organization_id: str, payload: ReviewItemCreate) -> None:

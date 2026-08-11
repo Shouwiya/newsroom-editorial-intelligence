@@ -6,6 +6,7 @@ import pytest
 
 from app.enums import Provenance, Role
 from app.models import (
+    AppSetting,
     Channel,
     Organization,
     Program,
@@ -106,8 +107,19 @@ def _video(
 
 
 def _stored_report_fixture(harness: AppHarness) -> tuple[str, str, str]:
+    now = datetime.now(UTC)
+    harness.settings.youtube_derived_analytics_external_approval = True
+    harness.settings.advanced_derived_metrics = True
+    harness.settings.policy_amendment_accepted_at = now
     with harness.session() as session:
         organization = create_organization(session, slug="stored-reports")
+        session.add(
+            AppSetting(
+                organization_id=organization.id,
+                key="policy_amendment_accepted_at",
+                value=now.isoformat(),
+            )
+        )
         channel = Channel(
             organization_id=organization.id,
             youtube_channel_id="UC_STORED_REPORT",
@@ -183,11 +195,11 @@ def test_slot_report_persists_program_uploads_and_unassigned_rows(
         )
         session.commit()
 
-    assert report.version == "report-v2"
-    assert report.snapshot_schema_version == "stored-report-v2"
+    assert report.version == "report-v3"
+    assert report.snapshot_schema_version == "stored-report-v3"
     assert report.configuration["broadcast_slot"] == "20:00:00"
     assert report.content["methodology"]["provider_requests_during_generation"] == 0
-    assert report.content["methodology"]["requires_live_youtube_policy"] is False
+    assert report.content["methodology"]["requires_live_youtube_policy"] is True
     assert len(report.content["program_groups"]) == 1
     group = report.content["program_groups"][0]
     assert group["clip_count"] == 1
@@ -203,7 +215,8 @@ def test_slot_report_persists_program_uploads_and_unassigned_rows(
     assert (
         "combined upload views" in " ".join(report.content["methodology"]["limitations"]).casefold()
     )
-    exported = report_csv(report)
+    with harness.session() as session:
+        exported = report_csv(report, session=session, settings=harness.settings)
     assert "original_title" in exported
     assert "Evening Report — Clip 1" in exported
 

@@ -29,7 +29,6 @@ from app.errors import AppError, NotFoundError
 from app.metrics import MetricSnapshot, age_window_matches, calculate_metrics, ensure_utc
 from app.models import (
     Alert,
-    AppSetting,
     Channel,
     ChannelStatisticSnapshot,
     CollectionJob,
@@ -56,6 +55,10 @@ from app.services.upload_classification import apply_automatic_classification
 from app.video_classification import (
     VIDEO_FORMAT_CLASSIFICATION_VERSION,
     classification_version,
+)
+from app.youtube_policy import (
+    organization_youtube_derivation_allowed,
+    youtube_derived_analytics_approved,
 )
 
 logger = logging.getLogger(__name__)
@@ -214,6 +217,12 @@ def due_public_video_refresh_ids(
 ) -> list[str]:
     """Select known videos whose age-tier snapshot interval has elapsed."""
     observed_now = ensure_utc(now)
+    derivation_allowed = organization_youtube_derivation_allowed(
+        session,
+        organization_id=channel.organization_id,
+        provenance=channel.provenance,
+        settings=settings,
+    )
     latest_snapshot = (
         select(
             VideoStatisticSnapshot.video_id,
@@ -292,7 +301,8 @@ def due_public_video_refresh_ids(
         else:
             interval_minutes = settings.video_refresh_1_3d_minutes
         classification_stale = (
-            provenance == Provenance.YOUTUBE_PUBLIC
+            derivation_allowed
+            and provenance == Provenance.YOUTUBE_PUBLIC
             and classification_version(source_audit) != VIDEO_FORMAT_CLASSIFICATION_VERSION
         )
         # An invalid observation must not postpone the next valid-statistics
@@ -327,9 +337,8 @@ def due_public_video_refresh_ids(
 
 
 def live_derivation_allowed(provenance: Provenance, settings: Settings) -> bool:
-    if provenance in {Provenance.DEMO, Provenance.MANUAL}:
-        return True
-    return settings.live_youtube_derivation_permitted
+    del provenance
+    return youtube_derived_analytics_approved(settings)
 
 
 def organization_live_derivation_allowed(
@@ -339,17 +348,12 @@ def organization_live_derivation_allowed(
     provenance: Provenance,
     settings: Settings,
 ) -> bool:
-    if provenance in {Provenance.DEMO, Provenance.MANUAL}:
-        return True
-    if not settings.live_youtube_derivation_permitted:
-        return False
-    acceptance = session.scalar(
-        select(AppSetting).where(
-            AppSetting.organization_id == organization_id,
-            AppSetting.key == "policy_amendment_accepted_at",
-        )
+    return organization_youtube_derivation_allowed(
+        session,
+        organization_id=organization_id,
+        provenance=provenance,
+        settings=settings,
     )
-    return bool(acceptance and acceptance.value)
 
 
 def metadata_digest(video: VideoData) -> str:
@@ -546,6 +550,12 @@ def _apply_batch(
     updated = 0
     snapshots_created = 0
     collected_at = batch.collected_at or batch.channel.observed_at
+    derivation_allowed = organization_live_derivation_allowed(
+        session,
+        organization_id=channel.organization_id,
+        provenance=batch.provenance,
+        settings=settings,
+    )
     preserve_canonical_channel = (
         batch.provenance == Provenance.MANUAL and channel.provenance != Provenance.MANUAL
     )
@@ -617,6 +627,10 @@ def _apply_batch(
 
     touched_videos: list[Video] = []
     for item in batch.videos:
+        classification_allowed = derivation_allowed and item.derived_classification_applied
+        source_audit = dict(item.raw_audit)
+        if not derivation_allowed:
+            source_audit.pop("format_classification", None)
         video = session.scalar(
             select(Video)
             .where(
@@ -632,6 +646,16 @@ def _apply_batch(
                 # known to the inventory. Do not create placeholder records for
                 # arbitrary or newly discovered unavailable IDs.
                 continue
+            classification_values = (
+                {
+                    "video_type": item.video_type,
+                    "event_type_source": item.event_type_source,
+                    "event_type_review_required": item.event_type_review_required,
+                    "event_type_established_at": item.observed_at,
+                }
+                if classification_allowed
+                else {}
+            )
             video = Video(
                 channel_id=channel.id,
                 youtube_video_id=item.youtube_video_id,
@@ -643,17 +667,14 @@ def _apply_batch(
                 published_at=item.published_at,
                 duration_seconds=item.duration_seconds,
                 thumbnails=item.thumbnails,
-                video_type=item.video_type,
+                **classification_values,
                 live_status=item.live_status,
                 event_state=item.event_state,
-                event_type_source=item.event_type_source,
-                event_type_review_required=item.event_type_review_required,
-                event_type_established_at=item.observed_at,
                 language=item.language,
                 availability_status=item.availability_status,
                 last_metadata_refresh_at=item.observed_at,
                 metadata_hash=digest,
-                source_audit=item.raw_audit,
+                source_audit=source_audit,
                 compliance_refresh_due_at=item.observed_at
                 + timedelta(days=settings.metadata_refresh_days),
                 synthetic=batch.synthetic,
@@ -691,7 +712,7 @@ def _apply_batch(
                         else 0
                     ) + 1
                     video.source_audit = {
-                        **item.raw_audit,
+                        **source_audit,
                         "consecutive_availability_misses": miss_count,
                         "classification": (
                             "confirmed_unavailable"
@@ -704,7 +725,7 @@ def _apply_batch(
                 else:
                     video.availability_status = item.availability_status
                     video.source_audit = {
-                        **item.raw_audit,
+                        **source_audit,
                         **(
                             {"admin_event_confirmation": admin_confirmation_audit}
                             if admin_confirmation_audit is not None
@@ -720,7 +741,7 @@ def _apply_batch(
                     video.published_at = item.published_at
                     video.duration_seconds = item.duration_seconds
                     video.thumbnails = item.thumbnails
-                    if not preserve_admin_event_type:
+                    if classification_allowed and not preserve_admin_event_type:
                         video.video_type = item.video_type
                         video.event_type_source = item.event_type_source
                         video.event_type_review_required = item.event_type_review_required
@@ -770,15 +791,10 @@ def _apply_batch(
         touched_videos.append(video)
 
     session.flush()
-    for video in touched_videos:
-        apply_automatic_match(session, video)
-        apply_automatic_classification(session, video)
-    derivation_allowed = organization_live_derivation_allowed(
-        session,
-        organization_id=channel.organization_id,
-        provenance=batch.provenance,
-        settings=settings,
-    )
+    if derivation_allowed:
+        for video in touched_videos:
+            apply_automatic_match(session, video)
+            apply_automatic_classification(session, video)
     alert_sensitivity = organization_alert_sensitivity(
         session,
         organization_id=channel.organization_id,

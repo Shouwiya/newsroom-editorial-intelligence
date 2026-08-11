@@ -16,6 +16,7 @@ from app.enums import (
 )
 from app.models import (
     Alert,
+    AppSetting,
     Channel,
     DerivedVideoMetric,
     Recommendation,
@@ -31,8 +32,18 @@ from .conftest import AppHarness, create_organization, create_user, login
 
 def seed_filter_records(harness: AppHarness) -> dict[str, str]:
     now = datetime.now(UTC)
+    harness.settings.youtube_derived_analytics_external_approval = True
+    harness.settings.advanced_derived_metrics = True
+    harness.settings.policy_amendment_accepted_at = now
     with harness.session() as session:
         organization = create_organization(session)
+        session.add(
+            AppSetting(
+                organization_id=organization.id,
+                key="policy_amendment_accepted_at",
+                value=now.isoformat(),
+            )
+        )
         editor = create_user(
             session,
             organization,

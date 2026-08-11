@@ -13,7 +13,9 @@ from app.models import AuditLog, Channel, User
 from app.providers.base import Provider
 from app.providers.demo import DemoProvider
 from app.providers.youtube import YouTubeOfficialProvider
+from app.security import get_current_user
 from app.services.quota import QuotaService
+from app.youtube_policy import organization_youtube_derivation_allowed
 
 
 def request_settings(request: Request) -> Settings:
@@ -22,6 +24,23 @@ def request_settings(request: Request) -> Settings:
 
 RequestSettings = Annotated[Settings, Depends(request_settings)]
 DbSession = Annotated[Session, Depends(get_db)]
+
+
+def require_approved_youtube_derivation(
+    db: DbSession,
+    settings: RequestSettings,
+    user: Annotated[User, Depends(get_current_user)],
+) -> None:
+    """Route dependency for surfaces that are entirely YouTube-derived."""
+
+    from app.youtube_policy import require_youtube_derivation_approval
+
+    require_youtube_derivation_approval(
+        db,
+        organization_id=user.organization_id,
+        provenance=Provenance.YOUTUBE_PUBLIC,
+        settings=settings,
+    )
 
 
 def provider_for(
@@ -48,6 +67,12 @@ def provider_for(
         api_key=settings.youtube_api_key,
         quota=QuotaService(session, settings),
         initial_lookback_hours=settings.initial_collection_lookback_hours,
+        derived_analytics_approved=organization_youtube_derivation_allowed(
+            session,
+            organization_id=channel.organization_id,
+            provenance=Provenance.YOUTUBE_PUBLIC,
+            settings=settings,
+        ),
     )
 
 

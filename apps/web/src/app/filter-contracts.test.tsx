@@ -19,6 +19,16 @@ const successfulCollection = {
   data: { items: [], next_cursor: null },
   status: 200
 };
+const approvedSettings = {
+  ok: true as const,
+  data: {
+    compliance: {
+      runtime_policy_authorized: true,
+      advanced_derived_metrics_enabled: true
+    }
+  },
+  status: 200
+};
 const availableDerivedSorts = Object.fromEntries(
   [
     "-recent_velocity",
@@ -112,6 +122,7 @@ describe("list page filter contracts", () => {
   });
 
   it("forwards the server-side video explorer contract without renaming it", async () => {
+    apiGetMock.mockResolvedValueOnce(approvedSettings);
     const filters = {
       q: "budget",
       channels: "channel-1,channel-2",
@@ -140,6 +151,7 @@ describe("list page filter contracts", () => {
   });
 
   it("removes one URL-backed summary without losing other state and resets pagination", async () => {
+    apiGetMock.mockResolvedValueOnce(approvedSettings);
     render(
       await VideosPage({
         searchParams: Promise.resolve({
@@ -246,11 +258,7 @@ describe("list page filter contracts", () => {
 
   it("requests and labels independent format sections in compare mode", async () => {
     apiGetMock
-      .mockResolvedValueOnce({
-        ok: true,
-        data: { compliance: { runtime_policy_authorized: false } },
-        status: 200
-      })
+      .mockResolvedValueOnce(approvedSettings)
       .mockResolvedValueOnce({
         ok: true,
         data: {
@@ -304,11 +312,7 @@ describe("list page filter contracts", () => {
 
   it("uses API capabilities to enable and safely retry a stored derived sort", async () => {
     apiGetMock
-      .mockResolvedValueOnce({
-        ok: true,
-        data: { compliance: { runtime_policy_authorized: false } },
-        status: 200
-      })
+      .mockResolvedValueOnce(approvedSettings)
       .mockResolvedValueOnce({
         ok: true,
         data: { items: [] },
@@ -391,10 +395,10 @@ describe("list page filter contracts", () => {
       "-published_at"
     );
     expect(
-      screen.getByRole("option", {
-        name: /Recent velocity — highest first.*unavailable/
+      screen.queryByRole("option", {
+        name: /Recent velocity — highest first/
       })
-    ).toBeDisabled();
+    ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "More filters" }));
     expect(
       screen.getByText(/Unavailable until advanced derived intelligence is authorized/)
@@ -402,6 +406,7 @@ describe("list page filter contracts", () => {
   });
 
   it("retains topic lifecycle, coverage, and observation window filters", async () => {
+    apiGetMock.mockResolvedValueOnce(approvedSettings);
     const filters = {
       q: "fiscal",
       state: "accelerating",
@@ -419,7 +424,27 @@ describe("list page filter contracts", () => {
     );
   });
 
+  it("does not render derived topic filters before external approval", async () => {
+    apiGetMock.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        compliance: {
+          runtime_policy_authorized: false,
+          advanced_derived_metrics_enabled: false
+        }
+      },
+      status: 200
+    });
+
+    render(await TopicsPage({ searchParams: Promise.resolve({ state: "accelerating" }) }));
+
+    expect(apiGetMock).not.toHaveBeenCalledWith("/topics", expect.anything());
+    expect(screen.getByText("Unavailable before external YouTube approval")).toBeVisible();
+    expect(screen.queryByRole("combobox", { name: "Lifecycle" })).not.toBeInTheDocument();
+  });
+
   it("uses recommendation priority and workflow values supported by the API", async () => {
+    apiGetMock.mockResolvedValueOnce(approvedSettings);
     const filters = {
       q: "household",
       status: "recommended",
@@ -457,6 +482,7 @@ describe("list page filter contracts", () => {
   });
 
   it("forwards alert severity, state, and type", async () => {
+    apiGetMock.mockResolvedValueOnce(approvedSettings);
     const filters = {
       q: "quota",
       severity: "warning",

@@ -6,7 +6,12 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import or_, select
 
-from app.api.dependencies import DbSession, RequestSettings, record_audit
+from app.api.dependencies import (
+    DbSession,
+    RequestSettings,
+    record_audit,
+    require_approved_youtube_derivation,
+)
 from app.enums import RecommendationStatus, Role
 from app.models import Recommendation, RecommendationOutcome, Topic, User
 from app.pagination import decode_offset_cursor, encode_offset_cursor
@@ -26,7 +31,11 @@ from app.services.recommendations import (
     link_recommendation_video,
 )
 
-router = APIRouter(prefix="/recommendations", tags=["recommendations"])
+router = APIRouter(
+    prefix="/recommendations",
+    tags=["recommendations"],
+    dependencies=[Depends(require_approved_youtube_derivation)],
+)
 
 RecommendationPriority = Literal[
     "critical",

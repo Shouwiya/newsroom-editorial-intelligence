@@ -20,6 +20,7 @@ from app.security import hash_password
 from app.services.collection import _store_metric, collect_channel, floor_collection_window
 from app.services.recommendations import generate_recommendation
 from app.services.reports import generate_report
+from app.youtube_policy import organization_youtube_derivation_allowed
 
 DEMO_ORG_SLUG = "gnn-demo"
 DEMO_ADMIN_EMAIL = "admin@demo.gnn.local"
@@ -186,11 +187,18 @@ async def seed_database(session: Session, settings: Settings) -> None:
             estimated=False,
         )
         session.add(earlier)
-    session.execute(
-        delete(DerivedVideoMetric).where(
-            DerivedVideoMetric.video_id.in_([video.id for video in videos])
-        )
+    derivation_allowed = organization_youtube_derivation_allowed(
+        session,
+        organization_id=organization.id,
+        provenance=Provenance.DEMO,
+        settings=settings,
     )
+    if derivation_allowed:
+        session.execute(
+            delete(DerivedVideoMetric).where(
+                DerivedVideoMetric.video_id.in_([video.id for video in videos])
+            )
+        )
     session.commit()
 
     videos = (
@@ -203,20 +211,21 @@ async def seed_database(session: Session, settings: Settings) -> None:
         .unique()
         .all()
     )
-    for video in videos:
-        _store_metric(session, video=video, source=Provenance.DEMO)
-    session.commit()
-    generate_recommendation(
-        session,
-        settings=settings,
-        organization_id=organization.id,
-        topic_id=None,
-        target_channel_id=None,
-        verified_facts=[
-            "This is an explicitly synthetic onboarding scenario, not a real news event."
-        ],
-        editorial_angle="Demonstrate the evidence and decision workflow.",
-    )
+    if derivation_allowed:
+        for video in videos:
+            _store_metric(session, video=video, source=Provenance.DEMO)
+        session.commit()
+        generate_recommendation(
+            session,
+            settings=settings,
+            organization_id=organization.id,
+            topic_id=None,
+            target_channel_id=None,
+            verified_facts=[
+                "This is an explicitly synthetic onboarding scenario, not a real news event."
+            ],
+            editorial_angle="Demonstrate the evidence and decision workflow.",
+        )
     generate_report(
         session,
         settings=settings,

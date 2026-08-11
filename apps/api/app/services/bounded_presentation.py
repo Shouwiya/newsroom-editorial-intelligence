@@ -78,6 +78,87 @@ def present_channels_bounded(
             .group_by(Video.channel_id)
         ).all()
     }
+    derived_enabled = organization_live_derivation_allowed(
+        session,
+        organization_id=channels[0].organization_id,
+        provenance=Provenance.YOUTUBE_PUBLIC,
+        settings=settings,
+    )
+    if not derived_enabled:
+        channel_snapshot_rank = (
+            select(
+                ChannelStatisticSnapshot.channel_id.label("channel_id"),
+                ChannelStatisticSnapshot.subscriber_count.label("subscriber_count"),
+                ChannelStatisticSnapshot.total_view_count.label("total_view_count"),
+                ChannelStatisticSnapshot.total_video_count.label("total_video_count"),
+                func.row_number()
+                .over(
+                    partition_by=ChannelStatisticSnapshot.channel_id,
+                    order_by=(
+                        ChannelStatisticSnapshot.observed_at.desc(),
+                        ChannelStatisticSnapshot.id.desc(),
+                    ),
+                )
+                .label("row_number"),
+            )
+            .join(Channel, Channel.id == ChannelStatisticSnapshot.channel_id)
+            .where(
+                ChannelStatisticSnapshot.channel_id.in_(channel_ids),
+                ChannelStatisticSnapshot.source == Channel.provenance,
+            )
+            .subquery()
+        )
+        raw_snapshots = {
+            str(row.channel_id): row
+            for row in session.execute(
+                select(channel_snapshot_rank).where(channel_snapshot_rank.c.row_number == 1)
+            ).all()
+        }
+        return {
+            channel.id: {
+                "id": channel.id,
+                "youtube_channel_id": channel.youtube_channel_id,
+                "name": channel.name,
+                "handle": channel.handle,
+                "thumbnail_url": channel.thumbnail_url,
+                "description": channel.description,
+                "youtube_url": f"https://www.youtube.com/channel/{channel.youtube_channel_id}",
+                "is_owned": channel.kind == ChannelKind.OWNED,
+                "priority_tier": channel.priority.value,
+                "active": channel.is_active,
+                "upload_count": upload_counts.get(channel.id, 0),
+                "cadence": f"{channel.collection_frequency_minutes} minute collection interval",
+                "freshness": freshness(
+                    channel.last_successfully_refreshed_at,
+                    channel.collection_frequency_minutes,
+                ),
+                "subscriber_count": (
+                    raw_snapshots[channel.id].subscriber_count
+                    if channel.id in raw_snapshots
+                    else None
+                ),
+                "total_view_count": (
+                    raw_snapshots[channel.id].total_view_count
+                    if channel.id in raw_snapshots
+                    else None
+                ),
+                "total_video_count": (
+                    raw_snapshots[channel.id].total_video_count
+                    if channel.id in raw_snapshots
+                    else None
+                ),
+                "first_seen": ensure_utc(channel.first_seen_at).isoformat(),
+                "last_successfully_refreshed": (
+                    ensure_utc(channel.last_successfully_refreshed_at).isoformat()
+                    if channel.last_successfully_refreshed_at
+                    else None
+                ),
+                "synthetic": channel.synthetic,
+                "provenance": channel.provenance.value,
+                "derived_analytics_enabled": False,
+            }
+            for channel in channels
+        }
 
     video_rank = (
         select(

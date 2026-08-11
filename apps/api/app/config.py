@@ -12,6 +12,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from app.youtube_policy import youtube_derived_analytics_approved
+
 
 class Settings(BaseSettings):
     """Validated runtime settings. Secrets are never included in API responses."""
@@ -313,6 +315,13 @@ class Settings(BaseSettings):
             "ADVANCED_DERIVED_METRICS_ENABLED", "GNN_ADVANCED_DERIVED_METRICS"
         ),
     )
+    youtube_derived_analytics_external_approval: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(
+            "YOUTUBE_DERIVED_ANALYTICS_EXTERNAL_APPROVAL",
+            "GNN_YOUTUBE_DERIVED_ANALYTICS_EXTERNAL_APPROVAL",
+        ),
+    )
     basic_reporting_enabled: bool = Field(
         default=True,
         validation_alias=AliasChoices("BASIC_REPORTING_ENABLED", "GNN_BASIC_REPORTING_ENABLED"),
@@ -604,7 +613,7 @@ class Settings(BaseSettings):
     @property
     def live_youtube_derivation_permitted(self) -> bool:
         """DEMO_MODE never grants permission for calculations over live API data."""
-        return bool(self.advanced_derived_metrics and self.policy_amendment_accepted_at is not None)
+        return youtube_derived_analytics_approved(self)
 
     @property
     def live_public_derivation_permitted(self) -> bool:

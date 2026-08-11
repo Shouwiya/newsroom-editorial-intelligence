@@ -163,26 +163,40 @@ export function OpportunityList({ items }: { items: Opportunity[] }) {
   );
 }
 
-export function ChannelTable({ channels }: { channels: ChannelSummary[] }) {
+export function ChannelTable({
+  channels,
+  derivedEnabled = true
+}: {
+  channels: ChannelSummary[];
+  derivedEnabled?: boolean;
+}) {
   if (channels.length === 0) {
     return (
       <EmptyState
         title="No monitored competitors"
-        description="Add competitor channels in Settings, run the initial import, and allow enough time for comparable-age snapshots."
+        description={
+          derivedEnabled
+            ? "Add competitor channels in Settings, run the initial import, and allow enough time for comparable-age snapshots."
+            : "Add competitor channels in Settings and run the initial raw metadata import."
+        }
         action={<Link className="button" href="/settings">Manage competitors</Link>}
       />
     );
   }
-  const usesLatestSampledViews = channels.some(
+  const usesLatestSampledViews = derivedEnabled && channels.some(
     (channel) => channel.latest_sampled_views !== null && channel.latest_sampled_views !== undefined
   );
   return (
-    <TableFrame label="Competitor scoreboard">
+    <TableFrame label={derivedEnabled ? "Competitor scoreboard" : "Monitored channel metadata"}>
       <table className="data-table data-table--channels">
         <thead>
           <tr>
             <th scope="col">Channel</th>
             <th scope="col" className="numeric">Uploads</th>
+            {!derivedEnabled ? <th scope="col" className="numeric">Subscribers</th> : null}
+            {!derivedEnabled ? <th scope="col" className="numeric">Channel views</th> : null}
+            {!derivedEnabled ? <th scope="col" className="numeric">Public videos</th> : null}
+            {derivedEnabled ? <>
             <th scope="col" className="numeric">
               {usesLatestSampledViews ? "Latest sampled views" : "Period views"}
             </th>
@@ -190,8 +204,9 @@ export function ChannelTable({ channels }: { channels: ChannelSummary[] }) {
             <th scope="col">Best upload</th>
             <th scope="col">Momentum</th>
             <th scope="col">Strongest topic</th>
-            <th scope="col">Cadence</th>
             <th scope="col">Prior period</th>
+            </> : null}
+            <th scope="col">Cadence</th>
             <th scope="col">Freshness</th>
           </tr>
         </thead>
@@ -214,6 +229,10 @@ export function ChannelTable({ channels }: { channels: ChannelSummary[] }) {
                 </Link>
               </th>
               <td className="numeric">{formatCompactNumber(channel.upload_count)}</td>
+              {!derivedEnabled ? <td className="numeric">{formatCompactNumber(channel.subscriber_count)}</td> : null}
+              {!derivedEnabled ? <td className="numeric">{formatCompactNumber(channel.total_view_count)}</td> : null}
+              {!derivedEnabled ? <td className="numeric">{formatCompactNumber(channel.total_video_count)}</td> : null}
+              {derivedEnabled ? <>
               <td className="numeric">
                 {formatCompactNumber(
                   usesLatestSampledViews
@@ -234,12 +253,13 @@ export function ChannelTable({ channels }: { channels: ChannelSummary[] }) {
               </td>
               <td><MomentumTag state={channel.momentum} /></td>
               <td>{channel.strongest_topic ?? "—"}</td>
-              <td>{channel.cadence ?? "—"}</td>
               <td>
                 {channel.period_change === null || channel.period_change === undefined
                   ? "—"
                   : formatPercent(channel.period_change)}
               </td>
+              </> : null}
+              <td>{channel.cadence ?? "—"}</td>
               <td><FreshnessIndicator freshness={channel.freshness} compact /></td>
             </tr>
           ))}
@@ -291,6 +311,7 @@ export function VideoTable({
               numeric
               information="Latest publicly available lifetime view count reported by the YouTube Data API."
             />
+            {derivedEnabled ? <>
             <SortableVideoHeader
               label="Recent velocity"
               field="recent_velocity"
@@ -319,7 +340,8 @@ export function VideoTable({
               derivedEnabled={derivedEnabled}
               information="Summary state based on recent growth, acceleration, and channel-relative performance. This is independently calculated and may be unavailable when data or policy permission is insufficient."
             />
-            <th scope="col">
+            </> : null}
+            {derivedEnabled ? <th scope="col">
               <span className="video-header-label">
                 Topic
                 <HeaderInformation
@@ -327,9 +349,9 @@ export function VideoTable({
                   text="An internally assigned topic. It is not a YouTube category unless explicitly labelled otherwise."
                 />
               </span>
-            </th>
+            </th> : null}
             <SortableVideoHeader
-              label="Duration / format"
+              label={derivedEnabled ? "Duration / format" : "Duration"}
               field="duration"
               sort={sort}
               sortHref={sortHref}
@@ -362,24 +384,24 @@ export function VideoTable({
                 </span>
               </td>
               <td className="numeric">{formatCompactNumber(video.views)}</td>
-              <td className="numeric">
+              {derivedEnabled ? <td className="numeric">
                 {video.recent_velocity === null || video.recent_velocity === undefined
                   ? "—"
                   : `${formatCompactNumber(video.recent_velocity)}/h`}
-              </td>
-              <td>
+              </td> : null}
+              {derivedEnabled ? <td>
                 <span className="metric-with-info">
                   {formatMultiplier(video.relative_performance)}
                   {video.provenance ? (
                     <MethodologyDisclosure provenance={video.provenance} label="relative performance" />
                   ) : null}
                 </span>
-              </td>
-              <td><MomentumTag state={video.momentum} /></td>
-              <td>{video.topic ?? "Unclassified"}</td>
+              </td> : null}
+              {derivedEnabled ? <td><MomentumTag state={video.momentum} /></td> : null}
+              {derivedEnabled ? <td>{video.topic ?? "Unclassified"}</td> : null}
               <td>
                 <span className="stacked-cell">
-                  <span>{sentenceCase(video.format)}</span>
+                  {derivedEnabled ? <span>{sentenceCase(video.format)}</span> : null}
                   <small>{formatDuration(video.duration_seconds)}</small>
                 </span>
               </td>

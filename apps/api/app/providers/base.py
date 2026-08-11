@@ -53,6 +53,7 @@ class VideoData:
     language: str | None = None
     availability_status: AvailabilityStatus = AvailabilityStatus.AVAILABLE
     raw_audit: dict[str, Any] = field(default_factory=dict)
+    derived_classification_applied: bool = True
 
 
 @dataclass(frozen=True, slots=True)

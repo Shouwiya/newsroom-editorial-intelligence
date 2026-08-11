@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Plus } from "lucide-react";
 import { apiGet, collectionFromPayload } from "@/lib/api";
-import type { ApiCollection, ChannelSummary } from "@/lib/types";
+import type { ApiCollection, AppSettings, ChannelSummary } from "@/lib/types";
+import { youtubeDerivedAnalyticsApproved } from "@/lib/youtube-policy";
 import { getSearchValue, queryFromSearchParams } from "@/lib/format";
 import { ChannelTable } from "@/components/data-views";
 import { FilterBar, Pagination } from "@/components/filters";
@@ -23,18 +24,26 @@ export default async function CompetitorsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
+  const settingsResult = await apiGet<AppSettings>("/settings");
+  const derivedEnabled =
+    settingsResult.ok && youtubeDerivedAnalyticsApproved(settingsResult.data);
   const query = queryFromSearchParams(params, allowedQuery);
-  const result = await apiGet<ApiCollection<ChannelSummary> | ChannelSummary[]>(
-    "/channels",
-    { ...query, kind: "competitor" }
-  );
+  if (!derivedEnabled) delete query.momentum;
+  const result = await apiGet<ApiCollection<ChannelSummary> | ChannelSummary[]>("/channels", {
+    ...query,
+    kind: "competitor"
+  });
 
   return (
     <>
       <PageHeader
         eyebrow="Public competitor intelligence"
-        title="Competitor scoreboard"
-        description="Compare monitored channels at equivalent ages and within the selected reporting window."
+        title={derivedEnabled ? "Competitor scoreboard" : "Monitored competitors"}
+        description={
+          derivedEnabled
+            ? "Compare monitored channels at equivalent ages and within the selected reporting window."
+            : "Inspect raw public channel metadata, counts, cadence, and collection freshness."
+        }
         meta={<DataScope scope="public" />}
         actions={
           <>
@@ -44,7 +53,11 @@ export default async function CompetitorsPage({
       />
       <Section
         title="Monitored channels"
-        description="Raw scale is shown alongside normalized performance so larger channels do not dominate the interpretation."
+        description={
+          derivedEnabled
+            ? "Raw scale is shown alongside normalized performance so larger channels do not dominate the interpretation."
+            : "This pre-approval view contains no cross-channel rankings or derived classifications."
+        }
       >
         <FilterBar
           action="/competitors"
@@ -64,7 +77,7 @@ export default async function CompetitorsPage({
                 { value: "low", label: "Low" }
               ]
             },
-            {
+            ...(derivedEnabled ? [{
               name: "momentum",
               label: "Momentum",
               value: getSearchValue(params, "momentum"),
@@ -75,7 +88,7 @@ export default async function CompetitorsPage({
                 { value: "slowing", label: "Slowing" },
                 { value: "insufficient_data", label: "Insufficient data" }
               ]
-            },
+            }] : []),
             {
               name: "freshness",
               label: "Freshness",
@@ -99,7 +112,7 @@ export default async function CompetitorsPage({
                     ? `${collection.items.length} channels in this page`
                     : `${collection.total} monitored channels`}
                 </div>
-                <ChannelTable channels={collection.items} />
+                <ChannelTable channels={collection.items} derivedEnabled={derivedEnabled} />
                 <Pagination
                   pathname="/competitors"
                   nextCursor={collection.next_cursor}

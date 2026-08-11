@@ -11,7 +11,8 @@ import {
   RecommendationList,
   AlertList,
   ChannelTable,
-  TopicMatrix
+  TopicMatrix,
+  VideoTable
 } from "@/components/data-views";
 import {
   DataScope,
@@ -31,6 +32,25 @@ export default async function TodayPage() {
   return (
     <ResourceBoundary result={result}>
       {(dashboard) => {
+        if (dashboard.derived_analytics_enabled === false) {
+          return (
+            <>
+              <PageHeader
+                eyebrow="Raw public data"
+                title="Today"
+                description="Recent monitored uploads and their raw YouTube observations."
+                meta={<><DataScope scope="public" /><FreshnessIndicator freshness={dashboard.freshness} /></>}
+                actions={<Link className="button button--secondary" href="/reports">Open reports</Link>}
+              />
+              <Section
+                title="Recent monitored uploads"
+                description="Ordered by publication time. Raw counts and simple observation movement remain available."
+              >
+                <VideoTable videos={dashboard.recent_uploads ?? []} derivedEnabled={false} />
+              </Section>
+            </>
+          );
+        }
         const windowLabel =
           dashboard.report_window?.label ??
           (dashboard.report_window?.start && dashboard.report_window?.end

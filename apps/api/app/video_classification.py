@@ -36,6 +36,36 @@ class VideoClassification:
     signals: dict[str, Any]
 
 
+def youtube_source_lifecycle(
+    live_broadcast_content: str | None,
+    live_streaming_details: Mapping[str, Any] | None,
+) -> tuple[str | None, EventState]:
+    """Map YouTube's own lifecycle fields without assigning a custom event type."""
+
+    details = live_streaming_details or {}
+    event_state = EventState.NOT_APPLICABLE
+    if details.get("actualEndTime"):
+        event_state = EventState.COMPLETED
+    elif live_broadcast_content == "live":
+        event_state = EventState.IN_PROGRESS
+    elif live_broadcast_content == "upcoming":
+        event_state = EventState.UPCOMING
+    elif details.get("actualStartTime"):
+        event_state = (
+            EventState.COMPLETED if live_broadcast_content == "none" else EventState.IN_PROGRESS
+        )
+    elif details.get("scheduledStartTime"):
+        event_state = EventState.UPCOMING
+    return (
+        {
+            EventState.UPCOMING: "upcoming",
+            EventState.IN_PROGRESS: "live",
+            EventState.COMPLETED: "completed",
+        }.get(event_state),
+        event_state,
+    )
+
+
 def public_video_format(video_type: VideoType, live_status: str | None) -> VideoFormat:
     if video_type == VideoType.LIVESTREAM:
         if live_status == "upcoming":
@@ -140,25 +170,9 @@ def classify_youtube_video(
     actual_start = details.get("actualStartTime")
     actual_end = details.get("actualEndTime")
 
-    event_state = EventState.NOT_APPLICABLE
-    if actual_end:
-        event_state = EventState.COMPLETED
-    elif live_broadcast_content == "live":
-        event_state = EventState.IN_PROGRESS
-    elif live_broadcast_content == "upcoming":
-        event_state = EventState.UPCOMING
-    elif actual_start:
-        event_state = (
-            EventState.COMPLETED if live_broadcast_content == "none" else EventState.IN_PROGRESS
-        )
-    elif scheduled_start:
-        event_state = EventState.UPCOMING
-
-    live_status = {
-        EventState.UPCOMING: "upcoming",
-        EventState.IN_PROGRESS: "live",
-        EventState.COMPLETED: "completed",
-    }.get(event_state)
+    live_status, event_state = youtube_source_lifecycle(
+        live_broadcast_content, live_streaming_details
+    )
 
     marker = _short_marker(title, description, tags)
     portrait = _portrait_thumbnail(thumbnails)

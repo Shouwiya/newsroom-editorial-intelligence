@@ -227,11 +227,22 @@ describe("FastAPI response adapters", () => {
 
   it("turns the backend Today payload into auditable UI records", () => {
     const adapted = adaptApiPayload("/dashboard/today", {
+      derived_analytics_enabled: false,
       window: {
         start: "2026-07-28T09:00:00Z",
         end: "2026-07-29T09:00:00Z"
       },
       data_freshness: { stale_channel_count: 2 },
+      recent_uploads: [
+        {
+          id: "raw-video-1",
+          title: "Raw monitored upload",
+          channel_id: "channel-1",
+          channel_name: "Example Channel",
+          published_at: "2026-07-29T08:00:00Z",
+          views: 10
+        }
+      ],
       top_developments: [
         {
           video_id: "video-1",
@@ -246,6 +257,12 @@ describe("FastAPI response adapters", () => {
     }) as TodayDashboard;
 
     expect(adapted.freshness?.state).toBe("stale");
+    expect(adapted.derived_analytics_enabled).toBe(false);
+    expect(adapted.recent_uploads?.[0]).toMatchObject({
+      id: "raw-video-1",
+      title: "Raw monitored upload",
+      views: 10
+    });
     expect(adapted.top_developments?.[0]).toMatchObject({
       id: "video-1",
       title: "A monitored title",

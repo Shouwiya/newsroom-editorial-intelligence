@@ -115,6 +115,7 @@ describe("Video Explorer controls", () => {
 
   it("exposes event type, lifecycle state, and confidence filters", () => {
     renderControls({
+      derivedEnabled: true,
       eventType: "live_event_unconfirmed",
       eventState: "upcoming",
       eventTypeSource: "unconfirmed"
@@ -151,30 +152,30 @@ describe("Video Explorer controls", () => {
     ).toHaveValue("geo,ary");
   });
 
-  it("keeps compliance-gated derived sorts visible and disabled", () => {
+  it("removes compliance-gated derived sorts before approval", () => {
     renderControls({ derivedEnabled: false });
     fireEvent.click(screen.getByRole("button", { name: "More filters" }));
     expect(
-      screen.getByRole("option", { name: /Recent velocity — highest first.*unavailable/ })
-    ).toBeDisabled();
+      screen.queryByRole("option", { name: /Recent velocity — highest first/ })
+    ).toBeNull();
     expect(
-      screen.getByRole("option", { name: /Recent velocity — lowest first.*unavailable/ })
-    ).toBeDisabled();
+      screen.queryByRole("option", { name: /Recent velocity — lowest first/ })
+    ).toBeNull();
     expect(
-      screen.getByRole("option", {
-        name: /Relative performance — highest first.*unavailable/
+      screen.queryByRole("option", {
+        name: /Relative performance — highest first/
       })
-    ).toBeDisabled();
+    ).toBeNull();
     expect(
-      screen.getByRole("option", { name: /Momentum — strongest first.*unavailable/ })
-    ).toBeDisabled();
+      screen.queryByRole("option", { name: /Momentum — strongest first/ })
+    ).toBeNull();
     expect(
       screen.getByText(/Missing derived values are not treated as zero/)
     ).toBeVisible();
   });
 
   it("supports standard, live-state, and compare-formats modes", () => {
-    renderControls();
+    renderControls({ derivedEnabled: true });
     fireEvent.click(screen.getByRole("button", { name: "More filters" }));
     fireEvent.click(screen.getByRole("radio", { name: "Standard" }));
     expect(screen.getByRole("radio", { name: "Standard" })).toBeChecked();
@@ -185,6 +186,16 @@ describe("Video Explorer controls", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Compare formats" }));
     expect(screen.getByRole("checkbox", { name: "Compare formats" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "All" })).toBeChecked();
+  });
+
+  it("keeps raw lifecycle filtering but removes derived classification filters", () => {
+    renderControls({ derivedEnabled: false, eventState: "upcoming" });
+    fireEvent.click(screen.getByRole("button", { name: "More filters" }));
+    expect(screen.getByRole("combobox", { name: "Event state" })).toHaveValue("upcoming");
+    expect(screen.queryByRole("combobox", { name: "Event type" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Type confidence/source" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Shorts" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Compare formats" })).toBeNull();
   });
 
   it("shows an ascending header sort as the active dropdown choice", () => {
@@ -342,7 +353,7 @@ describe("Video Explorer list table", () => {
     );
   });
 
-  it("stores raw optional columns locally and keeps derived choices restrained", () => {
+  it("stores raw optional columns locally and removes derived choices", () => {
     window.localStorage.clear();
     const props = {
       videos: [video],
@@ -361,16 +372,11 @@ describe("Video Explorer list table", () => {
     expect(screen.getByRole("columnheader", { name: /Correction state/ })).toBeVisible();
     expect(screen.getByText("Source correction recorded")).toBeVisible();
     expect(
-      screen.getByRole("checkbox", { name: /Recent velocity.*Policy locked/ })
-    ).toBeDisabled();
+      screen.queryByRole("checkbox", { name: /Recent velocity/ })
+    ).toBeNull();
     expect(
-      screen.getAllByText(
-        /Unavailable until advanced derived intelligence is authorized/
-      )
-    ).toHaveLength(4);
-    expect(
-      screen.getByRole("checkbox", { name: /Topic.*Policy locked/ })
-    ).toBeDisabled();
+      screen.queryByRole("checkbox", { name: /Topic/ })
+    ).toBeNull();
     unmount();
 
     render(<VideoExplorerTable {...props} />);

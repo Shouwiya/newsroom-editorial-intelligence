@@ -18,7 +18,8 @@ import {
   queryFromSearchParams,
   sentenceCase
 } from "@/lib/format";
-import type { ApiCollection, AuthenticatedUser, ReviewItem } from "@/lib/types";
+import type { ApiCollection, AppSettings, AuthenticatedUser, ReviewItem } from "@/lib/types";
+import { youtubeDerivedAnalyticsApproved } from "@/lib/youtube-policy";
 
 export const metadata: Metadata = { title: "Review Queue" };
 
@@ -42,6 +43,24 @@ export default async function ReviewsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
+  const settingsResult = await apiGet<AppSettings>("/settings");
+  const derivedEnabled =
+    settingsResult.ok && youtubeDerivedAnalyticsApproved(settingsResult.data);
+  if (!derivedEnabled) {
+    return (
+      <>
+        <PageHeader
+          eyebrow="Editorial governance"
+          title="Review Queue"
+          description="Automated classification review is disabled before external approval."
+        />
+        <Notice tone="neutral" title="No automated inference is available">
+          Program candidates, event typing, program matching, and clip/full suggestions are
+          not generated or exposed in the pre-approval state.
+        </Notice>
+      </>
+    );
+  }
   const status = getSearchValue(params, "status") || "pending";
   const query = {
     ...queryFromSearchParams(params, allowedQuery),

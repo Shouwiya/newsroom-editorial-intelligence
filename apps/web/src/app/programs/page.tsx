@@ -24,10 +24,12 @@ import { apiGet, collectionFromPayload } from "@/lib/api";
 import { getSearchValue, queryFromSearchParams } from "@/lib/format";
 import type {
   ApiCollection,
+  AppSettings,
   ChannelSummary,
   Program,
   ProgramCandidate
 } from "@/lib/types";
+import { youtubeDerivedAnalyticsApproved } from "@/lib/youtube-policy";
 
 export const metadata: Metadata = { title: "Program Registry" };
 
@@ -47,17 +49,23 @@ export default async function ProgramsPage({
 }) {
   const params = await searchParams;
   const query = queryFromSearchParams(params, allowedQuery);
+  const settingsResult = await apiGet<AppSettings>("/settings");
+  const derivedEnabled =
+    settingsResult.ok && youtubeDerivedAnalyticsApproved(settingsResult.data);
   const [programResult, channelResult, candidateResult] = await Promise.all([
     apiGet<ApiCollection<Program>>("/programs", query),
     apiGet<ApiCollection<ChannelSummary> | ChannelSummary[]>("/channels", {
       limit: 200
     }),
-    apiGet<
+    derivedEnabled ? apiGet<
       ApiCollection<ProgramCandidate> & {
         window_days: number;
         minimum_occurrences: number;
       }
-    >("/programs/candidates")
+    >("/programs/candidates") : Promise.resolve({
+      ok: true as const,
+      data: { items: [], total: 0, window_days: 0, minimum_occurrences: 0 }
+    })
   ]);
   const channels = channelResult.ok
     ? collectionFromPayload(channelResult.data).items
@@ -83,7 +91,11 @@ export default async function ProgramsPage({
       />
       <Section
         title="Guided setup"
-        description="Approve recurring names found in recent uploads, edit a suggestion first, or ignore it. Suggestions never create programs on their own."
+        description={
+          derivedEnabled
+            ? "Approve recurring names found in recent uploads, edit a suggestion first, or ignore it. Suggestions never create programs on their own."
+            : "Add only the known program groups supplied by newsroom administrators. Automatic candidate discovery is disabled."
+        }
         actions={
           <MutationForm
             action={importKnownPrograms}
@@ -102,7 +114,7 @@ export default async function ProgramsPage({
           Workbook import is unavailable in this runtime, so no spreadsheet columns
           or rows have been inferred or imported.
         </Notice>
-        {candidateResult.ok ? (
+        {derivedEnabled && candidateResult.ok ? (
           candidates.length ? (
             <div className="program-candidate-grid" aria-label="Recurring program candidates">
               {candidates.map((candidate) => (
@@ -161,11 +173,11 @@ export default async function ProgramsPage({
               recent uploads and is not already in the registry.
             </Notice>
           )
-        ) : (
+        ) : derivedEnabled ? (
           <Notice tone="warning" title="Candidate assistance unavailable">
-            {candidateResult.error.message}
+            {!candidateResult.ok ? candidateResult.error.message : "Candidate assistance is unavailable."}
           </Notice>
-        )}
+        ) : null}
       </Section>
       <Section
         title="Registered programs"

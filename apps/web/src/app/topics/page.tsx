@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Radar } from "lucide-react";
 import { apiGet, collectionFromPayload } from "@/lib/api";
-import type { ApiCollection, Topic } from "@/lib/types";
+import type { ApiCollection, AppSettings, Topic } from "@/lib/types";
+import { youtubeDerivedAnalyticsApproved } from "@/lib/youtube-policy";
 import { getSearchValue, queryFromSearchParams } from "@/lib/format";
 import { TimelineChart } from "@/components/charts";
 import { TopicMatrix } from "@/components/data-views";
@@ -10,6 +11,7 @@ import {
   DataScope,
   DefinitionList,
   EmptyState,
+  Notice,
   PageHeader,
   ResourceBoundary,
   Section,
@@ -27,6 +29,17 @@ export default async function TopicsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
+  const settingsResult = await apiGet<AppSettings>("/settings");
+  if (!settingsResult.ok || !youtubeDerivedAnalyticsApproved(settingsResult.data)) {
+    return (
+      <>
+        <PageHeader eyebrow="Policy-controlled analytics" title="Topic radar" />
+        <Notice tone="neutral" title="Unavailable before external YouTube approval">
+          Topic inference and topic intelligence remain disabled.
+        </Notice>
+      </>
+    );
+  }
   const query = queryFromSearchParams(params, allowedQuery);
   const selectedTopic = getSearchValue(params, "topic");
   const [topicsResult, selectedResult] = await Promise.all([

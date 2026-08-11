@@ -199,7 +199,14 @@ def test_smtp_starttls_uses_a_verified_default_ssl_context(
             coverage_start=now - timedelta(days=1),
             coverage_end=now,
             html_content="<p>Verified</p>",
-            content={"methodology": {"requires_live_youtube_policy": False}},
+            snapshot_schema_version=reports.SNAPSHOT_SCHEMA_VERSION,
+            content={
+                "report_mode": "pre_approval_raw_only",
+                "methodology": {
+                    "requires_live_youtube_policy": False,
+                    "provider_requests_during_generation": 0,
+                },
+            },
         )
         session.add(report)
         session.commit()

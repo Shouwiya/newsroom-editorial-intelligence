@@ -33,6 +33,7 @@ interface NavItem {
   icon: typeof LayoutDashboard;
   exact?: boolean;
   roles?: UserRole[];
+  derived?: boolean;
 }
 
 const navigation: Array<{ label: string; items: NavItem[] }> = [
@@ -42,16 +43,16 @@ const navigation: Array<{ label: string; items: NavItem[] }> = [
       { href: "/", label: "Today", icon: LayoutDashboard, exact: true },
       { href: "/competitors", label: "Competitors", icon: Newspaper },
       { href: "/videos", label: "Videos", icon: Video },
-      { href: "/topics", label: "Topics", icon: Radar },
+      { href: "/topics", label: "Topics", icon: Radar, derived: true },
       { href: "/reports", label: "Reports", icon: FileText },
-      { href: "/actions", label: "Actions", icon: ClipboardList }
+      { href: "/actions", label: "Actions", icon: ClipboardList, derived: true }
     ]
   },
   {
     label: "Advanced",
     items: [
-      { href: "/recommendations", label: "Recommendations", icon: ListChecks },
-      { href: "/alerts", label: "Alerts", icon: Bell }
+      { href: "/recommendations", label: "Recommendations", icon: ListChecks, derived: true },
+      { href: "/alerts", label: "Alerts", icon: Bell, derived: true }
     ]
   },
   {
@@ -67,6 +68,7 @@ const navigation: Array<{ label: string; items: NavItem[] }> = [
         href: "/reviews",
         label: "Review queue",
         icon: ListChecks,
+        derived: true,
         roles: ["editor", "administrator", "platform_admin"]
       },
       {
@@ -110,12 +112,14 @@ export function AppShell({
   children,
   role,
   organizationName,
-  timezone
+  timezone,
+  derivedAnalyticsEnabled = false
 }: {
   children: ReactNode;
   role?: UserRole | (string & {});
   organizationName?: string | null;
   timezone?: string | null;
+  derivedAnalyticsEnabled?: boolean;
 }) {
   const pathname = usePathname();
   const [openPathname, setOpenPathname] = useState<string | null>(null);
@@ -263,7 +267,9 @@ export function AppShell({
         <nav className="side-nav">
           {navigation.map((group) => {
             const visibleItems = group.items.filter(
-              (item) => !item.roles || (role ? item.roles.includes(role as UserRole) : false)
+              (item) =>
+                (!item.derived || derivedAnalyticsEnabled) &&
+                (!item.roles || (role ? item.roles.includes(role as UserRole) : false))
             );
             if (!visibleItems.length) return null;
             return (
@@ -321,9 +327,11 @@ export function AppShell({
               <span>Search intelligence</span>
               <kbd>/</kbd>
             </Link>
-            <Link className="icon-button" href="/alerts" aria-label="Open alerts">
-              <Bell aria-hidden="true" />
-            </Link>
+            {derivedAnalyticsEnabled ? (
+              <Link className="icon-button" href="/alerts" aria-label="Open alerts">
+                <Bell aria-hidden="true" />
+              </Link>
+            ) : null}
             <Link className="avatar-link" href="/settings" aria-label="Open account and organization settings">
               GN
             </Link>

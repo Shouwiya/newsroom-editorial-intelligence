@@ -120,10 +120,10 @@ def test_live_video_topics_are_suppressed_until_runtime_policy_authorization(
     listed = harness.client.get("/api/videos")
     assert listed.status_code == 200, listed.text
     items = {item["id"]: item for item in listed.json()["items"]}
-    assert items[live_video_id]["topic"] is None
-    assert items[live_video_id]["topic_id"] is None
-    assert items[demo_video_id]["topic"] == "safe-demo-topic"
-    assert items[demo_video_id]["topic_id"] == demo_topic_id
+    assert "topic" not in items[live_video_id]
+    assert "topic_id" not in items[live_video_id]
+    assert "topic" not in items[demo_video_id]
+    assert "topic_id" not in items[demo_video_id]
     assert (
         items[live_video_id]["public_observations"]["calculation_notice"]
         == "Independently calculated from public YouTube API observations. "
@@ -146,8 +146,7 @@ def test_live_video_topics_are_suppressed_until_runtime_policy_authorization(
         "/api/videos",
         params={"topic": live_topic_id},
     )
-    assert live_topic_filter.status_code == 200, live_topic_filter.text
-    assert live_topic_filter.json()["items"] == []
+    assert live_topic_filter.status_code == 409, live_topic_filter.text
 
     public_metadata_search = harness.client.get(
         "/api/videos",
@@ -160,15 +159,16 @@ def test_live_video_topics_are_suppressed_until_runtime_policy_authorization(
         "/api/videos",
         params={"q": "safe-demo-topic"},
     )
-    assert [item["id"] for item in demo_topic_search.json()["items"]] == [demo_video_id]
+    assert demo_topic_search.json()["items"] == []
     demo_topic_filter = harness.client.get(
         "/api/videos",
         params={"topic": demo_topic_id},
     )
-    assert [item["id"] for item in demo_topic_filter.json()["items"]] == [demo_video_id]
+    assert demo_topic_filter.status_code == 409
 
     harness.settings.advanced_derived_metrics = True
     harness.settings.policy_amendment_accepted_at = now
+    harness.settings.youtube_derived_analytics_external_approval = True
     with harness.session() as session:
         session.add(
             AppSetting(
