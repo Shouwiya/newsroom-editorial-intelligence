@@ -346,7 +346,8 @@ export interface PatternSummary {
 
 export interface ObservationWindowMetric {
   value?: number | null;
-  status?: "available" | "provisional" | "unavailable" | "source_correction" | string;
+  status?:
+    "available" | "provisional" | "unavailable" | "source_correction" | string;
   provisional?: boolean;
   source_correction?: boolean;
   target_seconds?: number | null;
@@ -478,12 +479,7 @@ export interface Video {
     | string
     | null;
   event_state?:
-    | "not_applicable"
-    | "upcoming"
-    | "in_progress"
-    | "completed"
-    | string
-    | null;
+    "not_applicable" | "upcoming" | "in_progress" | "completed" | string | null;
   event_type_source?:
     | "api_confirmed"
     | "admin_confirmed"
@@ -641,6 +637,8 @@ export interface StoredReportVideo {
   description?: string | null;
   thumbnail_url?: string | null;
   channel_id: Identifier;
+  youtube_channel_id?: string | null;
+  youtube_channel_url?: string | null;
   channel_name: string;
   program_id?: Identifier | null;
   program_name?: string | null;
@@ -671,6 +669,7 @@ export interface StoredReportVideo {
   scheduled_start_time?: string | null;
   actual_start_time?: string | null;
   actual_end_time?: string | null;
+  provenance?: string | null;
 }
 
 export interface StoredReportProgramGroup {
@@ -687,6 +686,42 @@ export interface StoredReportProgramGroup {
   combined_upload_views: number;
   missing_selected_views: number;
   ranking?: number | null;
+}
+
+export interface RawReportPresentation {
+  version?: string;
+  executive_summary?: {
+    upload_count: number;
+    monitored_channel_count: number;
+    channels_with_uploads: number;
+    current_views_available: number;
+    recent_movement_available: number;
+    attention_channel_count: number;
+  };
+  key_upload_ids?: Identifier[];
+  key_upload_order?: "published_at_desc" | string;
+  recent_activity?: Array<{
+    date: string;
+    upload_count: number;
+    channel_count: number;
+    channel_names: string[];
+  }>;
+  channel_sections?: Array<{
+    channel_id: Identifier;
+    youtube_channel_id?: string | null;
+    youtube_channel_url?: string | null;
+    channel_name: string;
+    upload_count: number;
+    freshness_status: string;
+    last_success?: string | null;
+    recent_video_ids: Identifier[];
+  }>;
+  exceptions?: Array<{
+    code: string;
+    title: string;
+    detail?: string | null;
+    channel_id?: Identifier | null;
+  }>;
 }
 
 export interface ReportDetail extends ReportSummary {
@@ -710,6 +745,15 @@ export interface ReportDetail extends ReportSummary {
   report_mode?: string | null;
   basic_reporting?: boolean;
   raw_only_reporting?: boolean;
+  raw_report?: RawReportPresentation | null;
+  raw_methodology?: {
+    version?: string | null;
+    mode?: string | null;
+    provider_requests_during_generation?: number | null;
+    requires_live_youtube_policy?: boolean | null;
+    views_definition?: string | null;
+    limitations?: string[];
+  } | null;
   data_cutoff?: string | null;
   configuration?: {
     report_type?: string;
@@ -834,8 +878,9 @@ export interface CollectionStatus {
   channels?: CollectionChannelStatus[];
 }
 
-export interface SystemCollectionStatus
-  extends Partial<Omit<CollectionStatus, "manual_refresh">> {
+export interface SystemCollectionStatus extends Partial<
+  Omit<CollectionStatus, "manual_refresh">
+> {
   manual_refresh?: ManualRefreshCapability | null;
   scheduler_state?: string | null;
   scheduler_heartbeat_at?: string | null;
@@ -904,11 +949,7 @@ export interface QuotaStatus {
   emergency_stop_percent?: number | null;
   protection_active?: boolean | null;
   circuit_breaker?:
-    | CircuitBreakerStatus
-    | CircuitBreakerStatus[]
-    | boolean
-    | string
-    | null;
+    CircuitBreakerStatus | CircuitBreakerStatus[] | boolean | string | null;
   deferred_jobs?: number | null;
   hourly_usage?: Array<{
     hour_start: string;
@@ -916,7 +957,11 @@ export interface QuotaStatus {
     requests: number;
     units: number;
   }>;
-  endpoint_usage?: Array<{ endpoint: string; units: number; requests?: number | null }>;
+  endpoint_usage?: Array<{
+    endpoint: string;
+    units: number;
+    requests?: number | null;
+  }>;
 }
 
 export interface CostItem {
@@ -947,7 +992,11 @@ export interface ComplianceSettings {
   advanced_derived_metrics_enabled?: boolean;
   retention_days?: number | null;
   metadata_refresh_days?: number | null;
-  checklist?: Array<{ label: string; complete: boolean; detail?: string | null }>;
+  checklist?: Array<{
+    label: string;
+    complete: boolean;
+    detail?: string | null;
+  }>;
 }
 
 export interface AppSettings {

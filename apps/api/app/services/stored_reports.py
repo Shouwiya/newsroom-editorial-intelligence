@@ -30,6 +30,100 @@ REPORT_HOURS = {"daily": 24, "48_hour": 48, "weekly": 24 * 7}
 REPORT_VERSION = "report-v3"
 SNAPSHOT_SCHEMA_VERSION = "stored-report-v3"
 
+RAW_REPORT_STYLE = """
+:root {
+  color: #1b1b1b;
+  background: #f4f2ee;
+  font: 14px/1.45 Inter, system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { max-width: 1120px; margin: 0 auto; padding: 36px 28px 64px; }
+header {
+  padding: 28px;
+  background: #fff;
+  border-top: 6px solid #7b1e25;
+  box-shadow: 0 4px 20px #0000000d;
+}
+h1 { margin: 4px 0 8px; font: 700 32px/1.1 Georgia, serif; }
+h2 { margin: 0 0 8px; font: 700 22px/1.2 Georgia, serif; }
+h3 { margin: 0; font-size: 16px; }
+p { margin: 6px 0; }
+.eyebrow {
+  color: #7b1e25;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.lede { max-width: 70ch; color: #555; }
+.report-section {
+  margin-top: 24px;
+  padding: 24px;
+  background: #fff;
+  border: 1px solid #d8d4ce;
+}
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+  margin-top: 18px;
+}
+.summary-grid div { padding: 14px; background: #f6f4f0; }
+.summary-grid strong { display: block; font-size: 22px; }
+.summary-grid span, .section-meta, small { color: #62605d; font-size: 12px; }
+table { width: 100%; margin-top: 14px; border-collapse: collapse; }
+th, td {
+  padding: 9px 8px;
+  border-bottom: 1px solid #ddd8d1;
+  text-align: left;
+  vertical-align: top;
+}
+thead th {
+  color: #5b5650;
+  font-size: 11px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+tbody th { font-weight: 650; }
+.number { text-align: right; font-variant-numeric: tabular-nums; }
+a { color: #5c151b; }
+.warning {
+  display: block;
+  margin-top: 18px;
+  padding: 12px 14px;
+  border-left: 4px solid #7b1e25;
+  background: #fff8eb;
+}
+.exception-list { margin: 14px 0 0; padding-left: 20px; }
+.exception-list li + li { margin-top: 8px; }
+.empty { color: #62605d; }
+.evidence { overflow-x: auto; }
+.methodology { background: #efede9; }
+.source-note { margin-top: 14px; color: #555; font-size: 12px; }
+@media (max-width: 760px) {
+  body { padding: 16px; }
+  .summary-grid { grid-template-columns: repeat(2, 1fr); }
+  .report-section { padding: 16px; }
+  table { font-size: 12px; }
+}
+@media print {
+  @page { size: A4; margin: 13mm; }
+  :root { background: #fff; font-size: 9pt; }
+  body { max-width: none; padding: 0; }
+  header { padding: 0 0 12pt; box-shadow: none; }
+  h1 { font-size: 22pt; }
+  .report-section { margin-top: 12pt; padding: 0; border: 0; }
+  .summary-grid { grid-template-columns: repeat(5, 1fr); }
+  thead { display: table-header-group; }
+  tr, .summary-grid div, .channel-section { break-inside: avoid; }
+  .evidence { overflow: visible; break-before: page; }
+  .methodology { background: #fff; break-before: page; }
+  a { color: #000; text-decoration: none; }
+  th, td { padding: 5pt 4pt; }
+  .warning { border: 1pt solid #777; }
+}
+"""
+
 
 def _report_window(
     settings: Settings,
@@ -314,6 +408,10 @@ def _raw_video_row(
             None,
         ),
         "channel_id": channel.id,
+        "youtube_channel_id": channel.youtube_channel_id,
+        "youtube_channel_url": (
+            f"https://www.youtube.com/channel/{quote(channel.youtube_channel_id, safe='-_')}"
+        ),
         "channel_name": channel.name,
         "published_at": ensure_utc(video.published_at).isoformat(),
         "duration_seconds": video.duration_seconds,
@@ -344,6 +442,150 @@ def _raw_video_row(
         "availability_status": video.availability_status.value,
         "provenance": video.provenance.value,
         "synthetic": video.synthetic,
+    }
+
+
+def _raw_report_presentation(
+    *,
+    rows: list[dict[str, Any]],
+    channels: list[Channel],
+    channel_freshness: list[dict[str, Any]],
+    timezone_name: str,
+) -> dict[str, Any]:
+    """Build a factual, presentation-oriented index over immutable raw rows."""
+
+    ordered_rows = sorted(
+        rows,
+        key=lambda item: (
+            str(item.get("published_at") or ""),
+            str(item.get("video_id") or ""),
+        ),
+        reverse=True,
+    )
+    freshness_by_channel = {str(item.get("channel_id")): item for item in channel_freshness}
+    channel_sections = []
+    for channel in sorted(channels, key=lambda item: item.name.casefold()):
+        channel_rows = [item for item in ordered_rows if item.get("channel_id") == channel.id]
+        freshness = freshness_by_channel.get(channel.id, {})
+        channel_sections.append(
+            {
+                "channel_id": channel.id,
+                "youtube_channel_id": channel.youtube_channel_id,
+                "youtube_channel_url": (
+                    "https://www.youtube.com/channel/"
+                    f"{quote(channel.youtube_channel_id, safe='-_')}"
+                ),
+                "channel_name": channel.name,
+                "upload_count": len(channel_rows),
+                "freshness_status": freshness.get("state", "missing"),
+                "last_success": freshness.get("last_success"),
+                "recent_video_ids": [item["video_id"] for item in channel_rows[:5]],
+            }
+        )
+
+    report_timezone = ZoneInfo(timezone_name)
+    activity_by_date: dict[str, dict[str, Any]] = {}
+    for row in ordered_rows:
+        published_at = row.get("published_at")
+        if not isinstance(published_at, str):
+            continue
+        local_date = (
+            ensure_utc(datetime.fromisoformat(published_at)).astimezone(report_timezone).date()
+        )
+        date_key = local_date.isoformat()
+        activity = activity_by_date.setdefault(
+            date_key,
+            {"date": date_key, "upload_count": 0, "channel_names": set()},
+        )
+        activity["upload_count"] += 1
+        activity["channel_names"].add(str(row.get("channel_name") or "Unknown channel"))
+    recent_activity = [
+        {
+            "date": item["date"],
+            "upload_count": item["upload_count"],
+            "channel_count": len(item["channel_names"]),
+            "channel_names": sorted(item["channel_names"], key=str.casefold),
+        }
+        for item in sorted(activity_by_date.values(), key=lambda item: item["date"], reverse=True)
+    ]
+
+    exceptions: list[dict[str, Any]] = []
+    attention_channels = [
+        item for item in channel_freshness if item.get("state") in {"overdue", "missing"}
+    ]
+    for item in attention_channels:
+        exceptions.append(
+            {
+                "code": f"channel_{item.get('state')}",
+                "title": f"{item.get('channel_name')} collection {item.get('state')}",
+                "detail": item.get("reason"),
+                "channel_id": item.get("channel_id"),
+            }
+        )
+    missing_observations = sum((item.get("observation_count") or 0) == 0 for item in rows)
+    if missing_observations:
+        exceptions.append(
+            {
+                "code": "missing_observations",
+                "title": "Uploads without statistical observations",
+                "detail": (
+                    f"{missing_observations} upload(s) have no valid stored statistical "
+                    "observation at the report cutoff."
+                ),
+            }
+        )
+    unavailable_counts = {
+        "views": sum(item.get("current_views") is None for item in rows),
+        "likes": sum(item.get("current_likes") is None for item in rows),
+        "comments": sum(item.get("current_comments") is None for item in rows),
+    }
+    if any(unavailable_counts.values()):
+        exceptions.append(
+            {
+                "code": "unavailable_statistics",
+                "title": "Unavailable public statistics",
+                "detail": (
+                    f"Views unavailable for {unavailable_counts['views']} upload(s); "
+                    f"likes for {unavailable_counts['likes']}; comments for "
+                    f"{unavailable_counts['comments']}."
+                ),
+            }
+        )
+    unavailable_uploads = sum(item.get("availability_status") != "available" for item in rows)
+    if unavailable_uploads:
+        exceptions.append(
+            {
+                "code": "unavailable_uploads",
+                "title": "Uploads no longer publicly available",
+                "detail": (
+                    f"{unavailable_uploads} upload(s) have a source availability state other "
+                    "than available."
+                ),
+            }
+        )
+
+    recent_movement_available = sum(
+        isinstance(item.get("views_gained_24h"), (int, float))
+        or isinstance(item.get("views_gained_6h"), (int, float))
+        for item in rows
+    )
+    return {
+        "version": "raw-newsroom-v1",
+        "executive_summary": {
+            "upload_count": len(rows),
+            "monitored_channel_count": len(channels),
+            "channels_with_uploads": len({item.get("channel_id") for item in rows}),
+            "current_views_available": sum(item.get("current_views") is not None for item in rows),
+            "recent_movement_available": recent_movement_available,
+            "attention_channel_count": len(attention_channels),
+        },
+        # Publication time is a source field, so this selection does not create a
+        # performance ranking across monitored channel owners.
+        "key_upload_ids": [item["video_id"] for item in ordered_rows[:6]],
+        "key_upload_order": "published_at_desc",
+        "recent_activity": recent_activity,
+        "channel_sections": channel_sections,
+        "exceptions": exceptions,
     }
 
 
@@ -553,6 +795,12 @@ def build_stored_report_snapshot(
             "executive_briefing": (
                 f"{len(raw_video_rows)} stored uploads from {len(channels)} active monitored "
                 "channels fall within this raw-data report window."
+            ),
+            "presentation": _raw_report_presentation(
+                rows=raw_video_rows,
+                channels=channels,
+                channel_freshness=channel_freshness,
+                timezone_name=settings.timezone,
             ),
             "video_table": raw_video_rows,
             "methodology": {
@@ -884,54 +1132,236 @@ def build_stored_report_snapshot(
 
 def render_stored_report_html(content: dict[str, Any]) -> str:
     if content.get("report_mode") == "pre_approval_raw_only":
+        raw_rows = content.get("video_table", [])
+        presentation = content.get("presentation", {})
+        summary = presentation.get("executive_summary", {})
+        rows_by_id = {str(item.get("video_id")): item for item in raw_rows}
 
         def raw_display(value: object) -> str:
             return html.escape(str(value if value is not None else "—"))
 
-        rows = (
+        def raw_number(value: object) -> str:
+            return f"{value:,}" if isinstance(value, (int, float)) else "—"
+
+        def movement(item: dict[str, Any]) -> str:
+            for field, label in (("views_gained_24h", "24h"), ("views_gained_6h", "6h")):
+                value = item.get(field)
+                if isinstance(value, (int, float)):
+                    return f"{value:+,} ({label})"
+            return "—"
+
+        def source_link(item: dict[str, Any], label: str) -> str:
+            url = html.escape(
+                str(item.get("youtube_url") or "https://www.youtube.com/"), quote=True
+            )
+            return f"<a href='{url}'>{html.escape(label)}</a>"
+
+        def title_link(item: dict[str, Any]) -> str:
+            return source_link(item, str(item.get("title") or "Untitled video"))
+
+        key_uploads = [
+            rows_by_id[str(identifier)]
+            for identifier in presentation.get("key_upload_ids", [])
+            if str(identifier) in rows_by_id
+        ]
+        key_rows = (
             "".join(
                 "<tr>"
+                f"<th scope='row'>{title_link(item)}</th>"
                 f"<td>{raw_display(item.get('channel_name'))}</td>"
-                f"<td><a href='{html.escape(str(item.get('youtube_url')), quote=True)}'>"
-                f"{raw_display(item.get('title'))}</a></td>"
                 f"<td>{raw_display(item.get('published_at'))}</td>"
-                f"<td>{raw_display(item.get('current_views'))}</td>"
-                f"<td>{raw_display(item.get('current_likes'))}</td>"
-                f"<td>{raw_display(item.get('current_comments'))}</td>"
-                f"<td>{raw_display(item.get('views_gained_6h'))}</td>"
-                f"<td>{raw_display(item.get('views_gained_24h'))}</td>"
-                f"<td>{raw_display(item.get('last_refreshed_at'))}</td>"
+                f"<td class='number'>{raw_number(item.get('current_views'))}</td>"
+                f"<td class='number'>{raw_display(movement(item))}</td>"
+                f"<td>{raw_display(item.get('freshness_status'))}<br>"
+                f"<small>{source_link(item, 'YouTube source')}</small></td>"
                 "</tr>"
-                for item in content.get("video_table", [])
+                for item in key_uploads
             )
-            or "<tr><td colspan='9'>No stored uploads in this window.</td></tr>"
+            or "<tr><td colspan='6'>No stored uploads in this window.</td></tr>"
         )
-        limitations = " ".join(content.get("methodology", {}).get("limitations", []))
+        activity_rows = (
+            "".join(
+                "<tr>"
+                f"<th scope='row'>{raw_display(item.get('date'))}</th>"
+                f"<td class='number'>{raw_number(item.get('upload_count'))}</td>"
+                f"<td class='number'>{raw_number(item.get('channel_count'))}</td>"
+                f"<td>{raw_display(', '.join(item.get('channel_names', [])))}</td>"
+                "</tr>"
+                for item in presentation.get("recent_activity", [])
+            )
+            or "<tr><td colspan='4'>No publication activity in this window.</td></tr>"
+        )
+
+        channel_sections = []
+        for channel in presentation.get("channel_sections", []):
+            channel_rows = [
+                rows_by_id[str(identifier)]
+                for identifier in channel.get("recent_video_ids", [])
+                if str(identifier) in rows_by_id
+            ]
+            channel_video_rows = (
+                "".join(
+                    "<tr>"
+                    f"<th scope='row'>{title_link(item)}</th>"
+                    f"<td>{raw_display(item.get('published_at'))}</td>"
+                    f"<td class='number'>{raw_number(item.get('current_views'))}</td>"
+                    f"<td class='number'>{raw_display(movement(item))}</td>"
+                    "</tr>"
+                    for item in channel_rows
+                )
+                or "<tr><td colspan='4'>No uploads in this reporting window.</td></tr>"
+            )
+            channel_url = html.escape(
+                str(channel.get("youtube_channel_url") or "https://www.youtube.com/"), quote=True
+            )
+            channel_sections.append(
+                "<section class='report-section channel-section'>"
+                f"<h3><a href='{channel_url}'>{raw_display(channel.get('channel_name'))}</a></h3>"
+                "<p class='section-meta'>"
+                f"{raw_number(channel.get('upload_count'))} uploads · "
+                f"Collection {raw_display(channel.get('freshness_status'))} · Last success "
+                f"{raw_display(channel.get('last_success'))}</p>"
+                "<table><thead><tr><th>Recent upload</th><th>Published</th>"
+                "<th>Current views</th><th>Recent movement</th></tr></thead>"
+                f"<tbody>{channel_video_rows}</tbody></table></section>"
+            )
+
+        exceptions = presentation.get("exceptions", [])
+        exceptions_html = (
+            "<ul class='exception-list'>"
+            + "".join(
+                f"<li><strong>{raw_display(item.get('title'))}</strong> "
+                f"{raw_display(item.get('detail'))}</li>"
+                for item in exceptions
+            )
+            + "</ul>"
+            if exceptions
+            else "<p class='empty'>No reportable collection or data-quality exceptions.</p>"
+        )
+        evidence_rows = (
+            "".join(
+                "<tr>"
+                f"<th scope='row'>{title_link(item)}</th>"
+                f"<td>{raw_display(item.get('channel_name'))}</td>"
+                f"<td>{raw_display(item.get('published_at'))}</td>"
+                f"<td class='number'>{raw_number(item.get('current_views'))}</td>"
+                f"<td class='number'>{raw_number(item.get('current_likes'))}</td>"
+                f"<td class='number'>{raw_number(item.get('current_comments'))}</td>"
+                f"<td class='number'>{raw_number(item.get('observation_count'))}</td>"
+                f"<td>{raw_display(item.get('last_refreshed_at'))}</td>"
+                f"<td>{raw_display(item.get('availability_status'))}</td>"
+                f"<td>{raw_display(item.get('provenance'))}</td>"
+                "</tr>"
+                for item in raw_rows
+            )
+            or "<tr><td colspan='10'>No stored evidence rows in this window.</td></tr>"
+        )
+        methodology = content.get("methodology", {})
+        limitations = "".join(
+            f"<li>{html.escape(str(item))}</li>" for item in methodology.get("limitations", [])
+        )
         warning = content.get("synthetic_data", {}).get("warning")
         warning_html = (
-            f"<p><strong>Synthetic Demo Data:</strong> {html.escape(str(warning))}</p>"
+            "<aside class='warning'><strong>Synthetic Demo Data:</strong> "
+            f"{html.escape(str(warning))}</aside>"
             if warning
             else ""
         )
-        return (
-            "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
-            "<meta name='viewport' content='width=device-width, initial-scale=1'>"
-            "<title>Newsroom raw YouTube report</title>"
-            "<style>body{font:15px/1.5 system-ui;max-width:1200px;margin:32px auto;"
-            "padding:0 20px;color:#171717}h1{border-bottom:3px solid #7b1e25}"
-            "table{border-collapse:collapse;width:100%;margin:16px 0 28px}"
-            "td,th{padding:8px;border:1px solid #ccc;text-align:left;vertical-align:top}"
-            "@media print{body{margin:0;max-width:none}a{color:inherit}}</style></head><body>"
-            "<h1>Raw YouTube data report</h1>"
-            f"{warning_html}<p>{html.escape(str(content['executive_briefing']))}</p>"
-            f"<p><strong>Data cutoff:</strong> {raw_display(content.get('data_cutoff'))}. "
-            "No YouTube request was made during report generation.</p>"
-            "<table><thead><tr><th>Channel</th><th>Original title</th><th>Published</th>"
-            "<th>Views</th><th>Likes</th><th>Comments</th><th>6h movement</th>"
-            f"<th>24h movement</th><th>Refreshed</th></tr></thead><tbody>{rows}</tbody></table>"
-            f"<h2>Methodology and limitations</h2><p>{html.escape(limitations)}</p>"
-            "</body></html>"
-        )
+        coverage = content.get("coverage_window", {})
+        upload_count = raw_number(summary.get("upload_count"))
+        channel_count = raw_number(summary.get("monitored_channel_count"))
+        view_count = raw_number(summary.get("current_views_available"))
+        movement_count = raw_number(summary.get("recent_movement_available"))
+        attention_count = raw_number(summary.get("attention_channel_count"))
+        provider_calls = raw_number(methodology.get("provider_requests_during_generation"))
+        views_definition = html.escape(str(methodology.get("views_definition") or "Not supplied."))
+        channel_sections_html = "".join(channel_sections)
+        return f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Newsroom raw YouTube report</title>
+  <style>{RAW_REPORT_STYLE}</style>
+</head>
+<body>
+  <header>
+    <div class="eyebrow">Pre-approval · Raw-only newsroom report</div>
+    <h1>Newsroom reporting brief</h1>
+    <p class="lede">
+      {raw_display(coverage.get("start"))} to {raw_display(coverage.get("end"))}.
+      Raw YouTube API observations and independently calculated simple movement only.
+    </p>
+    {warning_html}
+    <h2>Executive summary</h2>
+    <div class="summary-grid">
+      <div><strong>{upload_count}</strong><span>Uploads</span></div>
+      <div><strong>{channel_count}</strong><span>Monitored channels</span></div>
+      <div><strong>{view_count}</strong><span>View totals available</span></div>
+      <div><strong>{movement_count}</strong><span>Movement observations</span></div>
+      <div><strong>{attention_count}</strong><span>Channels needing attention</span></div>
+    </div>
+    <p class="source-note">
+      Data cutoff: {raw_display(content.get("data_cutoff"))}.
+      No YouTube request was made during report generation.
+    </p>
+  </header>
+  <section class="report-section">
+    <h2>Key uploads</h2>
+    <p class="section-meta">
+      Newest uploads first; this is not a competitive ranking.
+    </p>
+    <table>
+      <thead><tr><th>Video</th><th>Channel</th><th>Published</th>
+      <th>Current views</th><th>Recent movement</th>
+      <th>Freshness / source</th></tr></thead>
+      <tbody>{key_rows}</tbody>
+    </table>
+  </section>
+  <section class="report-section">
+    <h2>Recent activity</h2>
+    <p class="section-meta">Factual publication counts by local report date.</p>
+    <table>
+      <thead><tr><th>Date</th><th>Uploads</th><th>Channels</th>
+      <th>Published by</th></tr></thead>
+      <tbody>{activity_rows}</tbody>
+    </table>
+  </section>
+  <section class="report-section">
+    <h2>Channel sections</h2>
+    <p class="section-meta">Channels are shown alphabetically and are not ranked.</p>
+  </section>
+  {channel_sections_html}
+  <section class="report-section">
+    <h2>Exceptions and data quality</h2>
+    {exceptions_html}
+  </section>
+  <section class="report-section evidence">
+    <h2>Detailed evidence</h2>
+    <p class="section-meta">Stored raw observations and source provenance.</p>
+    <table>
+      <thead><tr><th>Video</th><th>Channel</th><th>Published</th><th>Views</th>
+      <th>Likes</th><th>Comments</th><th>Observations</th>
+      <th>Last observation</th><th>Availability</th><th>Provenance</th></tr></thead>
+      <tbody>{evidence_rows}</tbody>
+    </table>
+  </section>
+  <section class="report-section methodology">
+    <h2>Methodology</h2>
+    <p>{views_definition}</p>
+    <p>
+      Source: stored YouTube Data API observations. Snapshot timestamps define freshness.
+      Movement is simple subtraction between valid observations.
+    </p>
+    <ul>{limitations}</ul>
+    <p><strong>Provider calls during generation:</strong> {provider_calls}</p>
+    <p>
+      <a href="https://www.youtube.com/">YouTube source platform</a> ·
+      Calculations are created independently by Newsroom Editorial Intelligence.
+    </p>
+  </section>
+</body>
+</html>"""
 
     def display(value: object) -> str:
         return html.escape(str(value if value is not None else "—"))

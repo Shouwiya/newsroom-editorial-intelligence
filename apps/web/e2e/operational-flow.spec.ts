@@ -166,9 +166,9 @@ test.describe("isolated synthetic operational flow", () => {
       })
     ).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText("Pre-approval raw-only report")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Report summary" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Raw monitored uploads" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Methodology and limitations" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Executive summary" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Detailed evidence" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Methodology" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Underlying CSV" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Why the winners won" })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Programs and broadcast slots" })).toHaveCount(0);

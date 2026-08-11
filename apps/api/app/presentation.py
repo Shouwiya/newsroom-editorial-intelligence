@@ -950,6 +950,8 @@ def present_report_detail(report: Report) -> dict[str, Any]:
             "configuration": report.configuration or content.get("configuration", {}),
             "data_freshness": report.data_freshness,
             "synthetic_data": content.get("synthetic_data"),
+            "raw_report": content.get("presentation", {}),
+            "raw_methodology": content.get("methodology", {}),
             "executive_briefing": [
                 {
                     "id": f"{report.id}-briefing",
