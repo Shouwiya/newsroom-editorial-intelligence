@@ -132,11 +132,14 @@ and subscriber gains/losses. It does not request revenue, impressions, or
 impression CTR. Manual transcript text is accepted only when the organization
 has the right to supply it.
 
-The product now exposes truthful prototype disclosures at `/privacy` and
-`/terms`, including YouTube Terms, Google Privacy Policy, and Google permission
-revocation links. Before live operation, the deployment operator must add its
-real identity and monitored contact method, obtain jurisdiction-appropriate
-legal review, confirm current Google/YouTube requirements, record policy
-review/acceptance, establish a data-subject and administrative deletion
-procedure, and name the operational data owner. This document is an engineering
+The product exposes truthful independent-prototype disclosures at `/privacy`
+and `/terms`, plus an operator-handled request process at `/data-deletion`.
+The login flow records versioned Privacy Notice and Terms acceptance before
+YouTube-powered features are available. Pages containing YouTube API content
+or operations display the official Developed with YouTube attribution asset,
+source wording, and the boundary between API fields and application-created
+calculations. Before live operation, the deployment operator must configure
+`NEXT_PUBLIC_PRIVACY_CONTACT_EMAIL`, obtain jurisdiction-appropriate legal
+review, verify the end-to-end deletion process (including report artifacts and
+backups), and name the operational data owner. This document is an engineering
 control summary, not legal advice.

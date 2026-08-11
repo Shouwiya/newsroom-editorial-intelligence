@@ -144,6 +144,8 @@ describe("AppShell role boundaries", () => {
     expect(screen.getByRole("link", { name: /Newsroom decision system/ })).toBeVisible();
     expect(screen.getByText("Example Newsroom")).toBeVisible();
     expect(screen.getByText("UTC")).toBeVisible();
+    expect(screen.getByRole("complementary", { name: "YouTube API source attribution" })).toBeVisible();
+    expect(screen.getByRole("navigation", { name: "Legal and privacy" })).toBeVisible();
   });
 
   it("keeps the normal newsroom navigation focused on six primary workflows", () => {

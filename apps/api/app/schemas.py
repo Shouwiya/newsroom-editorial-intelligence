@@ -53,6 +53,7 @@ class Page(BaseModel, Generic[ItemT]):
 class LoginRequest(StrictModel):
     email: str = Field(min_length=3, max_length=320)
     password: str = Field(min_length=1, max_length=1024)
+    privacy_policy_accepted: bool = False
 
     @field_validator("email")
     @classmethod
@@ -70,6 +71,11 @@ class UserPublic(ORMModel):
     email: str
     role: Role
     is_active: bool
+    privacy_policy_accepted_at: datetime | None
+    privacy_policy_version: str | None
+    terms_accepted_at: datetime | None
+    terms_version: str | None
+    access_expires_at: datetime | None
     last_login_at: datetime | None
 
 

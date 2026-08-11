@@ -124,6 +124,9 @@ def _production_settings(**updates: object) -> Settings:
         "cookie_secure": True,
         "report_storage_path": "/var/lib/gnn/reports",
         "cors_origins": ["https://gnn.example"],
+        "public_app_url": "https://gnn.example",
+        "privacy_contact_email": "privacy@gnn.example",
+        "trusted_hosts": ["gnn.example"],
     }
     values.update(updates)
     return Settings(**values)

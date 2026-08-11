@@ -81,6 +81,7 @@ def _production_client() -> Iterator[TestClient]:
         report_storage_path="/var/lib/newsroom/reports",
         cors_origins=["https://newsroom.example.test"],
         public_app_url="https://newsroom.example.test",
+        privacy_contact_email="privacy@newsroom.example.test",
         trusted_hosts=["newsroom.example.test"],
     )
     database = Database("sqlite://")

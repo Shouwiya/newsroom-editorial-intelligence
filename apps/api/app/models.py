@@ -114,6 +114,11 @@ class User(TimestampMixin, Base):
         server_default="0",
         nullable=False,
     )
+    privacy_policy_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    privacy_policy_version: Mapped[str | None] = mapped_column(String(32))
+    terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    terms_version: Mapped[str | None] = mapped_column(String(32))
+    access_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     organization: Mapped[Organization] = relationship(back_populates="users")

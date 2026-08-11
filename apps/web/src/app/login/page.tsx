@@ -41,6 +41,7 @@ export default async function LoginPage({
         <nav className="login-legal-links" aria-label="Legal">
           <Link href="/privacy">Privacy</Link>
           <Link href="/terms">Terms</Link>
+          <Link href="/data-deletion">Data deletion</Link>
         </nav>
         <p className="login-prototype-note">
           Independent prototype. Not sponsored, owned, or commissioned by any configured newsroom, Google, or YouTube.

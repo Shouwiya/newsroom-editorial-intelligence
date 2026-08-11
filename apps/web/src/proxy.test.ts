@@ -33,14 +33,17 @@ describe("authentication proxy", () => {
     );
   });
 
-  it.each(["/privacy", "/terms"])("keeps %s publicly reachable", (path) => {
+  it.each(["/privacy", "/terms", "/data-deletion"])(
+    "keeps %s publicly reachable",
+    (path) => {
     const request = new NextRequest(`https://newsroom.example.test${path}`);
 
     const response = proxy(request);
 
     expect(response.status).toBe(200);
     expect(response.headers.get("location")).toBeNull();
-  });
+    }
+  );
 
   it("rejects an unexpected production host before routing API traffic", () => {
     vi.stubEnv("APP_ENV", "production");

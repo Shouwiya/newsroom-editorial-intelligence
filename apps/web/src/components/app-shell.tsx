@@ -26,6 +26,10 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { isDemoBuild } from "@/lib/api";
 import type { UserRole } from "@/lib/types";
+import {
+  pathnameHasYouTubeApiPresence,
+  YouTubeAttribution
+} from "@/components/youtube-attribution";
 
 interface NavItem {
   href: string;
@@ -190,7 +194,14 @@ export function AppShell({
     };
   }, [mobileNavigation, open]);
 
-  const publicPath = ["/login", "/privacy", "/terms", "/legal/privacy", "/legal/terms"].includes(pathname);
+  const publicPath = [
+    "/login",
+    "/privacy",
+    "/terms",
+    "/data-deletion",
+    "/legal/privacy",
+    "/legal/terms"
+  ].includes(pathname);
   if (publicPath) {
     return (
       <div className="auth-shell">
@@ -307,6 +318,11 @@ export function AppShell({
             <Settings aria-hidden="true" />
             <span>Account settings</span>
           </Link>
+          <nav className="rail-legal-links" aria-label="Legal and privacy">
+            <Link href="/privacy">Privacy</Link>
+            <Link href="/terms">Terms</Link>
+            <Link href="/data-deletion">Data deletion</Link>
+          </nav>
           <SignOutButton />
         </div>
       </aside>
@@ -339,6 +355,7 @@ export function AppShell({
         </div>
         <main className="page-content" id="main-content">
           {children}
+          {pathnameHasYouTubeApiPresence(pathname) ? <YouTubeAttribution /> : null}
         </main>
       </div>
     </div>

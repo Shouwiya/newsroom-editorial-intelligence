@@ -21,12 +21,25 @@ from app.config import Settings
 from app.db import get_db
 from app.enums import Role
 from app.errors import AppError, PermissionDeniedError
+from app.legal import has_current_legal_acceptance
 from app.models import User
 
 ACCESS_COOKIE_NAME = "gnn_access_token"
 CSRF_COOKIE_NAME = "gnn_csrf_token"
 JWT_ALGORITHM = "HS256"
 PBKDF2_ITERATIONS = 600_000
+
+
+def ensure_utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
+def account_access_is_current(user: User, *, observed_at: datetime | None = None) -> bool:
+    if not user.is_active:
+        return False
+    if user.access_expires_at is None:
+        return True
+    return ensure_utc(user.access_expires_at) > (observed_at or datetime.now(UTC))
 
 
 def hash_password(password: str) -> str:
@@ -56,13 +69,16 @@ def verify_password(password: str, encoded: str) -> bool:
 
 def create_access_token(user: User, settings: Settings) -> str:
     now = datetime.now(UTC)
+    expires_at = now + timedelta(minutes=settings.access_token_minutes)
+    if user.access_expires_at is not None:
+        expires_at = min(expires_at, ensure_utc(user.access_expires_at))
     payload = {
         "sub": user.id,
         "org": user.organization_id,
         "role": user.role.value,
         "ver": user.session_version,
         "iat": now,
-        "exp": now + timedelta(minutes=settings.access_token_minutes),
+        "exp": expires_at,
         "jti": str(uuid4()),
     }
     return str(jwt.encode(payload, settings.secret_key, algorithm=JWT_ALGORITHM))
@@ -91,6 +107,8 @@ def get_current_user(
         user is None
         or user.organization_id != payload.get("org")
         or user.session_version != payload.get("ver")
+        or not account_access_is_current(user)
+        or not has_current_legal_acceptance(user)
     ):
         raise AppError("invalid_session", "Authentication is required.", status_code=401)
     return user

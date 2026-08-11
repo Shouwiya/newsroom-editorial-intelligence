@@ -60,6 +60,7 @@ def test_freshness_multipliers_are_environment_configurable_and_ordered(
         ("redis_url", ""),
         ("report_storage_path", None),
         ("cors_origins", ["http://gnn.example"]),
+        ("privacy_contact_email", None),
     ],
 )
 def test_production_configuration_fails_closed(field: str, value: object) -> None:
@@ -74,6 +75,7 @@ def test_production_configuration_fails_closed(field: str, value: object) -> Non
         "report_storage_path": "/var/lib/gnn/reports",
         "cors_origins": ["https://gnn.example"],
         "public_app_url": "https://gnn.example",
+        "privacy_contact_email": "privacy@gnn.example",
         "trusted_hosts": ["gnn.example"],
     }
     values[field] = value
@@ -94,6 +96,7 @@ def test_safe_production_core_configuration_validates() -> None:
         report_storage_path="/var/lib/gnn/reports",
         cors_origins=["https://gnn.example"],
         public_app_url="https://gnn.example",
+        privacy_contact_email="privacy@gnn.example",
         trusted_hosts=["gnn.example"],
     )
 
@@ -113,6 +116,7 @@ def test_safe_production_database_worker_configuration_validates_without_redis()
         report_storage_path="/var/lib/newsroom/reports",
         cors_origins=["https://newsroom.example"],
         public_app_url="https://newsroom.example",
+        privacy_contact_email="privacy@newsroom.example",
         trusted_hosts=["newsroom.example"],
     )
 

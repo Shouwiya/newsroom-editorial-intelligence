@@ -1,6 +1,7 @@
 "use client";
 
 import { LockKeyhole, LoaderCircle } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { safeReturnPath } from "@/lib/navigation";
@@ -30,7 +31,8 @@ export function LoginForm({ returnTo = "/" }: { returnTo?: string }) {
         headers: { "content-type": "application/json", accept: "application/json" },
         body: JSON.stringify({
           email: String(form.get("email") ?? ""),
-          password: String(form.get("password") ?? "")
+          password: String(form.get("password") ?? ""),
+          privacy_policy_accepted: form.get("privacy_policy_accepted") === "on"
         })
       });
       if (!response.ok) {
@@ -64,6 +66,14 @@ export function LoginForm({ returnTo = "/" }: { returnTo?: string }) {
           required
           autoFocus
         />
+      </label>
+      <label className="legal-acceptance">
+        <input name="privacy_policy_accepted" type="checkbox" required />
+        <span>
+          I have read and agree to the <Link href="/privacy">Privacy Notice</Link> and{" "}
+          <Link href="/terms">Terms of Use</Link>, including the use of YouTube API
+          Services described there.
+        </span>
       </label>
       <label>
         <span>Password</span>

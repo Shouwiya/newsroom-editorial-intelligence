@@ -115,8 +115,9 @@ export default async function CompliancePage() {
 
             <Section title="Legal notices" description="Placeholders must be replaced with approved client language before external production access.">
               <div className="legal-links">
-                <Link href="/legal/terms">Terms of service placeholder</Link>
-                <Link href="/legal/privacy">Privacy notice placeholder</Link>
+                <Link href="/terms">Public Terms of Use</Link>
+                <Link href="/privacy">Public Privacy Notice</Link>
+                <Link href="/data-deletion">Public data deletion process</Link>
               </div>
             </Section>
           </>

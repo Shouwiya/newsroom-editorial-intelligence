@@ -10,6 +10,11 @@ from sqlalchemy import func, select
 from app.api.dependencies import DbSession, record_audit
 from app.enums import Role
 from app.errors import AppError, NotFoundError
+from app.legal import (
+    PRIVACY_NOTICE_VERSION,
+    TERMS_OF_USE_VERSION,
+    has_current_legal_acceptance,
+)
 from app.models import Organization, User
 from app.schemas import (
     LoginRequest,
@@ -25,8 +30,10 @@ from app.security import (
     CSRF_COOKIE_NAME,
     ORGANIZATION_ADMIN_ROLES,
     CurrentUser,
+    account_access_is_current,
     create_access_token,
     decode_access_token,
+    ensure_utc,
     hash_password,
     require_csrf,
     require_minimum_role,
@@ -96,7 +103,8 @@ def login(
     matching_users = [
         candidate
         for candidate in candidates
-        if candidate.is_active and verify_password(payload.password, candidate.password_hash)
+        if account_access_is_current(candidate)
+        and verify_password(payload.password, candidate.password_hash)
     ]
     if not candidates:
         verify_password(payload.password, _DUMMY_PASSWORD_HASH)
@@ -109,10 +117,40 @@ def login(
         )
     user = matching_users[0]
     request.app.state.login_rate_limiter.clear(account_key)
+    accepted_at = datetime.now(UTC)
+    if not has_current_legal_acceptance(user):
+        if not payload.privacy_policy_accepted:
+            raise AppError(
+                "privacy_acknowledgement_required",
+                "Read and accept the current Privacy Notice and Terms of Use before signing in.",
+                status_code=403,
+            )
+        user.privacy_policy_accepted_at = accepted_at
+        user.privacy_policy_version = PRIVACY_NOTICE_VERSION
+        user.terms_accepted_at = accepted_at
+        user.terms_version = TERMS_OF_USE_VERSION
+        record_audit(
+            db,
+            actor=user,
+            correlation_id=request.state.correlation_id,
+            action="legal.privacy_terms.accept",
+            object_type="user",
+            object_id=user.id,
+            details={
+                "privacy_notice_version": PRIVACY_NOTICE_VERSION,
+                "terms_of_use_version": TERMS_OF_USE_VERSION,
+                "surface": "login",
+            },
+        )
     settings = request.app.state.settings
     token = create_access_token(user, settings)
     csrf_token = secrets.token_urlsafe(32)
     max_age = settings.access_token_minutes * 60
+    if user.access_expires_at is not None:
+        max_age = min(
+            max_age,
+            max(1, int((ensure_utc(user.access_expires_at) - accepted_at).total_seconds())),
+        )
     response.set_cookie(
         ACCESS_COOKIE_NAME,
         token,
@@ -131,7 +169,7 @@ def login(
         samesite="lax",
         path="/",
     )
-    user.last_login_at = datetime.now(UTC)
+    user.last_login_at = accepted_at
     db.commit()
     db.refresh(user)
     return LoginResponse(

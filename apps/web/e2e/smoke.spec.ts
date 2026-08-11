@@ -4,6 +4,7 @@ async function signIn(page: import("@playwright/test").Page) {
   await page.goto("/login");
   await page.getByLabel("Email").fill(process.env.E2E_EMAIL!);
   await page.getByLabel("Password").fill(process.env.E2E_PASSWORD!);
+  await page.getByRole("checkbox", { name: /Privacy Notice/ }).check();
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL("/");
   await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
@@ -15,6 +16,10 @@ test("unauthenticated visitors are directed to the secure login surface", async 
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await expect(page.getByLabel("Email")).toBeVisible();
   await expect(page.getByLabel("Password")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: /Privacy Notice/ })).toHaveAttribute(
+    "required",
+    ""
+  );
   await expect(page.getByText(/No default password is displayed/)).toBeVisible();
 });
 
@@ -28,6 +33,10 @@ test("public privacy and terms are available without exposing operational data",
   await page.goto("/terms");
   await expect(page.getByRole("heading", { name: "Terms of use" })).toBeVisible();
   await expect(page.getByRole("link", { name: "YouTube Terms of Service" })).toBeVisible();
+
+  await page.goto("/data-deletion");
+  await expect(page.getByRole("heading", { name: "Request data deletion" })).toBeVisible();
+  await expect(page.getByText(/not an automated deletion form/i)).toBeVisible();
 });
 
 test("login return paths cannot navigate to another origin", async ({ page }) => {

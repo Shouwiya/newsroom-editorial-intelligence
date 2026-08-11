@@ -29,11 +29,11 @@ until the operator completes all of these external decisions and checks:
 1. Create the Railway project/services and private PostgreSQL database.
 2. Create a domain, add it to Cloudflare, and place the Railway web origin
    behind the proxied DNS record.
-3. Publish the deployment operator's identity, monitored privacy/security
-   contact, jurisdiction-appropriate Privacy Notice and Terms, and deletion
-   procedure. The in-app pages deliberately do not invent these facts. Have
-   counsel determine and implement any required recorded acceptance before
-   access is offered beyond a controlled reviewer evaluation.
+3. Set `NEXT_PUBLIC_PRIVACY_CONTACT_EMAIL` to the deployment operator's real,
+   monitored privacy/security address and have the current Privacy Notice,
+   Terms, and deletion procedure reviewed for the operator's jurisdiction. The
+   in-app pages deliberately do not invent a legal entity, postal address, or
+   configured-newsroom affiliation.
 4. Select the Google Cloud project, restrict its server-side YouTube Data API
    key, document the exact use case, and submit any required YouTube API
    compliance audit. Do not change the existing project or key as part of code
@@ -114,6 +114,7 @@ enables database-worker mode while also configuring Redis.
   actual private API port; Railway private DNS does not infer a service port.
 - `NEXT_PUBLIC_API_BASE_URL=/api`
 - `NEXT_PUBLIC_DEMO_MODE=false`
+- `NEXT_PUBLIC_PRIVACY_CONTACT_EMAIL=<monitored public operator address>`
 
 The web proxy rejects unexpected Host headers in production when
 `PUBLIC_APP_URL` is configured. Remove the Railway-generated web domain when
@@ -191,24 +192,31 @@ Manually configure the custom domain:
 
 ## YouTube compliance reviewer access
 
-Do not commit or hardcode reviewer credentials. After the staging/production
-workspace exists, run this interactively inside a one-off API shell:
+Do not commit or hardcode reviewer credentials. Follow
+[`youtube-reviewer-walkthrough.md`](youtube-reviewer-walkthrough.md). After the
+isolated reviewer workspace exists, run this interactively inside a one-off API
+shell with a short, explicit UTC expiry:
 
 ```text
-python -m app.cli create-reviewer --email <reviewer-email> --organization-slug <workspace-slug>
+python -m app.cli create-reviewer --email <reviewer-email> --organization-slug <workspace-slug> --expires-at <ISO-8601-UTC-expiry>
 ```
 
 The command prompts twice without putting the password in process arguments,
-creates only a `viewer` account, hashes the password, and writes an operator
-audit record. Transmit the URL, email, and one-time password through separate
-approved channels. Ask the reviewer to change the password if ongoing access
-is required. After the review:
+creates a time-limited `platform_admin` account because the current YouTube
+form requires full feature access, hashes the password, and writes an operator
+audit record. Its expiry is enforced on login and every authenticated request.
+Use a controlled reviewer workspace; the role can perform administrative
+mutations. Transmit the URL, email, and temporary password through separate
+approved channels. Reset, expire, or revoke it with:
 
 ```text
-python -m app.cli deactivate-reviewer --email <reviewer-email>
+python -m app.cli reset-reviewer-password --email <reviewer-email>
+python -m app.cli expire-reviewer --email <reviewer-email>
+python -m app.cli revoke-reviewer --email <reviewer-email>
 ```
 
-Deactivation is limited to viewer accounts and revokes existing sessions.
+Each lifecycle command is restricted to accounts created by
+`create-reviewer`; expiry/revocation invalidates existing sessions.
 Record who authorized access, the review ticket/reference, issue time, expiry,
 and revocation time outside the password channel.
 
@@ -220,8 +228,9 @@ Give the reviewer:
 - evidence that advanced derived metrics, AI classification, topic clustering,
   and recommendation phrasing are disabled;
 - retention/deletion details and the monitored operator contact;
-- a test account that can view but cannot administer costs, users, channels,
-  credentials, or compliance acceptance.
+- a temporary full-access test account with sample/raw permitted data, an
+  enforced expiry, and a documented instruction not to mutate the controlled
+  reviewer workspace.
 
 The application does not require YouTube OAuth for public Data API collection.
 Do not add OAuth solely for an audit. If optional owned-channel Analytics is

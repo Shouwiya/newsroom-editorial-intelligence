@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.db import Database
 from app.enums import Role
+from app.legal import PRIVACY_NOTICE_VERSION, TERMS_OF_USE_VERSION
 from app.main import create_app
 from app.models import Organization, User
 from app.security import hash_password
@@ -72,12 +74,17 @@ def create_user(
     email: str,
     role: Role,
 ) -> User:
+    accepted_at = datetime.now(UTC)
     user = User(
         organization_id=organization.id,
         name=f"Test {role.value}",
         email=email,
         password_hash=hash_password(TEST_PASSWORD),
         role=role,
+        privacy_policy_accepted_at=accepted_at,
+        privacy_policy_version=PRIVACY_NOTICE_VERSION,
+        terms_accepted_at=accepted_at,
+        terms_version=TERMS_OF_USE_VERSION,
     )
     session.add(user)
     session.flush()
@@ -87,7 +94,11 @@ def create_user(
 def login(client: TestClient, email: str) -> str:
     response = client.post(
         "/api/auth/login",
-        json={"email": email, "password": TEST_PASSWORD},
+        json={
+            "email": email,
+            "password": TEST_PASSWORD,
+            "privacy_policy_accepted": True,
+        },
     )
     assert response.status_code == 200, response.text
     return str(response.json()["csrf_token"])

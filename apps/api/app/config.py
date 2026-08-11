@@ -54,6 +54,14 @@ class Settings(BaseSettings):
         default=None,
         validation_alias=AliasChoices("PUBLIC_APP_URL", "GNN_PUBLIC_APP_URL"),
     )
+    privacy_contact_email: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices(
+            "NEXT_PUBLIC_PRIVACY_CONTACT_EMAIL",
+            "PRIVACY_CONTACT_EMAIL",
+            "GNN_PRIVACY_CONTACT_EMAIL",
+        ),
+    )
     trusted_hosts: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["localhost", "127.0.0.1", "testserver"],
         validation_alias=AliasChoices("TRUSTED_HOSTS", "GNN_TRUSTED_HOSTS"),
@@ -384,6 +392,7 @@ class Settings(BaseSettings):
         "smtp_from_address",
         "report_storage_path",
         "public_app_url",
+        "privacy_contact_email",
         "bootstrap_admin_email",
         "bootstrap_admin_password",
         "policy_amendment_accepted_at",
@@ -392,6 +401,22 @@ class Settings(BaseSettings):
     @classmethod
     def empty_to_none(cls, value: object) -> object:
         return None if value == "" else value
+
+    @field_validator("privacy_contact_email")
+    @classmethod
+    def validate_privacy_contact_email(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip().lower()
+        if (
+            "@" not in normalized
+            or normalized.startswith("@")
+            or normalized.endswith("@")
+            or "." not in normalized.rsplit("@", 1)[-1]
+            or any(character.isspace() for character in normalized)
+        ):
+            raise ValueError("privacy contact must be a valid email address")
+        return normalized
 
     @field_validator("cors_origins", "trusted_hosts", mode="before")
     @classmethod
@@ -533,6 +558,8 @@ class Settings(BaseSettings):
                     errors.append("PUBLIC_APP_URL must be an HTTPS origin without a path")
                 elif public_origin not in self.cors_origins:
                     errors.append("PUBLIC_APP_URL must be included in CORS_ORIGINS")
+            if not self.privacy_contact_email:
+                errors.append("NEXT_PUBLIC_PRIVACY_CONTACT_EMAIL must be configured")
             if not self.trusted_hosts:
                 errors.append("TRUSTED_HOSTS must not be empty")
             elif any(

@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
 
 from app.api.dependencies import provider_for
 from app.config import get_settings
@@ -31,6 +32,21 @@ from app.services.retention import (
 )
 
 
+def _future_expiry(value: str) -> datetime:
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            "expiry must be an ISO 8601 timestamp, for example 2026-08-15T12:00:00Z"
+        ) from exc
+    if parsed.tzinfo is None:
+        raise argparse.ArgumentTypeError("expiry must include a timezone")
+    expires_at = parsed.astimezone(UTC)
+    if expires_at <= datetime.now(UTC):
+        raise argparse.ArgumentTypeError("expiry must be in the future")
+    return expires_at
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -48,7 +64,7 @@ def _parser() -> argparse.ArgumentParser:
         help="Create a local administrator without putting its password on the command line.",
     )
     admin.add_argument("--email", required=True)
-    admin.add_argument("--name", default="GNN Administrator")
+    admin.add_argument("--name", default="Workspace Administrator")
     admin.add_argument("--organization-slug", default="gourmet-news-network")
     admin.add_argument(
         "--role",
@@ -58,16 +74,37 @@ def _parser() -> argparse.ArgumentParser:
     )
     reviewer = commands.add_parser(
         "create-reviewer",
-        help="Create a least-privilege reviewer account with an interactive password prompt.",
+        help="Create a time-limited full-access compliance reviewer account.",
     )
     reviewer.add_argument("--email", required=True)
-    reviewer.add_argument("--name", default="YouTube Compliance Reviewer")
+    reviewer.add_argument("--name", default="Compliance Reviewer")
     reviewer.add_argument("--organization-slug", default="gourmet-news-network")
+    reviewer.add_argument(
+        "--expires-at",
+        required=True,
+        type=_future_expiry,
+        help="Required timezone-aware ISO 8601 expiry for automatic access denial.",
+    )
     deactivate_reviewer = commands.add_parser(
         "deactivate-reviewer",
-        help="Deactivate a viewer account and revoke all of its sessions.",
+        help="Backward-compatible alias for revoke-reviewer.",
     )
     deactivate_reviewer.add_argument("--email", required=True)
+    revoke_reviewer = commands.add_parser(
+        "revoke-reviewer",
+        help="Deactivate a CLI-provisioned reviewer and revoke all sessions.",
+    )
+    revoke_reviewer.add_argument("--email", required=True)
+    expire_reviewer = commands.add_parser(
+        "expire-reviewer",
+        help="Expire a CLI-provisioned reviewer immediately and revoke all sessions.",
+    )
+    expire_reviewer.add_argument("--email", required=True)
+    reset_reviewer_password = commands.add_parser(
+        "reset-reviewer-password",
+        help="Reset a CLI-provisioned reviewer's password and revoke all sessions.",
+    )
+    reset_reviewer_password.add_argument("--email", required=True)
     reset_password = commands.add_parser(
         "reset-password",
         help="Reset a local user's password interactively and revoke existing sessions.",
@@ -128,6 +165,8 @@ def _create_admin(
     name: str,
     organization_slug: str,
     role: Role,
+    access_expires_at: datetime | None = None,
+    reviewer_account: bool = False,
 ) -> None:
     password = getpass.getpass("New administrator password: ")
     confirmation = getpass.getpass("Confirm password: ")
@@ -150,6 +189,7 @@ def _create_admin(
             email=normalized_email,
             password_hash=hash_password(password),
             role=role,
+            access_expires_at=access_expires_at,
         )
         session.add(user)
         session.flush()
@@ -157,15 +197,40 @@ def _create_admin(
             AuditLog(
                 organization_id=organization.id,
                 actor_user_id=None,
-                action="cli.user.create",
+                action="cli.reviewer.create" if reviewer_account else "cli.user.create",
                 object_type="user",
                 object_id=user.id,
-                details={"role": role.value, "interactive_password": True},
+                details={
+                    "role": role.value,
+                    "interactive_password": True,
+                    "temporary_reviewer": reviewer_account,
+                    "access_expires_at": (
+                        access_expires_at.isoformat() if access_expires_at else None
+                    ),
+                },
                 correlation_id="cli-account-provisioning",
             )
         )
         session.commit()
-    print(f"Created {role.value} account {normalized_email}.")
+    if reviewer_account:
+        assert access_expires_at is not None
+        print(
+            f"Created temporary reviewer {normalized_email} with full review access; "
+            f"access expires at {access_expires_at.isoformat()}."
+        )
+    else:
+        print(f"Created {role.value} account {normalized_email}.")
+
+
+def _require_reviewer_account(session: Session, user: User) -> None:
+    reviewer_audit_id = session.scalar(
+        select(AuditLog.id).where(
+            AuditLog.object_id == user.id,
+            AuditLog.action == "cli.reviewer.create",
+        )
+    )
+    if reviewer_audit_id is None:
+        raise SystemExit("The target was not provisioned by create-reviewer.")
 
 
 def _deactivate_reviewer(database: Database, *, email: str) -> None:
@@ -174,8 +239,7 @@ def _deactivate_reviewer(database: Database, *, email: str) -> None:
         user = session.scalar(select(User).where(User.email == normalized_email))
         if user is None:
             raise SystemExit(f"User '{normalized_email}' was not found.")
-        if user.role != Role.VIEWER:
-            raise SystemExit("The reviewer command can deactivate only viewer accounts.")
+        _require_reviewer_account(session, user)
         if user.is_active:
             user.is_active = False
             user.session_version += 1
@@ -183,7 +247,7 @@ def _deactivate_reviewer(database: Database, *, email: str) -> None:
                 AuditLog(
                     organization_id=user.organization_id,
                     actor_user_id=None,
-                    action="cli.reviewer.deactivate",
+                    action="cli.reviewer.revoke",
                     object_type="user",
                     object_id=user.id,
                     details={"sessions_revoked": True},
@@ -194,24 +258,68 @@ def _deactivate_reviewer(database: Database, *, email: str) -> None:
     print(f"Deactivated reviewer {normalized_email}; existing sessions were revoked.")
 
 
-def _reset_password(database: Database, *, email: str) -> None:
-    password = getpass.getpass("New password: ")
-    confirmation = getpass.getpass("Confirm password: ")
-    if password != confirmation:
-        raise SystemExit("Passwords do not match.")
+def _expire_reviewer(database: Database, *, email: str) -> None:
     normalized_email = email.strip().lower()
     with database.session() as session:
         user = session.scalar(select(User).where(User.email == normalized_email))
         if user is None:
             raise SystemExit(f"User '{normalized_email}' was not found.")
+        _require_reviewer_account(session, user)
+        user.access_expires_at = datetime.now(UTC)
+        user.session_version += 1
+        session.add(
+            AuditLog(
+                organization_id=user.organization_id,
+                actor_user_id=None,
+                action="cli.reviewer.expire",
+                object_type="user",
+                object_id=user.id,
+                details={"sessions_revoked": True},
+                correlation_id="cli-account-provisioning",
+            )
+        )
+        session.commit()
+    print(f"Expired reviewer {normalized_email}; existing sessions were revoked.")
+
+
+def _reset_password(
+    database: Database,
+    *,
+    email: str,
+    reviewer_only: bool = False,
+) -> None:
+    normalized_email = email.strip().lower()
+    with database.session() as session:
+        user = session.scalar(select(User).where(User.email == normalized_email))
+        if user is None:
+            raise SystemExit(f"User '{normalized_email}' was not found.")
+        if reviewer_only:
+            _require_reviewer_account(session, user)
         if user.authentication_provider != "local":
             raise SystemExit("That account's password is managed by its identity provider.")
+        password = getpass.getpass("New password: ")
+        confirmation = getpass.getpass("Confirm password: ")
+        if password != confirmation:
+            raise SystemExit("Passwords do not match.")
         if len(password) < 12:
             raise SystemExit("Password must contain at least 12 characters.")
         if verify_password(password, user.password_hash):
             raise SystemExit("Choose a password that differs from the current password.")
         user.password_hash = hash_password(password)
         user.session_version += 1
+        session.add(
+            AuditLog(
+                organization_id=user.organization_id,
+                actor_user_id=None,
+                action=(
+                    "cli.reviewer.password_reset" if reviewer_only else "cli.user.password_reset"
+                ),
+                object_type="user",
+                object_id=user.id,
+                details={"sessions_revoked": True, "interactive_password": True},
+                correlation_id="cli-account-provisioning",
+            )
+        )
         session.commit()
     print(f"Reset password for {normalized_email}; existing sessions were revoked.")
 
@@ -338,11 +446,19 @@ def main(argv: Sequence[str] | None = None) -> None:
             email=arguments.email,
             name=arguments.name,
             organization_slug=arguments.organization_slug,
-            role=Role.VIEWER,
+            role=Role.PLATFORM_ADMIN,
+            access_expires_at=arguments.expires_at,
+            reviewer_account=True,
         )
         return
-    if arguments.command == "deactivate-reviewer":
+    if arguments.command in {"deactivate-reviewer", "revoke-reviewer"}:
         _deactivate_reviewer(database, email=arguments.email)
+        return
+    if arguments.command == "expire-reviewer":
+        _expire_reviewer(database, email=arguments.email)
+        return
+    if arguments.command == "reset-reviewer-password":
+        _reset_password(database, email=arguments.email, reviewer_only=True)
         return
     if arguments.command == "reset-password":
         _reset_password(database, email=arguments.email)

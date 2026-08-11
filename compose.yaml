@@ -121,11 +121,13 @@ services:
       args:
         NEXT_PUBLIC_API_BASE_URL: /api
         NEXT_PUBLIC_DEMO_MODE: ${DEMO_MODE:-false}
+        NEXT_PUBLIC_PRIVACY_CONTACT_EMAIL: ${NEXT_PUBLIC_PRIVACY_CONTACT_EMAIL:-}
     image: gnn-editorial-web:local
     <<: *service-defaults
     environment:
       API_INTERNAL_URL: http://api:8000/api
       NEXT_PUBLIC_API_BASE_URL: /api
+      NEXT_PUBLIC_PRIVACY_CONTACT_EMAIL: ${NEXT_PUBLIC_PRIVACY_CONTACT_EMAIL:-}
       ENFORCE_HTTPS_CSP: ${ENFORCE_HTTPS_CSP:-false}
     depends_on:
       api:
