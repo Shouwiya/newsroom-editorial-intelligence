@@ -627,6 +627,14 @@ export interface ReportSummary {
   html_url?: string | null;
   pdf_url?: string | null;
   csv_url?: string | null;
+  xlsx_export?: {
+    available: boolean;
+    url: string;
+    filename: string;
+    source?: string;
+    provider_requests_during_export?: number;
+    reason?: string | null;
+  } | null;
 }
 
 export interface StoredReportVideo {

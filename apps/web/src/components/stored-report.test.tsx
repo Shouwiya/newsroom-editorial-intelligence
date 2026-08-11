@@ -57,6 +57,12 @@ describe("stored-data report experience", () => {
       freshness: { state: "fresh" },
       raw_only_reporting: true,
       basic_reporting: true,
+      xlsx_export: {
+        available: false,
+        url: "/api/reports/raw-report/export.xlsx",
+        filename: "newsroom-report-2026-08-04.xlsx",
+        reason: "approved_spreadsheet_runtime_unavailable",
+      },
       data_cutoff: "2026-08-04T19:00:00Z",
       executive_briefing: [],
       raw_report: {
@@ -141,6 +147,35 @@ describe("stored-data report experience", () => {
     expect(screen.queryByText("Programs and broadcast slots")).toBeNull();
     expect(screen.queryByText("Competitor scoreboard")).toBeNull();
     expect(screen.queryByText("Type", { selector: "th" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Download Excel" }),
+    ).toBeDisabled();
+  });
+
+  it("links the Excel action only when the backend reports the runtime available", () => {
+    const report: ReportDetail = {
+      id: "xlsx-ready-report",
+      report_type: "daily",
+      coverage_start: "2026-08-03T19:00:00Z",
+      coverage_end: "2026-08-04T19:00:00Z",
+      generated_at: "2026-08-04T19:05:00Z",
+      freshness: { state: "fresh" },
+      raw_only_reporting: true,
+      xlsx_export: {
+        available: true,
+        url: "/api/reports/xlsx-ready-report/export.xlsx",
+        filename: "newsroom-report-2026-08-04.xlsx",
+      },
+      raw_report: { exceptions: [], channel_sections: [], recent_activity: [] },
+      video_table: [],
+      methodology: [],
+    };
+
+    render(<ReportView report={report} />);
+    expect(screen.getByRole("link", { name: "Download Excel" })).toHaveAttribute(
+      "href",
+      "/api/reports/xlsx-ready-report/export.xlsx",
+    );
   });
 
   it("marks the raw report as print-ready without changing its evidence sections", () => {

@@ -15,6 +15,7 @@ from app.presentation import present_report_detail, present_report_summary
 from app.schemas import ReportApproval, ReportDeliver, ReportGenerate
 from app.security import CurrentUser, require_any_role, require_csrf, require_minimum_role
 from app.services.collection import organization_live_derivation_allowed
+from app.services.report_xlsx import XLSX_MEDIA_TYPE, report_xlsx, report_xlsx_filename
 from app.services.reports import (
     deliver_report,
     generate_report,
@@ -295,6 +296,27 @@ def export_report(
                 f'attachment; filename="gnn-{report.report_type}-{report.id}.csv"'
             )
         },
+    )
+
+
+@router.get("/{report_id}/export.xlsx", response_class=Response)
+def export_report_xlsx(
+    report_id: str,
+    db: DbSession,
+    settings: RequestSettings,
+    user: CurrentUser,
+) -> Response:
+    report = get_report(
+        db,
+        user.organization_id,
+        report_id,
+        settings=settings,
+    )
+    workbook: bytes = report_xlsx(report)
+    return Response(
+        workbook,
+        media_type=XLSX_MEDIA_TYPE,
+        headers={"Content-Disposition": (f'attachment; filename="{report_xlsx_filename(report)}"')},
     )
 
 

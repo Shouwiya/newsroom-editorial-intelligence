@@ -94,6 +94,25 @@ export function ReportView({
                 <Download aria-hidden="true" />
                 Underlying CSV
               </Link>
+              {report.xlsx_export?.available ? (
+                <Link
+                  className="button button--secondary"
+                  href={report.xlsx_export.url}
+                >
+                  <Download aria-hidden="true" />
+                  Download Excel
+                </Link>
+              ) : (
+                <button
+                  className="button button--secondary"
+                  type="button"
+                  disabled
+                  title="Excel export requires the approved spreadsheet runtime."
+                >
+                  <Download aria-hidden="true" />
+                  Download Excel
+                </button>
+              )}
               {workflowControl}
             </>
           )

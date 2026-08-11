@@ -55,7 +55,7 @@ def _policy_for(scope: Scope, settings: Settings) -> RateLimitPolicy | None:
     if method == "GET" and path == "/api/videos" and query.get("q"):
         return RateLimitPolicy("video-search", settings.search_rate_limit_per_minute, 60)
     if path.startswith("/api/reports") and (
-        method == "POST" or path.endswith(("/export.csv", "/print"))
+        method == "POST" or path.endswith(("/export.csv", "/export.xlsx", "/print"))
     ):
         return RateLimitPolicy("reports", settings.report_rate_limit_per_hour, 3_600)
     if method == "POST" and (

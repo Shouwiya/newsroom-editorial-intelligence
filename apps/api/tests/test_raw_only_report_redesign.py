@@ -18,7 +18,7 @@ from app.services.reports import (
     set_report_approval,
 )
 
-from .conftest import AppHarness, create_organization, create_user
+from .conftest import AppHarness, create_organization, create_user, login
 
 PROHIBITED_KEYS = {
     "program_groups",
@@ -253,6 +253,67 @@ def test_raw_report_print_html_is_concise_and_presentation_ready(harness: AppHar
     assert "<thead>" in html
     assert "Program and channel summary" not in html
     assert "Combined upload views" not in html
+
+
+def test_xlsx_export_architecture_fails_closed_and_preserves_tenant_boundary(
+    harness: AppHarness,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    organization_id, cutoff, _ = _seed_raw_report(harness)
+
+    async def forbidden_collect(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("XLSX export must not call YouTube")
+
+    monkeypatch.setattr(YouTubeOfficialProvider, "collect", forbidden_collect)
+    with harness.session() as session:
+        organization = session.get(Organization, organization_id)
+        assert organization is not None
+        create_user(
+            session,
+            organization,
+            email="xlsx-report-viewer@example.test",
+            role=Role.VIEWER,
+        )
+        other = create_organization(session, slug="xlsx-other-tenant")
+        create_user(
+            session,
+            other,
+            email="xlsx-other-viewer@example.test",
+            role=Role.VIEWER,
+        )
+        report = generate_report(
+            session,
+            settings=harness.settings,
+            organization_id=organization_id,
+            report_type="daily",
+            coverage_end=cutoff,
+        )
+        session.commit()
+        report_id = report.id
+
+    login(harness.client, "xlsx-report-viewer@example.test")
+    detail = harness.client.get(f"/api/reports/{report_id}")
+    assert detail.status_code == 200
+    capability = detail.json()["xlsx_export"]
+    assert capability == {
+        "available": False,
+        "url": f"/api/reports/{report_id}/export.xlsx",
+        "filename": "newsroom-report-2026-08-11.xlsx",
+        "source": "immutable_stored_report_snapshot",
+        "provider_requests_during_export": 0,
+        "reason": "approved_spreadsheet_runtime_unavailable",
+    }
+
+    unavailable = harness.client.get(f"/api/reports/{report_id}/export.xlsx")
+    assert unavailable.status_code == 503
+    assert unavailable.json()["error"]["code"] == "xlsx_export_unavailable"
+    assert "Content-Disposition" not in unavailable.headers
+    assert harness.client.get(f"/api/reports/{report_id}/print").status_code == 200
+    assert harness.client.get(f"/api/reports/{report_id}/export.csv").status_code == 200
+
+    login(harness.client, "xlsx-other-viewer@example.test")
+    isolated = harness.client.get(f"/api/reports/{report_id}/export.xlsx")
+    assert isolated.status_code == 404
 
 
 def test_raw_report_regeneration_preserves_lineage_window_and_draft_state(

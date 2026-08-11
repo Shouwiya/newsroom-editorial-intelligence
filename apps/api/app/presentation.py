@@ -25,6 +25,7 @@ from app.models import (
 )
 from app.observation_metrics import Observation, calculate_observation_metrics
 from app.services.collection import organization_live_derivation_allowed
+from app.services.report_xlsx import report_xlsx_export_capability
 from app.video_classification import event_display_label, public_video_format
 
 
@@ -932,6 +933,7 @@ def present_report_summary(report: Report) -> dict[str, Any]:
         "html_url": f"/api/reports/{report.id}/print",
         "pdf_url": report.pdf_location,
         "csv_url": f"/api/reports/{report.id}/export.csv",
+        "xlsx_export": report_xlsx_export_capability(report),
     }
 
 
