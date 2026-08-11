@@ -29,7 +29,6 @@ jobs:
           APP_ENV: test
           DATABASE_URL: sqlite+pysqlite:///./ci.sqlite3
           JWT_SECRET: ci-only-secret-that-is-long-enough
-          TOKEN_ENCRYPTION_KEY: Z0hQZU9EaFllalFXYUVhYzZNUjVnODZfX2lKdHRuRmpqZEVIdjVBND0=
           DEMO_MODE: "true"
 
   web:
