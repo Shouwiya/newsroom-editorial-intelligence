@@ -27,6 +27,7 @@ from app.services.collection import collect_channel
 from app.services.job_recovery import recover_stale_running_jobs
 from app.services.leases import acquire_lease, release_lease
 from app.services.quota import QuotaClass, QuotaService
+from app.services.retention import run_due_retention_cycle
 from app.services.scheduler import (
     record_scheduler_waiting_heartbeat,
     run_scheduler_cycle,
@@ -350,7 +351,14 @@ def run_local_worker_cycle(
         )
         session.commit()
     scheduler_result: dict[str, bool | int | str] | None = None
+    retention_result: dict[str, object] | None = None
     if with_scheduler:
+        retention_result = run_due_retention_cycle(
+            database,
+            settings=settings,
+            owner_token=f"retention:{owner_token}",
+            now=observed_at,
+        )
         scheduler_result = run_scheduler_cycle(
             database,
             settings=settings,
@@ -424,6 +432,7 @@ def run_local_worker_cycle(
         "failed": failed,
         "skipped_locked": skipped_locked,
         "stale_jobs_recovered": stale_jobs_recovered,
+        "retention": retention_result,
         "scheduler": scheduler_result,
     }
 

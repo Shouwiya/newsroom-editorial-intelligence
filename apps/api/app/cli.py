@@ -25,6 +25,10 @@ from app.services.collection_reset import (
     execute_collection_reset,
 )
 from app.services.reports import generate_report
+from app.services.retention import (
+    RETENTION_CONFIRMATION,
+    enforce_youtube_retention,
+)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -87,6 +91,15 @@ def _parser() -> argparse.ArgumentParser:
     reset_mode.add_argument("--execute", action="store_true")
     reset_collection.add_argument("--expected-database-path", required=True)
     reset_collection.add_argument("--confirm")
+    retention = commands.add_parser(
+        "enforce-youtube-retention",
+        help="Dry-run or enforce central YouTube data retention with affected-row counts.",
+    )
+    retention_mode = retention.add_mutually_exclusive_group(required=True)
+    retention_mode.add_argument("--dry-run", action="store_true")
+    retention_mode.add_argument("--execute", action="store_true")
+    retention.add_argument("--organization-slug")
+    retention.add_argument("--confirm")
     return parser
 
 
@@ -251,6 +264,30 @@ def main(argv: Sequence[str] | None = None) -> None:
     arguments = _parser().parse_args(argv)
     settings = get_settings()
     database = Database(settings.database_url)
+    if arguments.command == "enforce-youtube-retention":
+        if arguments.execute and arguments.confirm != RETENTION_CONFIRMATION:
+            raise SystemExit(f"Execution requires --confirm {RETENTION_CONFIRMATION}.")
+        with database.session() as session:
+            organization_id: str | None = None
+            if arguments.organization_slug:
+                organization = session.scalar(
+                    select(Organization).where(Organization.slug == arguments.organization_slug)
+                )
+                if organization is None:
+                    raise SystemExit(f"Organization '{arguments.organization_slug}' was not found.")
+                organization_id = organization.id
+            result = enforce_youtube_retention(
+                session,
+                settings,
+                dry_run=arguments.dry_run,
+                organization_id=organization_id,
+            )
+            if arguments.execute:
+                session.commit()
+            else:
+                session.rollback()
+        print(json.dumps(result.as_dict(), indent=2, sort_keys=True))
+        return
     if arguments.command == "reset-collection-data":
         database_path = _verified_sqlite_path(
             settings.database_url,

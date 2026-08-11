@@ -8,13 +8,12 @@ from zoneinfo import ZoneInfo
 
 from celery import Celery
 from celery.schedules import crontab
-from sqlalchemy import delete, func, select
+from sqlalchemy import select
 
 from app.config import get_settings
 from app.db import Database
 from app.enums import (
     AlertSeverity,
-    FreshnessStatus,
     JobStatus,
     Provenance,
     RecommendationStatus,
@@ -28,12 +27,8 @@ from app.metrics import age_window_matches, ensure_utc
 from app.models import (
     Alert,
     AppSetting,
-    Channel,
-    ChannelStatisticSnapshot,
     CollectionJob,
-    DerivedVideoMetric,
     Organization,
-    OwnedAnalyticsSnapshot,
     Recommendation,
     RecommendationOutcome,
     Report,
@@ -45,7 +40,7 @@ from app.services.alert_cooldown import lock_alert_fingerprint
 from app.services.job_recovery import recover_stale_running_jobs
 from app.services.quota import QuotaService
 from app.services.reports import generate_report
-from app.services.retention import resolve_retention_policy
+from app.services.retention import enforce_youtube_retention
 from app.services.scheduler import run_scheduler_cycle
 from app.youtube_policy import organization_youtube_derivation_allowed
 
@@ -322,191 +317,20 @@ def generate_daily_reports() -> dict[str, int]:
 
 @celery_app.task(name="gnn.enforce_retention")
 def enforce_retention() -> dict[str, int]:
-    """Enforce tenant-specific statistics and public-metadata retention."""
-    now = datetime.now(UTC)
+    """Enforce the same central policy used by the database-backed worker and CLI."""
     database = _database()
-    public_deleted = 0
-    owned_deleted = 0
-    public_metadata_redacted = 0
-    redacted_title = "[Metadata expired pending official API refresh]"
     with database.session() as session:
-        organizations = session.scalars(select(Organization).order_by(Organization.id)).all()
-        for organization in organizations:
-            stored = session.scalars(
-                select(AppSetting).where(
-                    AppSetting.organization_id == organization.id,
-                    AppSetting.key.in_(
-                        (
-                            "metadata_retention_days",
-                            "owned_statistics_retention_days",
-                            "public_statistics_retention_days",
-                        )
-                    ),
-                    AppSetting.is_sensitive.is_(False),
-                )
-            ).all()
-            policy = resolve_retention_policy(
-                {item.key: item.value for item in stored},
-                settings,
-            )
-            public_cutoff = now - timedelta(days=policy.public_statistics_days)
-            owned_cutoff = now - timedelta(days=policy.owned_statistics_days)
-            organization_channel_ids = select(Channel.id).where(
-                Channel.organization_id == organization.id
-            )
-            organization_video_ids = (
-                select(Video.id).join(Channel).where(Channel.organization_id == organization.id)
-            )
-            organization_public_video_ids = (
-                select(Video.id)
-                .join(Channel)
-                .where(
-                    Channel.organization_id == organization.id,
-                    Video.provenance == Provenance.YOUTUBE_PUBLIC,
-                )
-            )
-            session.execute(
-                delete(DerivedVideoMetric).where(
-                    DerivedVideoMetric.video_id.in_(organization_public_video_ids),
-                    DerivedVideoMetric.calculated_at < public_cutoff,
-                )
-            )
-            public_result = session.execute(
-                delete(VideoStatisticSnapshot).where(
-                    VideoStatisticSnapshot.video_id.in_(organization_video_ids),
-                    VideoStatisticSnapshot.source == Provenance.YOUTUBE_PUBLIC,
-                    VideoStatisticSnapshot.observed_at < public_cutoff,
-                )
-            )
-            public_channel_result = session.execute(
-                delete(ChannelStatisticSnapshot).where(
-                    ChannelStatisticSnapshot.channel_id.in_(organization_channel_ids),
-                    ChannelStatisticSnapshot.source == Provenance.YOUTUBE_PUBLIC,
-                    ChannelStatisticSnapshot.observed_at < public_cutoff,
-                )
-            )
-            owned_statistics_result = session.execute(
-                delete(VideoStatisticSnapshot).where(
-                    VideoStatisticSnapshot.video_id.in_(organization_video_ids),
-                    VideoStatisticSnapshot.source == Provenance.GNN_AUTHORIZED,
-                    VideoStatisticSnapshot.observed_at < owned_cutoff,
-                )
-            )
-            owned_channel_result = session.execute(
-                delete(ChannelStatisticSnapshot).where(
-                    ChannelStatisticSnapshot.channel_id.in_(organization_channel_ids),
-                    ChannelStatisticSnapshot.source == Provenance.GNN_AUTHORIZED,
-                    ChannelStatisticSnapshot.observed_at < owned_cutoff,
-                )
-            )
-            owned_analytics_result = session.execute(
-                delete(OwnedAnalyticsSnapshot).where(
-                    OwnedAnalyticsSnapshot.organization_id == organization.id,
-                    OwnedAnalyticsSnapshot.observed_at < owned_cutoff,
-                )
-            )
-            public_video_deleted = int(
-                public_result.rowcount or 0  # type: ignore[attr-defined]
-            )
-            public_channel_deleted = int(
-                public_channel_result.rowcount or 0  # type: ignore[attr-defined]
-            )
-            public_deleted += public_video_deleted + public_channel_deleted
-            owned_statistics_deleted = int(
-                owned_statistics_result.rowcount or 0  # type: ignore[attr-defined]
-            )
-            owned_channel_deleted = int(
-                owned_channel_result.rowcount or 0  # type: ignore[attr-defined]
-            )
-            owned_analytics_deleted = int(
-                owned_analytics_result.rowcount or 0  # type: ignore[attr-defined]
-            )
-            owned_deleted += (
-                owned_statistics_deleted + owned_channel_deleted + owned_analytics_deleted
-            )
-
-            metadata_cutoff = now - timedelta(days=policy.metadata_days)
-            expired_metadata = session.scalars(
-                select(Video)
-                .join(Channel)
-                .where(
-                    Channel.organization_id == organization.id,
-                    Video.provenance == Provenance.YOUTUBE_PUBLIC,
-                    func.coalesce(
-                        Video.last_metadata_refresh_at,
-                        Video.first_discovered_at,
-                    )
-                    < metadata_cutoff,
-                    Video.title != redacted_title,
-                )
-            ).all()
-            affected_channel_ids: set[str] = set()
-            for video in expired_metadata:
-                affected_channel_ids.add(video.channel_id)
-                video.title = redacted_title
-                video.description = ""
-                video.tags = []
-                video.category_id = None
-                video.category_label = None
-                video.thumbnails = {}
-                video.language = None
-                video.source_audit = {
-                    "retention_action": "public_metadata_redacted",
-                    "redacted_at": now.isoformat(),
-                    "retention_days": policy.metadata_days,
-                }
-                video.metadata_hash = hashlib.sha256(
-                    f"metadata-redacted:{video.youtube_video_id}:{now.isoformat()}".encode()
-                ).hexdigest()
-                video.compliance_refresh_due_at = now + timedelta(
-                    days=settings.metadata_refresh_days
-                )
-            if affected_channel_ids:
-                channels = session.scalars(
-                    select(Channel).where(
-                        Channel.organization_id == organization.id,
-                        Channel.id.in_(affected_channel_ids),
-                    )
-                ).all()
-                for channel in channels:
-                    channel.freshness_status = FreshnessStatus.STALE
-            public_metadata_redacted += len(expired_metadata)
-
-            expired_channel_metadata = session.scalars(
-                select(Channel).where(
-                    Channel.organization_id == organization.id,
-                    Channel.provenance == Provenance.YOUTUBE_PUBLIC,
-                    func.coalesce(
-                        Channel.last_successfully_refreshed_at,
-                        Channel.first_seen_at,
-                    )
-                    < metadata_cutoff,
-                )
-            ).all()
-            for channel in expired_channel_metadata:
-                had_public_metadata = any(
-                    value is not None
-                    for value in (
-                        channel.handle,
-                        channel.thumbnail_url,
-                        channel.description,
-                        channel.country,
-                        channel.default_language,
-                    )
-                )
-                channel.handle = None
-                channel.thumbnail_url = None
-                channel.description = None
-                channel.country = None
-                channel.default_language = None
-                channel.freshness_status = FreshnessStatus.STALE
-                if had_public_metadata:
-                    public_metadata_redacted += 1
+        result = enforce_youtube_retention(
+            session,
+            settings,
+            now=datetime.now(UTC),
+            dry_run=False,
+        )
         session.commit()
     return {
-        "public_snapshots_deleted": public_deleted,
-        "owned_snapshots_deleted": owned_deleted,
-        "public_metadata_redacted": public_metadata_redacted,
+        "public_snapshots_deleted": result.affected_counts["public_snapshots_deleted"],
+        "owned_snapshots_deleted": result.affected_counts["owned_snapshots_deleted"],
+        "public_metadata_redacted": result.affected_counts["public_metadata_redacted"],
     }
 
 

@@ -14,6 +14,7 @@ from app.config import Settings
 from app.errors import AppError, CredentialRequiredError
 from app.metrics import ensure_utc
 from app.models import OAuthCredential
+from app.services.retention import purge_authorized_youtube_data
 
 YOUTUBE_OAUTH_PROVIDER = "youtube_owned_analytics"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -360,11 +361,24 @@ def get_valid_youtube_access_token(
             "grant_type": "refresh_token",
         },
     )
-    grant = _parse_token_response(
-        response,
-        operation="refresh",
-        fallback_scopes=credential.scopes,
-    )
+    try:
+        grant = _parse_token_response(
+            response,
+            operation="refresh",
+            fallback_scopes=credential.scopes,
+        )
+    except AppError as exc:
+        if exc.code == "oauth_reauthorization_required":
+            purge_authorized_youtube_data(
+                session,
+                settings,
+                organization_id=organization_id,
+                authorization_started_at=credential.authorized_at,
+                redact_ambiguous_reports=True,
+                now=observed_at,
+            )
+            session.commit()
+        raise
     if grant.refresh_token is None:
         grant = TokenGrant(
             access_token=grant.access_token,

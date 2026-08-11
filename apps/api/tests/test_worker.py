@@ -32,6 +32,10 @@ from app.models import (
     Video,
     VideoStatisticSnapshot,
 )
+from app.services.retention import (
+    PUBLIC_CHANNEL_REDACTED_NAME,
+    PUBLIC_VIDEO_REDACTED_TITLE,
+)
 
 from .conftest import AppHarness, create_user, login
 
@@ -319,7 +323,7 @@ def test_retention_redacts_expired_public_metadata_and_source_specific_snapshots
         channel = session.get(Channel, channel_id)
         assert video is not None
         assert channel is not None
-        assert video.title == "[Metadata expired pending official API refresh]"
+        assert video.title == PUBLIC_VIDEO_REDACTED_TITLE
         assert video.description == ""
         assert video.tags == []
         assert video.thumbnails == {}
@@ -447,7 +451,7 @@ def test_retention_honors_tenant_overrides_and_expires_owned_analytics(
         assert fallback_video is not None
         assert short_channel is not None
         assert fallback_channel is not None
-        assert short_video.title == "[Metadata expired pending official API refresh]"
+        assert short_video.title == PUBLIC_VIDEO_REDACTED_TITLE
         assert short_video.source_audit["retention_days"] == 5
         assert short_channel.freshness_status == FreshnessStatus.STALE
         assert fallback_video.title == "Fallback metadata"
@@ -601,9 +605,9 @@ def test_retention_covers_channel_data_and_public_derived_metrics_per_tenant(
         fallback_channel = session.get(Channel, channel_ids["fallback"])
         assert short_channel is not None
         assert fallback_channel is not None
-        assert short_channel.name == "Short configured channel"
+        assert short_channel.name == PUBLIC_CHANNEL_REDACTED_NAME
         assert short_channel.youtube_channel_id == "SHORT_PUBLIC_CHANNEL"
-        assert short_channel.uploads_playlist_id == "UU_SHORT"
+        assert short_channel.uploads_playlist_id is None
         assert short_channel.handle is None
         assert short_channel.thumbnail_url is None
         assert short_channel.description is None

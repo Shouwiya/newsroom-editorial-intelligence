@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from app.enums import Provenance
 from app.providers.base import ChannelData, CollectionBatch, VideoData
 from app.schemas import ManualImportRow
+from app.services.retention import manual_import_source_audit
 
 
 class ManualImportProvider:
@@ -64,10 +65,7 @@ class ManualImportProvider:
                     comment_count=row.comment_count,
                     duration_seconds=row.duration_seconds,
                     tags=row.tags,
-                    raw_audit={
-                        "manual_import": True,
-                        "source_row": index,
-                    },
+                    raw_audit=manual_import_source_audit(index),
                 )
                 for index, row in enumerate(matching, start=1)
             ],

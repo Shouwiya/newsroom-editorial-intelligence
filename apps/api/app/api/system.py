@@ -45,7 +45,7 @@ from app.services.oauth import (
     youtube_authorization_status,
 )
 from app.services.quota import QuotaService
-from app.services.retention import resolve_retention_policy
+from app.services.retention import purge_authorized_youtube_data, resolve_retention_policy
 from app.services.scheduler import (
     AUTOMATIC_REFRESH_INTERVAL_MINUTES,
     AUTOMATIC_REFRESH_TIMEZONE,
@@ -774,6 +774,11 @@ def oauth_disconnect(
 ) -> dict[str, Any]:
     credential = find_youtube_credential(db, administrator.organization_id)
     if credential is None:
+        purge_result = purge_authorized_youtube_data(
+            db,
+            settings,
+            organization_id=administrator.organization_id,
+        )
         record_audit(
             db,
             actor=administrator,
@@ -781,7 +786,10 @@ def oauth_disconnect(
             action="oauth.youtube.disconnect_noop",
             object_type="oauth_credential",
             object_id=None,
-            details={"provider": "youtube_owned_analytics"},
+            details={
+                "provider": "youtube_owned_analytics",
+                "authorized_data_cleanup": purge_result.affected_counts,
+            },
         )
         db.commit()
         return youtube_authorization_status(
@@ -790,7 +798,9 @@ def oauth_disconnect(
             organization_id=administrator.organization_id,
         )
     credential_id = credential.id
+    provider = credential.provider
     scopes = list(credential.scopes)
+    authorized_at = credential.authorized_at
     try:
         revoke_youtube_credential(settings, credential)
     except AppError as exc:
@@ -808,7 +818,13 @@ def oauth_disconnect(
         )
         db.commit()
         raise
-    db.delete(credential)
+    purge_result = purge_authorized_youtube_data(
+        db,
+        settings,
+        organization_id=administrator.organization_id,
+        authorization_started_at=authorized_at,
+        redact_ambiguous_reports=True,
+    )
     record_audit(
         db,
         actor=administrator,
@@ -817,10 +833,11 @@ def oauth_disconnect(
         object_type="oauth_credential",
         object_id=credential_id,
         details={
-            "provider": credential.provider,
+            "provider": provider,
             "scopes": scopes,
             "provider_revoked": True,
             "data_scope": "authorized_first_party_only",
+            "authorized_data_cleanup": purge_result.affected_counts,
         },
     )
     db.commit()

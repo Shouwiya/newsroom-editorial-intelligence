@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import httpx
@@ -8,9 +9,17 @@ import pytest
 from cryptography.fernet import Fernet
 from sqlalchemy import select
 
-from app.enums import Role
+from app.enums import Provenance, Role
 from app.errors import AppError
-from app.models import AuditLog, OAuthCredential
+from app.models import (
+    AuditLog,
+    Channel,
+    OAuthCredential,
+    OwnedAnalyticsSnapshot,
+    Report,
+    Video,
+    VideoStatisticSnapshot,
+)
 from app.services import oauth as oauth_service
 from app.services.oauth import TokenGrant
 
@@ -119,7 +128,7 @@ def test_callback_encrypts_org_scoped_tokens_and_preserves_refresh_token(
         assert credential.provider == oauth_service.YOUTUBE_OAUTH_PROVIDER
         assert "initial-access-token" not in credential.encrypted_token_payload
         assert "durable-refresh-token" not in credential.encrypted_token_payload
-        decrypted = oauth_service._decrypt_payload(  # type: ignore[attr-defined]
+        decrypted = oauth_service._decrypt_payload(
             harness.settings,
             credential.encrypted_token_payload,
         )
@@ -145,7 +154,7 @@ def test_callback_encrypts_org_scoped_tokens_and_preserves_refresh_token(
             select(OAuthCredential).where(OAuthCredential.organization_id == first_org_id)
         )
         assert credential is not None
-        decrypted = oauth_service._decrypt_payload(  # type: ignore[attr-defined]
+        decrypted = oauth_service._decrypt_payload(
             harness.settings,
             credential.encrypted_token_payload,
         )
@@ -164,9 +173,12 @@ def test_callback_encrypts_org_scoped_tokens_and_preserves_refresh_token(
 
 
 def test_disconnect_requires_csrf_revokes_refresh_token_and_audits(
-    harness: AppHarness, monkeypatch: object
+    harness: AppHarness,
+    monkeypatch: object,
+    tmp_path: Path,
 ) -> None:
     _configure_oauth(harness)
+    harness.settings.report_storage_path = str(tmp_path / "reports")
     with harness.session() as session:
         organization = create_organization(session, slug="oauth-disconnect")
         administrator = create_user(
@@ -176,7 +188,7 @@ def test_disconnect_requires_csrf_revokes_refresh_token_and_audits(
             role=Role.ADMINISTRATOR,
         )
         session.commit()
-        oauth_service.store_authorization_grant(
+        credential = oauth_service.store_authorization_grant(
             session,
             harness.settings,
             organization_id=organization.id,
@@ -188,9 +200,67 @@ def test_disconnect_requires_csrf_revokes_refresh_token_and_audits(
                 expires_in=3600,
             ),
         )
+        channel = Channel(
+            organization_id=organization.id,
+            youtube_channel_id="OAUTH_PURGE_CHANNEL",
+            name="Authorized channel",
+            provenance=Provenance.YOUTUBE_PUBLIC,
+        )
+        session.add(channel)
+        session.flush()
+        video = Video(
+            channel_id=channel.id,
+            youtube_video_id="oauth-video",
+            title="Authorized copied title",
+            published_at=datetime.now(UTC),
+            metadata_hash="o" * 64,
+            provenance=Provenance.YOUTUBE_PUBLIC,
+        )
+        session.add(video)
+        session.flush()
+        observed_at = datetime.now(UTC).replace(second=0, microsecond=0)
+        session.add_all(
+            [
+                VideoStatisticSnapshot(
+                    video_id=video.id,
+                    observed_at=observed_at,
+                    observation_window_start=observed_at,
+                    view_count=100,
+                    source=Provenance.GNN_AUTHORIZED,
+                ),
+                OwnedAnalyticsSnapshot(
+                    organization_id=organization.id,
+                    video_id=video.id,
+                    observed_at=observed_at,
+                    metric_scope="channel_owned_video_daily",
+                    impressions=1_000,
+                ),
+            ]
+        )
+        report = Report(
+            organization_id=organization.id,
+            report_type="authorized",
+            coverage_start=observed_at - timedelta(days=1),
+            coverage_end=observed_at,
+            generated_at=credential.authorized_at + timedelta(seconds=1),
+            html_content="<html>Authorized impressions: 1000</html>",
+            content={
+                "owned_analytics": {"impressions": 1_000},
+                "provenance": Provenance.GNN_AUTHORIZED.value,
+            },
+        )
+        session.add(report)
+        session.flush()
+        report_dir = Path(harness.settings.report_storage_path) / organization.id / report.id
+        report_dir.mkdir(parents=True)
+        html_path = report_dir / "report.html"
+        html_path.write_text(report.html_content, encoding="utf-8")
+        report.html_location = str(html_path)
+        report.content = {**report.content, "artifacts": {"html": str(html_path)}}
         session.commit()
         organization_id = organization.id
         administrator_id = administrator.id
+        report_id = report.id
 
     csrf = login(harness.client, "oauth-disconnect@example.test")
     denied = harness.client.delete("/api/oauth/youtube/disconnect")
@@ -228,7 +298,29 @@ def test_disconnect_requires_csrf_revokes_refresh_token_and_audits(
         )
         assert audit is not None
         assert audit.details["provider_revoked"] is True
+        assert audit.details["authorized_data_cleanup"]["authorized_snapshots_deleted"] == 2
         assert "refresh-to-revoke" not in str(audit.details)
+        assert (
+            session.scalar(
+                select(OwnedAnalyticsSnapshot).where(
+                    OwnedAnalyticsSnapshot.organization_id == organization_id
+                )
+            )
+            is None
+        )
+        assert (
+            session.scalar(
+                select(VideoStatisticSnapshot).where(
+                    VideoStatisticSnapshot.source == Provenance.GNN_AUTHORIZED
+                )
+            )
+            is None
+        )
+        loaded_report = session.get(Report, report_id)
+        assert (
+            loaded_report is not None and loaded_report.content["retention"]["status"] == "redacted"
+        )
+    assert not html_path.exists()
 
 
 def test_failed_provider_revoke_keeps_encrypted_credential(
@@ -325,7 +417,7 @@ def test_expired_access_token_refreshes_without_losing_refresh_token(
         session.commit()
         credential = oauth_service.find_youtube_credential(session, organization_id)
         assert credential is not None
-        decrypted = oauth_service._decrypt_payload(  # type: ignore[attr-defined]
+        decrypted = oauth_service._decrypt_payload(
             harness.settings,
             credential.encrypted_token_payload,
         )
@@ -342,6 +434,82 @@ def test_expired_access_token_refreshes_without_losing_refresh_token(
             },
         )
     ]
+
+
+def test_provider_revocation_during_refresh_purges_credential_and_authorized_data(
+    harness: AppHarness,
+    monkeypatch: object,
+) -> None:
+    _configure_oauth(harness)
+    old_time = datetime.now(UTC) - timedelta(hours=2)
+    with harness.session() as session:
+        organization = create_organization(session, slug="oauth-provider-revoked")
+        channel = Channel(
+            organization_id=organization.id,
+            youtube_channel_id="OAUTH_REVOKED_CHANNEL",
+            name="Revoked authorized channel",
+            provenance=Provenance.YOUTUBE_PUBLIC,
+        )
+        session.add(channel)
+        session.flush()
+        video = Video(
+            channel_id=channel.id,
+            youtube_video_id="revoked-video",
+            title="Revoked video",
+            published_at=old_time,
+            metadata_hash="r" * 64,
+            provenance=Provenance.YOUTUBE_PUBLIC,
+        )
+        session.add(video)
+        session.flush()
+        session.add(
+            OwnedAnalyticsSnapshot(
+                organization_id=organization.id,
+                video_id=video.id,
+                observed_at=old_time,
+                metric_scope="channel_owned_video_daily",
+                impressions=100,
+            )
+        )
+        oauth_service.store_authorization_grant(
+            session,
+            harness.settings,
+            organization_id=organization.id,
+            grant=TokenGrant(
+                access_token="revoked-access-token",
+                refresh_token="revoked-refresh-token",
+                token_type="Bearer",
+                scopes=harness.settings.youtube_oauth_scopes,
+                expires_in=60,
+            ),
+            now=old_time,
+        )
+        session.commit()
+        organization_id = organization.id
+
+    monkeypatch.setattr(  # type: ignore[attr-defined]
+        oauth_service,
+        "_post_form",
+        lambda _url, _data: httpx.Response(400, json={"error": "invalid_grant"}),
+    )
+    with harness.session() as session:
+        with pytest.raises(AppError) as revoked:
+            oauth_service.get_valid_youtube_access_token(
+                session,
+                harness.settings,
+                organization_id=organization_id,
+            )
+    assert revoked.value.code == "oauth_reauthorization_required"
+    with harness.session() as session:
+        assert oauth_service.find_youtube_credential(session, organization_id) is None
+        assert (
+            session.scalar(
+                select(OwnedAnalyticsSnapshot).where(
+                    OwnedAnalyticsSnapshot.organization_id == organization_id
+                )
+            )
+            is None
+        )
 
 
 def test_callback_rejects_state_mismatch_without_token_exchange(
