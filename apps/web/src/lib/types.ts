@@ -121,6 +121,124 @@ export interface TodayDashboard {
   recent_uploads?: Video[];
 }
 
+export type TodayWindowKey = "6h" | "24h" | "48h" | "7d";
+export type TodayFreshnessFilter = "all" | "fresh" | "attention";
+
+export interface TodayChannelOptionV2 {
+  id: string;
+  name: string;
+  freshness_state: string;
+  selected: boolean;
+}
+
+export interface TodayChartBucketV2 {
+  id: string;
+  start: string;
+  end: string;
+  label: string;
+  upload_count: number;
+  view_movement: number | null;
+  views_added: number | null;
+  source_correction_change: number | null;
+  observation_pairs: number;
+}
+
+export interface TodayEvidenceRowV2 {
+  id: string;
+  youtube_video_id: string;
+  title: string;
+  channel_id: string;
+  channel_name: string;
+  thumbnail_url: string | null;
+  published_at: string;
+  source_url: string;
+  source: string;
+  views: number | null;
+  likes: number | null;
+  comments: number | null;
+  statistics_observed_at: string | null;
+  view_movement: number | null;
+  observation_count: number;
+  freshness_state: string;
+  published_bucket_id: string;
+  movement_bucket_ids: string[];
+}
+
+export interface TodayExceptionV2 {
+  code: string;
+  title: string;
+  detail: string;
+  count: number;
+  severity: "info" | "warning";
+}
+
+export interface TodayDashboardV2 {
+  contract_version: "today-raw-v2";
+  data_mode: "live" | "demo";
+  derived_analytics_enabled: false;
+  generated_at: string;
+  scope: {
+    window: {
+      key: TodayWindowKey;
+      label: string;
+      start: string;
+      end: string;
+      timezone: string;
+    };
+    channel_id: string | null;
+    freshness: TodayFreshnessFilter;
+    channel_options: TodayChannelOptionV2[];
+  };
+  summary: {
+    channels_included: number;
+    uploads_observed: number;
+    current_views_total: number | null;
+    current_views_available_videos: number;
+    views_added: number | null;
+    source_correction_change: number | null;
+    observation_coverage_percent: number | null;
+    videos_with_comparable_observations: number;
+    fresh_channels: number;
+    attention_channels: number;
+    exception_count: number;
+    last_successful_stored_refresh: string | null;
+  };
+  chart: {
+    bucket_minutes: number;
+    primary_metric: "view_movement";
+    calculation_notice: string;
+    buckets: TodayChartBucketV2[];
+  };
+  evidence: {
+    rows: TodayEvidenceRowV2[];
+    sample_size: number;
+    sample_limit: number;
+    total_matching_count: number;
+    truncated: boolean;
+    selection_notice: string;
+  };
+  data_quality: {
+    total_videos: number;
+    videos_with_observations: number;
+    videos_with_comparable_observations: number;
+    missing_observations: number;
+    insufficient_observations: number;
+    valid_observation_count: number;
+    source_correction_pairs: number;
+    stale_channels: Array<{
+      channel_id: string;
+      channel_name: string;
+      state: string;
+      reason: string;
+      last_success_at: string | null;
+    }>;
+    exceptions: TodayExceptionV2[];
+    coverage_percent: number | null;
+    last_refresh: string | null;
+  };
+  source_notice: string;
+}
+
 export interface ChannelSummary {
   id: Identifier;
   youtube_channel_id?: string | null;

@@ -1,0 +1,242 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import TodayPage from "@/app/page";
+import { TodayIntelligence } from "@/components/today-intelligence";
+import { apiGet } from "@/lib/api";
+import type { TodayDashboardV2 } from "@/lib/types";
+
+vi.mock("@/lib/api", () => ({
+  apiGet: vi.fn()
+}));
+
+const apiGetMock = vi.mocked(apiGet);
+
+function dashboardFixture(): TodayDashboardV2 {
+  return {
+    contract_version: "today-raw-v2",
+    data_mode: "live",
+    derived_analytics_enabled: false,
+    generated_at: "2026-08-13T12:00:00Z",
+    scope: {
+      window: {
+        key: "24h",
+        label: "Last 24 hours",
+        start: "2026-08-12T12:00:00Z",
+        end: "2026-08-13T12:00:00Z",
+        timezone: "Asia/Karachi"
+      },
+      channel_id: null,
+      freshness: "all",
+      channel_options: [
+        { id: "channel-1", name: "GNN", freshness_state: "fresh", selected: true },
+        { id: "channel-2", name: "Geo News", freshness_state: "stale", selected: true }
+      ]
+    },
+    summary: {
+      channels_included: 2,
+      uploads_observed: 135,
+      current_views_total: 90500,
+      current_views_available_videos: 134,
+      views_added: 1240,
+      source_correction_change: -20,
+      observation_coverage_percent: 78.5,
+      videos_with_comparable_observations: 106,
+      fresh_channels: 1,
+      attention_channels: 1,
+      exception_count: 31,
+      last_successful_stored_refresh: "2026-08-13T11:45:00Z"
+    },
+    chart: {
+      bucket_minutes: 120,
+      primary_metric: "view_movement",
+      calculation_notice: "Subtraction of consecutive valid stored observations.",
+      buckets: [
+        {
+          id: "bucket-00",
+          start: "2026-08-12T12:00:00Z",
+          end: "2026-08-12T14:00:00Z",
+          label: "5:00 PM",
+          upload_count: 4,
+          view_movement: 40,
+          views_added: 40,
+          source_correction_change: 0,
+          observation_pairs: 3
+        },
+        {
+          id: "bucket-01",
+          start: "2026-08-12T14:00:00Z",
+          end: "2026-08-12T16:00:00Z",
+          label: "7:00 PM",
+          upload_count: 2,
+          view_movement: null,
+          views_added: null,
+          source_correction_change: null,
+          observation_pairs: 0
+        }
+      ]
+    },
+    evidence: {
+      rows: [
+        {
+          id: "video-1",
+          youtube_video_id: "youtube-1",
+          title: "Budget briefing",
+          channel_id: "channel-1",
+          channel_name: "GNN",
+          thumbnail_url: null,
+          published_at: "2026-08-12T12:30:00Z",
+          source_url: "https://www.youtube.com/watch?v=youtube-1",
+          source: "YouTube Public Data API",
+          views: 110,
+          likes: 10,
+          comments: 2,
+          statistics_observed_at: "2026-08-12T13:30:00Z",
+          view_movement: 40,
+          observation_count: 2,
+          freshness_state: "fresh",
+          published_bucket_id: "bucket-00",
+          movement_bucket_ids: ["bucket-00"]
+        },
+        {
+          id: "video-2",
+          youtube_video_id: "youtube-2",
+          title: "Evening bulletin",
+          channel_id: "channel-2",
+          channel_name: "Geo News",
+          thumbnail_url: null,
+          published_at: "2026-08-12T14:30:00Z",
+          source_url: "https://www.youtube.com/watch?v=youtube-2",
+          source: "YouTube Public Data API",
+          views: 75,
+          likes: 7,
+          comments: 1,
+          statistics_observed_at: "2026-08-12T14:45:00Z",
+          view_movement: null,
+          observation_count: 1,
+          freshness_state: "stale",
+          published_bucket_id: "bucket-01",
+          movement_bucket_ids: []
+        }
+      ],
+      sample_size: 2,
+      sample_limit: 50,
+      total_matching_count: 135,
+      truncated: true,
+      selection_notice: "Selection filters the bounded sample only."
+    },
+    data_quality: {
+      total_videos: 135,
+      videos_with_observations: 134,
+      videos_with_comparable_observations: 106,
+      missing_observations: 1,
+      insufficient_observations: 28,
+      valid_observation_count: 240,
+      source_correction_pairs: 1,
+      stale_channels: [
+        {
+          channel_id: "channel-2",
+          channel_name: "Geo News",
+          state: "overdue",
+          reason: "Past the cadence-based grace window.",
+          last_success_at: "2026-08-13T08:00:00Z"
+        }
+      ],
+      exceptions: [
+        {
+          code: "missing_observations",
+          title: "Statistics are missing",
+          detail: "No valid stored observation exists.",
+          count: 1,
+          severity: "warning"
+        },
+        {
+          code: "insufficient_observations",
+          title: "Movement is unavailable",
+          detail: "At least two observations are required.",
+          count: 28,
+          severity: "info"
+        }
+      ],
+      coverage_percent: 78.5,
+      last_refresh: "2026-08-13T11:45:00Z"
+    },
+    source_notice: "Stored YouTube observations only. Zero provider requests."
+  };
+}
+
+describe("Today Intelligence workspace", () => {
+  beforeEach(() => {
+    apiGetMock.mockReset();
+  });
+
+  it("renders real metrics, chart data, evidence, and factual exceptions", async () => {
+    const dashboard = dashboardFixture();
+    apiGetMock.mockResolvedValue({ ok: true, data: dashboard, status: 200 });
+
+    render(await TodayPage({ searchParams: Promise.resolve({}) }));
+
+    expect(screen.getByRole("heading", { name: "Today" })).toBeVisible();
+    expect(screen.getByText("135")).toBeVisible();
+    expect(screen.getByText("1.2K")).toBeVisible();
+    expect(screen.getByText("78.5%")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "View movement" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "View movement, 5:00 PM: 40" })).toBeVisible();
+    expect(screen.getByRole("link", { name: /Budget briefing/ })).toBeVisible();
+    expect(screen.getByText("Statistics are missing")).toBeVisible();
+    expect(screen.getByText("Stored YouTube observations only. Zero provider requests.")).toBeVisible();
+  });
+
+  it("uses one server scope for metrics, chart, and evidence", async () => {
+    const dashboard = dashboardFixture();
+    apiGetMock.mockResolvedValue({ ok: true, data: dashboard, status: 200 });
+
+    render(
+      await TodayPage({
+        searchParams: Promise.resolve({
+          window: "48h",
+          channel: "channel-1",
+          freshness: "fresh"
+        })
+      })
+    );
+
+    expect(apiGetMock).toHaveBeenCalledWith("/dashboard/today-v2", {
+      window: "48h",
+      channel_id: "channel-1",
+      freshness: "fresh"
+    });
+    expect(screen.getByRole("form", { name: "Today scope controls" })).toBeVisible();
+  });
+
+  it("connects a selected chart bucket to its bounded direct evidence", () => {
+    render(<TodayIntelligence dashboard={dashboardFixture()} />);
+
+    expect(screen.getByRole("link", { name: /Budget briefing/ })).toBeVisible();
+    expect(screen.getByRole("link", { name: /Evening bulletin/ })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "View movement, 5:00 PM: 40" }));
+
+    expect(screen.getByText("Selected bucket")).toBeVisible();
+    expect(screen.getByRole("link", { name: /Budget briefing/ })).toBeVisible();
+    expect(screen.queryByRole("link", { name: /Evening bulletin/ })).not.toBeInTheDocument();
+  });
+
+  it("shows unavailable and empty chart states without inventing movement", () => {
+    const dashboard = dashboardFixture();
+    dashboard.summary.views_added = null;
+    dashboard.summary.observation_coverage_percent = null;
+    dashboard.chart.buckets = dashboard.chart.buckets.map((bucket) => ({
+      ...bucket,
+      view_movement: null,
+      views_added: null,
+      source_correction_change: null,
+      observation_pairs: 0
+    }));
+
+    render(<TodayIntelligence dashboard={dashboard} />);
+
+    expect(screen.getAllByText("Unavailable").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("No comparable view movement in this scope")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Upload activity" }));
+    expect(screen.getByRole("img", { name: "Upload activity across 2 time buckets" })).toBeVisible();
+  });
+});

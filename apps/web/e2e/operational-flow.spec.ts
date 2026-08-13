@@ -24,7 +24,7 @@ test.describe("isolated synthetic operational flow", () => {
     await signIn(page);
 
     await expect(page.getByRole("status").filter({ hasText: "Synthetic demo" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Recent monitored uploads" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Stored upload observations" })).toBeVisible();
     await expect(page.getByText("[SYNTHETIC]", { exact: false }).first()).toBeVisible();
 
     await page.goto("/videos");

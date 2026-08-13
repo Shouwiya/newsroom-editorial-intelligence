@@ -18,7 +18,7 @@ async function expectNoPageOverflow(page: Page, context: string) {
     document: document.documentElement.scrollWidth,
     offenders: [...document.querySelectorAll<HTMLElement>("body *")]
       .filter((element) => {
-        if (element.closest(".table-scroll")) return false;
+        if (element.closest(".table-scroll, .today-chart-scroll")) return false;
         const bounds = element.getBoundingClientRect();
         return bounds.right > window.innerWidth + 1;
       })

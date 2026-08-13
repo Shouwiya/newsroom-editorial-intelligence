@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import func, select
 
 from app.api.dependencies import DbSession, RequestSettings
@@ -22,6 +22,7 @@ from app.presentation import (
     present_recommendation_outcome,
     present_video,
 )
+from app.schemas_today import TodayDashboardV2, TodayFreshnessFilter, TodayWindowKey
 from app.security import CurrentUser
 from app.services.bounded_presentation import (
     TOPIC_VIDEO_SAMPLE_LIMIT,
@@ -31,9 +32,32 @@ from app.services.bounded_presentation import (
 from app.services.collection_freshness import collection_freshness_summary
 from app.services.quota import QuotaService
 from app.services.scheduler import automatic_refresh_enabled
+from app.services.today_dashboard import TodayScopeNotFoundError, build_today_dashboard_v2
 from app.youtube_policy import organization_youtube_derivation_allowed
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
+
+
+@router.get("/today-v2", response_model=TodayDashboardV2)
+def dashboard_today_v2(
+    db: DbSession,
+    settings: RequestSettings,
+    user: CurrentUser,
+    window: TodayWindowKey = Query(default="24h"),
+    channel_id: str | None = Query(default=None, min_length=1, max_length=36),
+    freshness: TodayFreshnessFilter = Query(default="all"),
+) -> TodayDashboardV2:
+    try:
+        return build_today_dashboard_v2(
+            db,
+            settings,
+            organization_id=user.organization_id,
+            window_key=window,
+            channel_id=channel_id,
+            freshness_filter=freshness,
+        )
+    except TodayScopeNotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
 
 
 @router.get("/today")

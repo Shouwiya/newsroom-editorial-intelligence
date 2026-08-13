@@ -13,6 +13,7 @@ import type {
   ServiceHealth,
   SystemStatus,
   TodayDashboard,
+  TodayDashboardV2,
   Topic,
   TrendPoint,
   VideoDetail
@@ -933,6 +934,142 @@ function adaptManualRefresh(value: unknown): CollectionStatus["manual_refresh"] 
   };
 }
 
+function adaptTodayV2(value: unknown): TodayDashboardV2 {
+  const source = record(value);
+  const scope = record(source.scope);
+  const window = record(scope.window);
+  const summary = record(source.summary);
+  const chart = record(source.chart);
+  const evidence = record(source.evidence);
+  const quality = record(source.data_quality);
+  return {
+    contract_version: "today-raw-v2",
+    data_mode: text(source.data_mode) === "demo" ? "demo" : "live",
+    derived_analytics_enabled: false,
+    generated_at: text(source.generated_at) ?? "",
+    scope: {
+      window: {
+        key: (text(window.key) ?? "24h") as TodayDashboardV2["scope"]["window"]["key"],
+        label: text(window.label) ?? "Current reporting window",
+        start: text(window.start) ?? "",
+        end: text(window.end) ?? "",
+        timezone: text(window.timezone) ?? "UTC"
+      },
+      channel_id: text(scope.channel_id) ?? null,
+      freshness: (text(scope.freshness) ?? "all") as TodayDashboardV2["scope"]["freshness"],
+      channel_options: list(scope.channel_options).map((item) => {
+        const channel = record(item);
+        return {
+          id: text(channel.id) ?? "",
+          name: text(channel.name) ?? "Unnamed channel",
+          freshness_state: text(channel.freshness_state) ?? "unknown",
+          selected: boolean(channel.selected) ?? false
+        };
+      })
+    },
+    summary: {
+      channels_included: number(summary.channels_included) ?? 0,
+      uploads_observed: number(summary.uploads_observed) ?? 0,
+      current_views_total: number(summary.current_views_total) ?? null,
+      current_views_available_videos: number(summary.current_views_available_videos) ?? 0,
+      views_added: number(summary.views_added) ?? null,
+      source_correction_change: number(summary.source_correction_change) ?? null,
+      observation_coverage_percent: number(summary.observation_coverage_percent) ?? null,
+      videos_with_comparable_observations:
+        number(summary.videos_with_comparable_observations) ?? 0,
+      fresh_channels: number(summary.fresh_channels) ?? 0,
+      attention_channels: number(summary.attention_channels) ?? 0,
+      exception_count: number(summary.exception_count) ?? 0,
+      last_successful_stored_refresh: text(summary.last_successful_stored_refresh) ?? null
+    },
+    chart: {
+      bucket_minutes: number(chart.bucket_minutes) ?? 60,
+      primary_metric: "view_movement",
+      calculation_notice: text(chart.calculation_notice) ?? "",
+      buckets: list(chart.buckets).map((item) => {
+        const bucket = record(item);
+        return {
+          id: text(bucket.id) ?? "",
+          start: text(bucket.start) ?? "",
+          end: text(bucket.end) ?? "",
+          label: text(bucket.label) ?? "",
+          upload_count: number(bucket.upload_count) ?? 0,
+          view_movement: number(bucket.view_movement) ?? null,
+          views_added: number(bucket.views_added) ?? null,
+          source_correction_change: number(bucket.source_correction_change) ?? null,
+          observation_pairs: number(bucket.observation_pairs) ?? 0
+        };
+      })
+    },
+    evidence: {
+      rows: list(evidence.rows).map((item) => {
+        const row = record(item);
+        return {
+          id: text(row.id) ?? "",
+          youtube_video_id: text(row.youtube_video_id) ?? "",
+          title: text(row.title) ?? "Untitled video",
+          channel_id: text(row.channel_id) ?? "",
+          channel_name: text(row.channel_name) ?? "Unknown channel",
+          thumbnail_url: text(row.thumbnail_url) ?? null,
+          published_at: text(row.published_at) ?? "",
+          source_url: text(row.source_url) ?? "",
+          source: text(row.source) ?? "Stored public observation",
+          views: number(row.views) ?? null,
+          likes: number(row.likes) ?? null,
+          comments: number(row.comments) ?? null,
+          statistics_observed_at: text(row.statistics_observed_at) ?? null,
+          view_movement: number(row.view_movement) ?? null,
+          observation_count: number(row.observation_count) ?? 0,
+          freshness_state: text(row.freshness_state) ?? "unknown",
+          published_bucket_id: text(row.published_bucket_id) ?? "",
+          movement_bucket_ids: list(row.movement_bucket_ids).flatMap((id) => {
+            const value = text(id);
+            return value ? [value] : [];
+          })
+        };
+      }),
+      sample_size: number(evidence.sample_size) ?? 0,
+      sample_limit: number(evidence.sample_limit) ?? 0,
+      total_matching_count: number(evidence.total_matching_count) ?? 0,
+      truncated: boolean(evidence.truncated) ?? false,
+      selection_notice: text(evidence.selection_notice) ?? ""
+    },
+    data_quality: {
+      total_videos: number(quality.total_videos) ?? 0,
+      videos_with_observations: number(quality.videos_with_observations) ?? 0,
+      videos_with_comparable_observations:
+        number(quality.videos_with_comparable_observations) ?? 0,
+      missing_observations: number(quality.missing_observations) ?? 0,
+      insufficient_observations: number(quality.insufficient_observations) ?? 0,
+      valid_observation_count: number(quality.valid_observation_count) ?? 0,
+      source_correction_pairs: number(quality.source_correction_pairs) ?? 0,
+      stale_channels: list(quality.stale_channels).map((item) => {
+        const channel = record(item);
+        return {
+          channel_id: text(channel.channel_id) ?? "",
+          channel_name: text(channel.channel_name) ?? "Unknown channel",
+          state: text(channel.state) ?? "unknown",
+          reason: text(channel.reason) ?? "Freshness evidence is unavailable.",
+          last_success_at: text(channel.last_success_at) ?? null
+        };
+      }),
+      exceptions: list(quality.exceptions).map((item) => {
+        const exception = record(item);
+        return {
+          code: text(exception.code) ?? "unknown",
+          title: text(exception.title) ?? "Data quality condition",
+          detail: text(exception.detail) ?? "No additional detail is available.",
+          count: number(exception.count) ?? 0,
+          severity: text(exception.severity) === "warning" ? "warning" : "info"
+        };
+      }),
+      coverage_percent: number(quality.coverage_percent) ?? null,
+      last_refresh: text(quality.last_refresh) ?? null
+    },
+    source_notice: text(source.source_notice) ?? ""
+  };
+}
+
 function adaptCollectionChannels(value: unknown): CollectionStatus["channels"] {
   return list(value).map((item) => {
     const source = record(item);
@@ -1041,6 +1178,7 @@ function adaptExplanation(value: unknown): { findings: AnalysisFinding[] } {
 
 export function adaptApiPayload(path: string, payload: unknown): unknown {
   const normalizedPath = `/${path.replace(/^\/+/, "").split("?")[0]}`;
+  if (normalizedPath === "/dashboard/today-v2") return adaptTodayV2(payload);
   if (normalizedPath === "/dashboard/today") return adaptToday(payload);
   if (/^\/videos\/[^/]+\/timeline$/.test(normalizedPath)) {
     return list(payload).map(adaptTrend);
