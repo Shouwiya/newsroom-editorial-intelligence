@@ -41,6 +41,12 @@ type SeriesDefinition = {
   dashboard: TodayDashboardV2 | null;
 };
 
+type MovementPoint = {
+  bucket: TodayChartBucketV2;
+  time: number;
+  value: number;
+};
+
 const SERIES_CLASSES = ["gnn", "geo", "ary", "samaa", "dunya"] as const;
 
 function metricValue(value: number | null): string {
@@ -328,33 +334,58 @@ function comparisonIds(dashboard: TodayDashboardV2): string[] {
     .map((channel) => channel.id);
 }
 
+function isAbortError(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
+}
+
+function dashboardScopeKey(dashboard: TodayDashboardV2): string {
+  return `${dashboard.scope.window.key}:${dashboard.scope.channel_id ?? "all"}:${dashboard.scope.freshness}:${dashboard.generated_at}`;
+}
+
+export function groupObservationCycleTimes(times: number[], tolerance: number): number[] {
+  const ordered = [...new Set(times.filter((time) => Number.isFinite(time)))].sort(
+    (left, right) => left - right
+  );
+  const anchors: number[] = [];
+  let cluster: number[] = [];
+
+  function commitCluster() {
+    if (!cluster.length) return;
+    anchors.push(cluster.reduce((total, value) => total + value, 0) / cluster.length);
+  }
+
+  for (const time of ordered) {
+    const first = cluster[0];
+    if (first === undefined || time - first <= tolerance) {
+      cluster.push(time);
+      continue;
+    }
+
+    commitCluster();
+    cluster = [time];
+  }
+
+  commitCluster();
+  return anchors;
+}
+
 function useComparisonSeries(dashboard: TodayDashboardV2) {
-  const signature = `${dashboard.scope.window.key}:${dashboard.scope.channel_id ?? "all"}:${dashboard.scope.freshness}:${dashboard.generated_at}`;
-  const initialIds = comparisonIds(dashboard);
+  const signature = dashboardScopeKey(dashboard);
+  const initialIds = useMemo(() => comparisonIds(dashboard), [dashboard]);
   const [activeIds, setActiveIds] = useState<string[]>(initialIds);
   const [seriesData, setSeriesData] = useState<Record<string, TodayDashboardV2>>(() =>
     dashboard.scope.channel_id ? { [dashboard.scope.channel_id]: dashboard } : {}
   );
+  const [failedIds, setFailedIds] = useState<string[]>([]);
 
   useEffect(() => {
-    const resetTimer = window.setTimeout(() => {
-      const nextIds = comparisonIds(dashboard);
-      setActiveIds(nextIds);
-      setSeriesData(dashboard.scope.channel_id ? { [dashboard.scope.channel_id]: dashboard } : {});
-    }, 0);
-
-    return () => window.clearTimeout(resetTimer);
-  }, [signature, dashboard]);
-
-  useEffect(() => {
-    if (dashboard.scope.channel_id || activeIds.length === 0) return;
-    const missing = activeIds.filter((id) => !seriesData[id]);
-    if (!missing.length) return;
+    if (dashboard.scope.channel_id || initialIds.length === 0) return;
     const controller = new AbortController();
+    let disposed = false;
     const base = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").replace(/\/+$/, "");
 
-    void Promise.all(
-      missing.map(async (channelId) => {
+    void Promise.allSettled(
+      initialIds.map(async (channelId) => {
         const params = new URLSearchParams({
           window: dashboard.scope.window.key,
           channel_id: channelId,
@@ -368,17 +399,31 @@ function useComparisonSeries(dashboard: TodayDashboardV2) {
         const data = (await response.json()) as TodayDashboardV2;
         return [channelId, data] as const;
       })
-    )
-      .then((entries) => {
-        setSeriesData((current) => ({ ...current, ...Object.fromEntries(entries) }));
-      })
-      .catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === "AbortError") return;
-        // The primary Today scope remains usable if an optional comparison request fails.
+    ).then((results) => {
+      if (disposed) return;
+      const entries: Array<readonly [string, TodayDashboardV2]> = [];
+      const failures: string[] = [];
+
+      results.forEach((result, index) => {
+        if (result.status === "fulfilled") {
+          entries.push(result.value);
+        } else if (!isAbortError(result.reason)) {
+          const channelId = initialIds[index];
+          if (channelId) failures.push(channelId);
+        }
       });
 
-    return () => controller.abort();
-  }, [activeIds, dashboard, seriesData]);
+      if (entries.length) {
+        setSeriesData((current) => ({ ...current, ...Object.fromEntries(entries) }));
+      }
+      setFailedIds(failures);
+    });
+
+    return () => {
+      disposed = true;
+      controller.abort(new DOMException("Comparison scope changed", "AbortError"));
+    };
+  }, [dashboard.scope.channel_id, dashboard.scope.freshness, dashboard.scope.window.key, initialIds, signature]);
 
   function toggle(id: string) {
     setActiveIds((current) => {
@@ -404,7 +449,7 @@ function useComparisonSeries(dashboard: TodayDashboardV2) {
     dashboard: seriesData[channel.id] ?? (dashboard.scope.channel_id === channel.id ? dashboard : null)
   }));
 
-  return { activeIds, definitions, toggle };
+  return { activeIds, definitions, failedIds, toggle };
 }
 
 function seriesClass(index: number): string {
@@ -485,7 +530,6 @@ function TodayPrimaryChart({
   const [chartWidth, setChartWidth] = useState(1180);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   const [hoverMovementTime, setHoverMovementTime] = useState<number | null>(null);
-  const [hoverPosition, setHoverPosition] = useState<{ left: number; top: number } | null>(null);
 
   useEffect(() => {
     const node = chartContainerRef.current;
@@ -518,7 +562,6 @@ function TodayPrimaryChart({
   // Each comparison request can finish its stored observation buckets at a slightly
   // different timestamp. Draw and hit-test movement points by their real timestamps
   // instead of pretending bucket[3] in every channel is the same moment.
-  type MovementPoint = { bucket: TodayChartBucketV2; time: number; value: number };
   const movementPointsBySeries = new Map<string, MovementPoint[]>();
 
   for (const item of series) {
@@ -581,30 +624,14 @@ function TodayPrimaryChart({
   // few minutes. Collapse those near-identical timestamps into one hover anchor so
   // the pointer targets the visible observation cycle rather than a single channel's
   // exact request completion time.
-  const movementHoverTimes = [...new Set(activeMovementPoints.map((point) => point.time))]
-    .sort((left, right) => left - right);
-  const hoverClusterTolerance = Math.min(movementMatchTolerance, 10 * 60_000);
-  const movementHoverAnchors: number[] = [];
-  let hoverCluster: number[] = [];
-
-  for (const time of movementHoverTimes) {
-    const previous = hoverCluster[hoverCluster.length - 1];
-    if (previous === undefined || time - previous <= hoverClusterTolerance) {
-      hoverCluster.push(time);
-      continue;
-    }
-
-    movementHoverAnchors.push(
-      hoverCluster.reduce((total, value) => total + value, 0) / hoverCluster.length
-    );
-    hoverCluster = [time];
-  }
-
-  if (hoverCluster.length) {
-    movementHoverAnchors.push(
-      hoverCluster.reduce((total, value) => total + value, 0) / hoverCluster.length
-    );
-  }
+  const hoverClusterTolerance = Math.min(
+    movementMatchTolerance,
+    Math.max(60_000, Math.min(10 * 60_000, dashboard.chart.bucket_minutes * 6_000))
+  );
+  const movementHoverAnchors = groupObservationCycleTimes(
+    activeMovementPoints.map((point) => point.time),
+    hoverClusterTolerance
+  );
 
   const nearestMovementTimeForX = (pointerX: number): number | null => {
     if (!movementHoverAnchors.length) return null;
@@ -632,7 +659,7 @@ function TodayPrimaryChart({
     return ((clientX - bounds.left) / bounds.width) * width;
   };
 
-  const updateHoverFromPointer = (svg: SVGSVGElement, clientX: number, clientY: number) => {
+  const updateHoverFromPointer = (svg: SVGSVGElement, clientX: number) => {
     const localX = chartXFromClientX(svg, clientX);
     if (localX === null || !Number.isFinite(localX)) return;
 
@@ -645,10 +672,6 @@ function TodayPrimaryChart({
       setHoverMovementTime(null);
     }
 
-    setHoverPosition({
-      left: Math.min(window.innerWidth - 330, clientX + 12),
-      top: Math.min(window.innerHeight - 170, clientY + 12)
-    });
   };
 
   const hoveredBucket = mode === "uploads" && hoverIndex !== null
@@ -692,12 +715,11 @@ function TodayPrimaryChart({
         role="img"
         aria-label={mode === "movement" ? `View movement across ${buckets.length} time buckets` : `Uploads published across ${buckets.length} time buckets`}
         onPointerMove={(event) => {
-          updateHoverFromPointer(event.currentTarget, event.clientX, event.clientY);
+          updateHoverFromPointer(event.currentTarget, event.clientX);
         }}
         onPointerLeave={() => {
           setHoverIndex(null);
           setHoverMovementTime(null);
-          setHoverPosition(null);
         }}
       >
         <rect x="0" y="0" width={width} height={height} fill="transparent" pointerEvents="all" />
@@ -792,9 +814,24 @@ function TodayPrimaryChart({
           : null}
 
         {buckets.map((bucket, index) => {
+          const bucketTime = Date.parse(bucket.start);
           const center = mode === "uploads"
             ? margin.left + (innerWidth / Math.max(1, buckets.length)) * index + (innerWidth / Math.max(1, buckets.length)) / 2
-            : x(index);
+            : Number.isFinite(bucketTime)
+              ? xTime(bucketTime)
+              : x(index);
+          const previousBucket = buckets[index - 1];
+          const nextBucket = buckets[index + 1];
+          const previousTime = previousBucket ? Date.parse(previousBucket.start) : Number.NaN;
+          const nextTime = nextBucket ? Date.parse(nextBucket.start) : Number.NaN;
+          const previousCenter = mode === "uploads"
+            ? center - innerWidth / Math.max(1, buckets.length)
+            : Number.isFinite(previousTime) ? xTime(previousTime) : x(index - 1);
+          const nextCenter = mode === "uploads"
+            ? center + innerWidth / Math.max(1, buckets.length)
+            : Number.isFinite(nextTime) ? xTime(nextTime) : x(index + 1);
+          const hitStart = index === 0 ? margin.left : (previousCenter + center) / 2;
+          const hitEnd = index === buckets.length - 1 ? width - margin.right : (center + nextCenter) / 2;
           const baseValue = mode === "movement" ? bucket.view_movement : bucket.upload_count;
           const accessibleValue = baseValue === null ? "unavailable" : formatNumber(baseValue);
           return (
@@ -827,7 +864,7 @@ function TodayPrimaryChart({
                 }
               }}
             >
-              <rect className="nei-chart-hit" x={Math.max(margin.left, center - innerWidth / Math.max(1, buckets.length) / 2)} y={margin.top} width={innerWidth / Math.max(1, buckets.length)} height={innerHeight} />
+              <rect className="nei-chart-hit" x={hitStart} y={margin.top} width={Math.max(1, hitEnd - hitStart)} height={innerHeight} />
             </g>
           );
         })}
@@ -851,11 +888,10 @@ function TodayPrimaryChart({
         </text>
       </svg>
 
-      {hoverPosition && hoverText ? (
+      {hoveredX !== null && hoverText ? (
         <div
-          className="nei-hover-tooltip"
+          className={`nei-hover-tooltip ${hoveredX > width * 0.62 ? "is-left" : "is-right"}`}
           role="tooltip"
-          style={{ left: hoverPosition.left, top: hoverPosition.top }}
         >
           {hoverText}
         </div>
@@ -1068,6 +1104,10 @@ function TodayEvidenceTable({
 }
 
 export function TodayIntelligence({ dashboard }: { dashboard: TodayDashboardV2 }) {
+  return <TodayIntelligenceScope key={dashboardScopeKey(dashboard)} dashboard={dashboard} />;
+}
+
+function TodayIntelligenceScope({ dashboard }: { dashboard: TodayDashboardV2 }) {
   const [mode, setMode] = useState<ChartMode>("movement");
   const [selectedBucketId, setSelectedBucketId] = useState<string | null>(null);
   const [evidenceQuery, setEvidenceQuery] = useState("");
@@ -1149,7 +1189,7 @@ export function TodayIntelligence({ dashboard }: { dashboard: TodayDashboardV2 }
               <div className="nei-chart-tools">
                 <div className="nei-chart-total">
                   <b>{mode === "movement" ? `${comparison.activeIds.length} series` : formatNumber(dashboard.summary.uploads_observed)}</b>
-                  <span>{mode === "movement" ? (loadedSeriesCount === comparison.activeIds.length ? "selected window" : "loading stored series") : "selected window"}</span>
+                  <span>{mode === "movement" ? (comparison.failedIds.length ? `${comparison.failedIds.length} stored series unavailable` : loadedSeriesCount === comparison.activeIds.length ? "selected window" : "loading stored series") : "selected window"}</span>
                 </div>
                 <button className="nei-icon-button" type="button" aria-label="Chart information"><Info aria-hidden="true" /></button>
               </div>

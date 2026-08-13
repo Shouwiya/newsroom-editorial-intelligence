@@ -1,7 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import TodayPage from "@/app/page";
-import { TodayIntelligence } from "@/components/today-intelligence";
+import {
+  groupObservationCycleTimes,
+  TodayIntelligence
+} from "@/components/today-intelligence";
 import { apiGet } from "@/lib/api";
 import type { TodayDashboardV2 } from "@/lib/types";
 
@@ -216,11 +219,46 @@ describe("Today Intelligence workspace", () => {
 
     expect(screen.getByRole("link", { name: /Budget briefing.*stored observations/ })).toBeVisible();
     expect(screen.getByRole("link", { name: /Evening bulletin.*stored observation/ })).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "View movement, 5:00 PM: 40" }));
+    const bucket = screen.getByRole("button", { name: "View movement, 5:00 PM: 40" });
+    fireEvent.click(bucket);
 
     expect(screen.getByText("Selected bucket")).toBeVisible();
+    expect(bucket).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("link", { name: /Budget briefing.*stored observations/ })).toBeVisible();
     expect(screen.queryByRole("link", { name: /Evening bulletin/ })).not.toBeInTheDocument();
+
+    fireEvent.click(bucket);
+    fireEvent.keyDown(bucket, { key: "Enter" });
+    fireEvent.keyDown(bucket, { key: " " });
+    expect(bucket).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("link", { name: /Budget briefing.*stored observations/ })).toBeVisible();
+  });
+
+  it("groups slightly shifted channel timestamps into real observation cycles", () => {
+    const first = Date.parse("2026-08-13T06:00:00.000Z");
+    const second = Date.parse("2026-08-13T08:00:00.000Z");
+    const third = Date.parse("2026-08-13T10:00:00.000Z");
+    const anchors = groupObservationCycleTimes(
+      [
+        first,
+        first + 14,
+        first + 2_400,
+        second - 8,
+        second + 12,
+        second + 4_100,
+        third,
+        third + 26
+      ],
+      60_000
+    );
+
+    expect(anchors).toHaveLength(3);
+    expect(anchors[0]).toBeGreaterThanOrEqual(first);
+    expect(anchors[0]).toBeLessThan(first + 2_400);
+    expect(anchors[1]).toBeGreaterThan(second - 8);
+    expect(anchors[1]).toBeLessThan(second + 4_100);
+    expect(anchors[2]).toBeGreaterThanOrEqual(third);
+    expect(anchors[2]).toBeLessThanOrEqual(third + 26);
   });
 
   it("shows unavailable and empty chart states without inventing movement", () => {

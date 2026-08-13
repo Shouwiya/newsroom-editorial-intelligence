@@ -18,7 +18,7 @@ async function expectNoPageOverflow(page: Page, context: string) {
     document: document.documentElement.scrollWidth,
     offenders: [...document.querySelectorAll<HTMLElement>("body *")]
       .filter((element) => {
-        if (element.closest(".table-scroll, .today-chart-scroll")) return false;
+        if (element.closest(".table-scroll, .nei-table-responsive, .today-chart-scroll")) return false;
         const bounds = element.getBoundingClientRect();
         return bounds.right > window.innerWidth + 1;
       })
@@ -104,7 +104,7 @@ test("mobile navigation, filters, and wide data remain touch-accessible", async 
   await menu.click();
   const drawer = page.getByRole("dialog", { name: "Primary" });
   await expect(drawer).toBeVisible();
-  await drawer.getByRole("link", { name: "Videos" }).click();
+  await drawer.getByRole("link", { name: "Video Explorer" }).click();
   await expect(page).toHaveURL(/\/videos$/);
   await expect(page.getByRole("button", { name: "Open navigation" })).toBeVisible();
 

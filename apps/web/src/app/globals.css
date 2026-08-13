@@ -11663,8 +11663,11 @@ summary {
 }
 
 
-/* Production behavior that does not alter the initial Version C geometry. */
+/* Production behavior that preserves Version C while making shell columns independent. */
 #nei-newsroom-canvas .nei-topbar { position: sticky; top: 0; z-index: 40; }
+#nei-newsroom-canvas .nei-body {
+  min-height: calc(100vh - 66px);
+}
 #nei-newsroom-canvas .nei-sidebar {
   position: sticky;
   top: 66px;
@@ -11672,6 +11675,13 @@ summary {
   min-height: 0;
   height: calc(100vh - 66px);
   overflow-y: auto;
+  overscroll-behavior: contain;
+  border-right: 1px solid var(--nei-border-strong);
+  box-shadow: 8px 0 22px rgba(0,0,0,.12);
+}
+#nei-newsroom-canvas .nei-main {
+  position: relative;
+  min-height: calc(100vh - 66px);
 }
 #nei-newsroom-canvas .nei-thumbnail:has(.nei-thumbnail-image)::before { display: none; }
 
@@ -11688,11 +11698,12 @@ summary {
 
 #nei-newsroom-canvas[data-variant="analytical"] .nei-chart-canvas > svg {
   width: 100%;
+  max-width: 100%;
   height: 360px;
 }
 
 #nei-newsroom-canvas[data-variant="analytical"] .nei-chart-bucket {
-  pointer-events: none;
+  pointer-events: auto;
 }
 
 #nei-newsroom-canvas[data-variant="analytical"] .nei-chart-bucket:focus,
@@ -11704,6 +11715,13 @@ summary {
 #nei-newsroom-canvas[data-variant="analytical"] .nei-chart-bucket:focus-visible .nei-chart-hit {
   fill: transparent;
   stroke: none;
+  pointer-events: all;
+  cursor: pointer;
+}
+
+#nei-newsroom-canvas[data-variant="analytical"] .nei-chart-bucket:focus-visible .nei-chart-hit {
+  stroke: var(--nei-brand);
+  stroke-width: 1.5;
 }
 
 #nei-newsroom-canvas[data-variant="analytical"] .nei-chart-hover-hit {
@@ -11716,7 +11734,66 @@ summary {
 }
 
 #nei-newsroom-canvas[data-variant="analytical"] .nei-hover-tooltip {
+  position: absolute;
+  z-index: 4;
+  top: 14px;
+  width: min(310px, calc(100% - 28px));
+  max-width: calc(100% - 28px);
   white-space: pre-line;
+}
+
+#nei-newsroom-canvas[data-variant="analytical"] .nei-hover-tooltip.is-right { left: 14px; }
+#nei-newsroom-canvas[data-variant="analytical"] .nei-hover-tooltip.is-left { right: 14px; }
+
+@media (max-width: 900px) {
+  #nei-newsroom-canvas .nei-contextbar { min-width: 0; }
+  #nei-newsroom-canvas .nei-menu-toggle {
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    flex: 0 0 44px;
+  }
+  #nei-newsroom-canvas .nei-org-context {
+    min-width: 0 !important;
+    flex: 0 1 224px;
+  }
+  #nei-newsroom-canvas .nei-theme-toggle { flex: 0 0 auto; }
+  #nei-newsroom-canvas .nei-sidebar {
+    box-shadow: 12px 0 32px rgba(0,0,0,.34);
+  }
+}
+
+@media (max-width: 740px) {
+  #nei-newsroom-canvas[data-variant="analytical"] .nei-chart-canvas {
+    overflow-x: hidden;
+  }
+  #nei-newsroom-canvas[data-variant="analytical"] .nei-chart-canvas > svg {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+  }
+}
+
+@media (max-width: 430px) {
+  #nei-newsroom-canvas .nei-contextbar {
+    gap: 6px;
+    padding: 0 8px;
+    overflow: hidden;
+  }
+  #nei-newsroom-canvas .nei-org-context {
+    width: 42px;
+    min-width: 42px !important;
+    flex: 0 0 42px;
+  }
+  #nei-newsroom-canvas .nei-theme-toggle {
+    width: 44px;
+    min-width: 44px;
+    padding: 0;
+    flex: 0 0 44px;
+    justify-content: center;
+  }
+  #nei-newsroom-canvas .nei-avatar { flex: 0 0 34px; }
 }
 
 @media (max-width: 520px) {

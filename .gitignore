@@ -53,3 +53,4 @@ Thumbs.db
 # Generated
 playwright-report/
 test-results/
+.playwright-browsers/

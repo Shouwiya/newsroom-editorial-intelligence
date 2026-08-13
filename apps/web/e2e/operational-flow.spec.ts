@@ -23,8 +23,8 @@ test.describe("isolated synthetic operational flow", () => {
   test("authenticated dashboard exposes raw synthetic source data", async ({ page }) => {
     await signIn(page);
 
-    await expect(page.getByRole("status").filter({ hasText: "Synthetic demo" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Stored upload observations" })).toBeVisible();
+    await expect(page.getByText("Synthetic demo data", { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole("table", { name: "Recent public upload evidence" })).toBeVisible();
     await expect(page.getByText("[SYNTHETIC]", { exact: false }).first()).toBeVisible();
 
     await page.goto("/videos");
