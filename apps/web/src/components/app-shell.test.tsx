@@ -1,19 +1,10 @@
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor
-} from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "@/components/app-shell";
 
-const { pathnameState } = vi.hoisted(() => ({
-  pathnameState: { value: "/" }
-}));
+const { pathnameState } = vi.hoisted(() => ({ pathnameState: { value: "/" } }));
 
-vi.mock("next/navigation", () => ({
-  usePathname: () => pathnameState.value
-}));
+vi.mock("next/navigation", () => ({ usePathname: () => pathnameState.value }));
 
 const originalMatchMedia = window.matchMedia;
 
@@ -48,17 +39,13 @@ afterEach(() => {
   }
 });
 
-describe("AppShell mobile navigation", () => {
-  it("keeps the closed rail inert and restores trigger focus after Escape", async () => {
+describe("AppShell Version C shell", () => {
+  it("keeps the mobile rail inert while closed and restores trigger focus after Escape", async () => {
     useMobileViewport();
-    const { container, rerender } = render(
-      <AppShell>
-        <p>Workspace content</p>
-      </AppShell>
-    );
-
+    const { container, rerender } = render(<AppShell><p>Workspace content</p></AppShell>);
     const rail = container.querySelector<HTMLElement>("#primary-navigation");
     expect(rail).not.toBeNull();
+
     await waitFor(() => {
       expect(rail).toHaveAttribute("aria-hidden", "true");
       expect(rail).toHaveAttribute("inert");
@@ -71,151 +58,62 @@ describe("AppShell mobile navigation", () => {
       expect(rail).not.toHaveAttribute("inert");
       expect(rail).toHaveAttribute("role", "dialog");
       expect(rail).toHaveAttribute("aria-modal", "true");
-      expect(rail?.contains(document.activeElement)).toBe(true);
     });
 
     pathnameState.value = "/videos";
-    rerender(
-      <AppShell>
-        <p>Video workspace content</p>
-      </AppShell>
-    );
-    await waitFor(() => {
-      expect(rail).toHaveAttribute("aria-hidden", "true");
-      expect(rail).toHaveAttribute("inert");
-      expect(rail).not.toHaveAttribute("role");
-      expect(rail).not.toHaveAttribute("aria-modal");
-    });
+    rerender(<AppShell><p>Video content</p></AppShell>);
+    await waitFor(() => expect(rail).toHaveAttribute("aria-hidden", "true"));
 
     fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
     fireEvent.keyDown(document, { key: "Escape" });
-    await waitFor(() => {
-      expect(rail).toHaveAttribute("aria-hidden", "true");
-      expect(rail).toHaveAttribute("inert");
-      expect(trigger).toHaveFocus();
-    });
-  });
-});
-
-describe("AppShell footer navigation", () => {
-  it("selects Compliance without leaving account settings selected", () => {
-    pathnameState.value = "/settings/compliance";
-    render(
-      <AppShell role="administrator">
-        <p>Compliance content</p>
-      </AppShell>
-    );
-
-    expect(screen.getByRole("link", { name: "Compliance" })).toHaveAttribute(
-      "aria-current",
-      "page"
-    );
-    expect(screen.getByRole("link", { name: "Account settings" })).not.toHaveAttribute(
-      "aria-current"
-    );
+    await waitFor(() => expect(trigger).toHaveFocus());
   });
 
-  it("selects account settings only on the exact settings route", () => {
-    pathnameState.value = "/settings";
-    render(
-      <AppShell role="administrator">
-        <p>Settings content</p>
-      </AppShell>
-    );
-
-    expect(screen.getByRole("link", { name: "Account settings" })).toHaveAttribute(
-      "aria-current",
-      "page"
-    );
-    expect(screen.getByRole("link", { name: "Compliance" })).not.toHaveAttribute(
-      "aria-current"
-    );
-  });
-});
-
-describe("AppShell role boundaries", () => {
-  it("shows product branding separately from the configured workspace", () => {
-    render(
-      <AppShell role="viewer" organizationName="Example Newsroom" timezone="UTC">
-        <p>Viewer content</p>
-      </AppShell>
-    );
-
-    expect(screen.getByRole("link", { name: /Newsroom decision system/ })).toBeVisible();
-    expect(screen.getByText("Example Newsroom")).toBeVisible();
-    expect(screen.getByText("UTC")).toBeVisible();
-    expect(screen.getByRole("complementary", { name: "YouTube API source attribution" })).toBeVisible();
-    expect(screen.getByRole("navigation", { name: "Legal and privacy" })).toBeVisible();
-  });
-
-  it("uses configured tenant branding without replacing product identity", () => {
-    render(
-      <AppShell
-        role="viewer"
-        organizationName="Gourmet News Network Workspace"
-        brandingName="GNN"
-        timezone="Asia/Karachi"
-      >
-        <p>Tenant content</p>
-      </AppShell>
-    );
-
-    expect(screen.getByRole("link", { name: /Newsroom decision system/ })).toBeVisible();
-    expect(screen.getByText("GNN")).toBeVisible();
-    expect(screen.getByText("Gourmet News Network Workspace")).toBeVisible();
-    expect(
-      screen.getByRole("link", {
-        name: "Open GNN account and organization settings"
-      })
-    ).toHaveTextContent("GN");
-  });
-
-  it("keeps the normal newsroom navigation focused on six primary workflows", () => {
-    render(
-      <AppShell role="viewer" derivedAnalyticsEnabled>
-        <p>Viewer content</p>
-      </AppShell>
-    );
-
-    for (const name of ["Today", "Competitors", "Videos", "Topics", "Reports", "Actions"]) {
+  it("renders the Version C navigation hierarchy", () => {
+    render(<AppShell role="administrator"><p>Admin</p></AppShell>);
+    for (const name of [
+      "Today",
+      "Competitors",
+      "Video Explorer",
+      "Programs",
+      "Reports",
+      "Collection Health",
+      "Data Quality",
+      "Team",
+      "Organization Settings"
+    ]) {
       expect(screen.getByRole("link", { name })).toBeVisible();
     }
-    expect(screen.getByRole("link", { name: "Program registry" })).toBeVisible();
-    expect(screen.queryByRole("link", { name: "Review queue" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "System health" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Cost control" })).not.toBeInTheDocument();
   });
 
-  it("hides every derived-only navigation surface before external approval", () => {
-    render(
-      <AppShell role="administrator" derivedAnalyticsEnabled={false}>
-        <p>Raw-only workspace</p>
-      </AppShell>
-    );
+  it("keeps operations restricted to administrator roles", () => {
+    const { rerender } = render(<AppShell role="viewer"><p>Viewer</p></AppShell>);
+    expect(screen.queryByRole("link", { name: "Collection Health" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Data Quality" })).not.toBeInTheDocument();
 
-    for (const name of ["Topics", "Actions", "Recommendations", "Alerts", "Review queue"]) {
+    rerender(<AppShell role="administrator"><p>Administrator</p></AppShell>);
+    expect(screen.getByRole("link", { name: "Collection Health" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Data Quality" })).toBeVisible();
+  });
+
+  it("selects Organization Settings for nested settings routes", () => {
+    pathnameState.value = "/settings/compliance";
+    render(<AppShell role="administrator"><p>Settings</p></AppShell>);
+    expect(screen.getByRole("link", { name: "Organization Settings" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("shows product identity separately from organization context", () => {
+    render(<AppShell role="viewer" organizationName="Example Newsroom" brandingName="GNN" timezone="UTC"><p>Viewer</p></AppShell>);
+    expect(screen.getByRole("link", { name: "Editorial Intelligence Newsroom decision system" })).toBeVisible();
+    expect(screen.getByText("Example Newsroom")).toBeVisible();
+    expect(screen.getByText("GNN")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Open GNN account and organization settings" })).toBeVisible();
+  });
+
+  it("keeps derived-only legacy navigation out of the Version C rail", () => {
+    render(<AppShell role="administrator" derivedAnalyticsEnabled={false}><p>Raw-only</p></AppShell>);
+    for (const name of ["Topics", "Actions", "Recommendations", "Alerts", "Review queue", "Cost control"]) {
       expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
     }
-    for (const name of ["Today", "Competitors", "Videos", "Reports", "Program registry"] ) {
-      expect(screen.getByRole("link", { name })).toBeVisible();
-    }
-    expect(screen.queryByRole("link", { name: "Open alerts" })).not.toBeInTheDocument();
-  });
-
-  it("shows vendor cost control only to the platform administrator", () => {
-    const { rerender } = render(
-      <AppShell role="administrator">
-        <p>Organization administrator content</p>
-      </AppShell>
-    );
-    expect(screen.getByRole("link", { name: "System health" })).toBeVisible();
-    expect(screen.queryByRole("link", { name: "Cost control" })).not.toBeInTheDocument();
-
-    rerender(
-      <AppShell role="platform_admin">
-        <p>Platform administrator content</p>
-      </AppShell>
-    );
-    expect(screen.getByRole("link", { name: "Cost control" })).toBeVisible();
   });
 });

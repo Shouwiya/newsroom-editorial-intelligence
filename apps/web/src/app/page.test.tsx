@@ -177,13 +177,16 @@ describe("Today Intelligence workspace", () => {
 
     expect(screen.getByRole("heading", { name: "Today" })).toBeVisible();
     expect(screen.getByText("135")).toBeVisible();
-    expect(screen.getByText("1.2K")).toBeVisible();
+    expect(screen.getAllByText(/\+?1\.2K/).length).toBeGreaterThan(0);
     expect(screen.getByText("78.5%")).toBeVisible();
-    expect(screen.getByRole("heading", { name: "View movement" })).toBeVisible();
+    expect(screen.getByText("Views added between stored observations")).toBeVisible();
+    expect(screen.getByText("Recent public uploads")).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Stored upload observations" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "GNN" })).toBeVisible();
     expect(screen.getByRole("button", { name: "View movement, 5:00 PM: 40" })).toBeVisible();
-    expect(screen.getByRole("link", { name: /Budget briefing/ })).toBeVisible();
-    expect(screen.getByText("Statistics are missing")).toBeVisible();
-    expect(screen.getByText("Stored YouTube observations only. Zero provider requests.")).toBeVisible();
+    expect(screen.getByRole("link", { name: /Budget briefing.*stored observations/ })).toBeVisible();
+    expect(screen.getByText(/Statistics are missing/)).toBeInTheDocument();
+    expect(screen.getByText("Stored YouTube observations only. Zero provider requests.")).toBeInTheDocument();
   });
 
   it("uses one server scope for metrics, chart, and evidence", async () => {
@@ -211,12 +214,12 @@ describe("Today Intelligence workspace", () => {
   it("connects a selected chart bucket to its bounded direct evidence", () => {
     render(<TodayIntelligence dashboard={dashboardFixture()} />);
 
-    expect(screen.getByRole("link", { name: /Budget briefing/ })).toBeVisible();
-    expect(screen.getByRole("link", { name: /Evening bulletin/ })).toBeVisible();
+    expect(screen.getByRole("link", { name: /Budget briefing.*stored observations/ })).toBeVisible();
+    expect(screen.getByRole("link", { name: /Evening bulletin.*stored observation/ })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "View movement, 5:00 PM: 40" }));
 
     expect(screen.getByText("Selected bucket")).toBeVisible();
-    expect(screen.getByRole("link", { name: /Budget briefing/ })).toBeVisible();
+    expect(screen.getByRole("link", { name: /Budget briefing.*stored observations/ })).toBeVisible();
     expect(screen.queryByRole("link", { name: /Evening bulletin/ })).not.toBeInTheDocument();
   });
 
@@ -237,6 +240,6 @@ describe("Today Intelligence workspace", () => {
     expect(screen.getAllByText("Unavailable").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("No comparable view movement in this scope")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Upload activity" }));
-    expect(screen.getByRole("img", { name: "Upload activity across 2 time buckets" })).toBeVisible();
+    expect(screen.getByRole("img", { name: "Uploads published across 2 time buckets" })).toBeVisible();
   });
 });

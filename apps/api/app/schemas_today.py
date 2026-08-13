@@ -7,7 +7,7 @@ from pydantic import Field
 
 from app.schemas import StrictModel
 
-TodayWindowKey = Literal["6h", "24h", "48h", "7d"]
+TodayWindowKey = Literal["6h", "12h", "24h", "48h", "7d"]
 TodayFreshnessFilter = Literal["all", "fresh", "attention"]
 
 

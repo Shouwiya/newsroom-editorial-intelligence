@@ -17,7 +17,7 @@ function first(value: string | string[] | undefined): string | undefined {
 }
 
 function windowKey(value: string | undefined): TodayWindowKey {
-  return value === "6h" || value === "48h" || value === "7d" ? value : "24h";
+  return value === "6h" || value === "12h" || value === "24h" || value === "48h" || value === "7d" ? value : "12h";
 }
 
 function freshness(value: string | undefined): TodayFreshnessFilter {

@@ -234,3 +234,17 @@ def test_today_v2_channel_filter_fails_closed_across_tenants(harness: AppHarness
     assert own.json()["summary"]["uploads_observed"] == 3
     assert foreign.status_code == 404
     assert foreign.json()["detail"] == "The selected monitored channel was not found."
+
+
+def test_today_v2_supports_shift_friendly_twelve_hour_window(harness: AppHarness) -> None:
+    now = datetime.now(UTC).replace(microsecond=0)
+    _seed_dashboard(harness, now=now, video_count=2)
+    login(harness.client, "today-v2@example.com")
+
+    response = harness.client.get("/api/dashboard/today-v2", params={"window": "12h"})
+
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["scope"]["window"]["key"] == "12h"
+    assert payload["scope"]["window"]["label"] == "Last 12 hours"
+    assert len(payload["chart"]["buckets"]) == 12

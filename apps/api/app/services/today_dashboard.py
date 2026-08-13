@@ -17,14 +17,15 @@ from app.services.collection_freshness import collection_freshness_summary
 from app.services.scheduler import automatic_refresh_enabled
 
 TODAY_EVIDENCE_SAMPLE_LIMIT = 50
-WINDOW_HOURS: dict[TodayWindowKey, int] = {"6h": 6, "24h": 24, "48h": 48, "7d": 168}
+WINDOW_HOURS: dict[TodayWindowKey, int] = {"6h": 6, "12h": 12, "24h": 24, "48h": 48, "7d": 168}
 WINDOW_LABELS: dict[TodayWindowKey, str] = {
     "6h": "Last 6 hours",
+    "12h": "Last 12 hours",
     "24h": "Last 24 hours",
     "48h": "Last 48 hours",
     "7d": "Last 7 days",
 }
-BUCKET_COUNTS: dict[TodayWindowKey, int] = {"6h": 12, "24h": 12, "48h": 12, "7d": 14}
+BUCKET_COUNTS: dict[TodayWindowKey, int] = {"6h": 12, "12h": 12, "24h": 12, "48h": 12, "7d": 14}
 
 
 class TodayScopeNotFoundError(ValueError):

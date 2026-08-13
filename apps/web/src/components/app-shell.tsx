@@ -2,34 +2,25 @@
 
 import {
   Activity,
-  Bell,
-  BookOpenCheck,
-  ChevronRight,
-  CircleDollarSign,
-  ClipboardList,
+  CircleAlert,
   FileText,
   Gauge,
   LayoutDashboard,
-  ListChecks,
   LockKeyhole,
   Menu,
-  Newspaper,
-  Radar,
+  Moon,
   Search,
   Settings,
-  ShieldCheck,
+  Sun,
+  Library,
+  UserRoundCog,
+  Users,
   Video,
   X
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode
-} from "react";
-import { ThemeControl } from "@/components/theme-control";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { isDemoBuild } from "@/lib/api";
 import { tenantBrandIdentity } from "@/lib/tenant-branding";
 import type { UserRole } from "@/lib/types";
@@ -44,86 +35,121 @@ interface NavItem {
   icon: typeof LayoutDashboard;
   exact?: boolean;
   roles?: UserRole[];
-  derived?: boolean;
 }
 
 const navigation: Array<{ label: string; items: NavItem[] }> = [
   {
-    label: "Newsroom",
-    items: [
-      { href: "/", label: "Today", icon: LayoutDashboard, exact: true },
-      { href: "/competitors", label: "Competitors", icon: Newspaper },
-      { href: "/videos", label: "Videos", icon: Video },
-      { href: "/topics", label: "Topics", icon: Radar, derived: true },
-      { href: "/reports", label: "Reports", icon: FileText },
-      { href: "/actions", label: "Actions", icon: ClipboardList, derived: true }
-    ]
+    label: "Overview",
+    items: [{ href: "/", label: "Today", icon: LayoutDashboard, exact: true }]
   },
   {
-    label: "Advanced",
+    label: "Content",
     items: [
-      { href: "/recommendations", label: "Recommendations", icon: ListChecks, derived: true },
-      { href: "/alerts", label: "Alerts", icon: Bell, derived: true }
-    ]
-  },
-  {
-    label: "Administration",
-    items: [
+      { href: "/competitors", label: "Competitors", icon: Users },
+      { href: "/videos", label: "Video Explorer", icon: Video },
       {
         href: "/programs",
-        label: "Program registry",
-        icon: BookOpenCheck,
-        roles: [
-          "viewer",
-          "analyst",
-          "editor",
-          "executive",
-          "administrator",
-          "platform_admin"
-        ]
-      },
-      {
-        href: "/reviews",
-        label: "Review queue",
-        icon: ListChecks,
-        derived: true,
-        roles: ["editor", "administrator", "platform_admin"]
-      },
+        label: "Programs",
+        icon: Library,
+        roles: ["viewer", "analyst", "editor", "executive", "administrator", "platform_admin"]
+      }
+    ]
+  },
+  {
+    label: "Reporting",
+    items: [{ href: "/reports", label: "Reports", icon: FileText }]
+  },
+  {
+    label: "Operations",
+    items: [
       {
         href: "/system/health",
-        label: "System health",
+        label: "Collection Health",
         icon: Activity,
         roles: ["administrator", "platform_admin"]
       },
       {
-        href: "/settings/compliance",
-        label: "Compliance",
-        icon: ShieldCheck,
-        roles: ["administrator", "platform_admin"]
-      },
-      {
-        href: "/onboarding",
-        label: "Setup guide",
-        icon: BookOpenCheck,
+        href: "/data-quality",
+        label: "Data Quality",
+        icon: CircleAlert,
         roles: ["administrator", "platform_admin"]
       }
     ]
   },
   {
-    label: "Platform",
+    label: "Organization",
     items: [
-      {
-        href: "/system/cost",
-        label: "Cost control",
-        icon: CircleDollarSign,
-        roles: ["platform_admin"]
-      }
+      { href: "/team", label: "Team", icon: UserRoundCog },
+      { href: "/settings", label: "Organization Settings", icon: Settings }
     ]
   }
 ];
 
 function isCurrent(pathname: string, item: NavItem): boolean {
   return item.exact ? pathname === item.href : pathname.startsWith(item.href);
+}
+
+function resolveInitialTheme(): "dark" | "light" {
+  if (typeof document === "undefined") return "dark";
+  const explicit = document.documentElement.dataset.theme;
+  if (explicit === "dark" || explicit === "light") return explicit;
+  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function ShellYouTubeMark() {
+  return (
+    <svg
+      viewBox="0 0 24 18"
+      width="14"
+      height="11"
+      focusable="false"
+      aria-hidden="true"
+      style={{ display: "block", flex: "0 0 14px" }}
+    >
+      <rect x="0" y="0" width="24" height="18" rx="4" fill="#ff0033" />
+      <path d="M10 5.25 16 9l-6 3.75Z" fill="#ffffff" />
+    </svg>
+  );
+}
+
+
+function channelAvatarFromPayload(payload: unknown, preferredName: string): string | null {
+  const root = payload && typeof payload === "object" ? payload as Record<string, unknown> : null;
+  const items = Array.isArray(payload)
+    ? payload
+    : root && Array.isArray(root.items)
+      ? root.items
+      : root && Array.isArray(root.data)
+        ? root.data
+        : [];
+  const preferred = preferredName.toLocaleLowerCase();
+  const normalizedPreferred = preferred.replace(/[^a-z0-9]/g, "");
+
+  const channels = items.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const channel = item as Record<string, unknown>;
+    const name = typeof channel.name === "string"
+      ? channel.name
+      : typeof channel.channel_name === "string"
+        ? channel.channel_name
+        : "";
+    const handle = typeof channel.handle === "string" ? channel.handle : "";
+    const thumbnail = typeof channel.thumbnail_url === "string" ? channel.thumbnail_url : "";
+    return thumbnail ? [{ name, handle, thumbnail }] : [];
+  });
+
+  const exact = channels.find((channel) => {
+    const name = channel.name.toLocaleLowerCase();
+    return preferred.includes(name) || name.includes(preferred);
+  });
+  if (exact) return exact.thumbnail;
+
+  const tokenMatch = channels.find((channel) => {
+    const key = `${channel.name}${channel.handle}`.toLocaleLowerCase().replace(/[^a-z0-9]/g, "");
+    if (preferred.includes("gnn") && key.includes("gnn")) return true;
+    return normalizedPreferred.includes(key) || key.includes(normalizedPreferred);
+  });
+  return tokenMatch?.thumbnail ?? null;
 }
 
 export function AppShell({
@@ -142,36 +168,29 @@ export function AppShell({
   derivedAnalyticsEnabled?: boolean;
 }) {
   const pathname = usePathname();
-  const tenant = tenantBrandIdentity({
-    organizationName,
-    brandingName
-  });
+  const tenant = tenantBrandIdentity({ organizationName, brandingName });
   const [openPathname, setOpenPathname] = useState<string | null>(null);
   const open = openPathname === pathname;
   const [mobileNavigation, setMobileNavigation] = useState(false);
+  const [theme, setTheme] = useState<"dark" | "light">(() => resolveInitialTheme());
+  const [channelAvatarUrl, setChannelAvatarUrl] = useState<string | null>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const navigationRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    const query = window.matchMedia?.("(max-width: 64rem)");
-    if (!query) {
-      return;
-    }
-
+    const query = window.matchMedia?.("(max-width: 56.25rem)");
+    if (!query) return;
     const syncNavigationMode = () => {
       setMobileNavigation(query.matches);
       if (!query.matches) setOpenPathname(null);
     };
-
     syncNavigationMode();
     query.addEventListener("change", syncNavigationMode);
     return () => query.removeEventListener("change", syncNavigationMode);
   }, []);
 
-
   useEffect(() => {
     if (!mobileNavigation || !open) return;
-
     const navigationElement = navigationRef.current;
     const focusableElements = Array.from(
       navigationElement?.querySelectorAll<HTMLElement>(
@@ -182,8 +201,8 @@ export function AppShell({
     const lastFocusable = focusableElements.at(-1);
     const previousOverflow = document.body.style.overflow;
     const focusTimer = window.setTimeout(() => firstFocusable?.focus(), 0);
-
     document.body.style.overflow = "hidden";
+
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -192,11 +211,9 @@ export function AppShell({
         return;
       }
       if (event.key !== "Tab" || !firstFocusable || !lastFocusable) return;
-
       if (
         event.shiftKey &&
-        (document.activeElement === firstFocusable ||
-          !navigationElement?.contains(document.activeElement))
+        (document.activeElement === firstFocusable || !navigationElement?.contains(document.activeElement))
       ) {
         event.preventDefault();
         lastFocusable.focus();
@@ -214,6 +231,25 @@ export function AppShell({
     };
   }, [mobileNavigation, open]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    const base = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").replace(/\/+$/, "");
+    const preferredName = `${brandingName ?? ""} ${organizationName ?? ""}`.trim() || "GNN";
+
+    void fetch(`${base}/channels?kind=owned&limit=25`, { credentials: "include", signal: controller.signal })
+      .then(async (response) => response.ok ? response.json() as Promise<unknown> : null)
+      .then((payload) => {
+        const logo = channelAvatarFromPayload(payload, preferredName);
+        if (logo) setChannelAvatarUrl(logo);
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        // Keep initials when no owned-channel image is available.
+      });
+
+    return () => controller.abort();
+  }, [brandingName, organizationName]);
+
   const publicPath = [
     "/login",
     "/privacy",
@@ -222,6 +258,7 @@ export function AppShell({
     "/legal/privacy",
     "/legal/terms"
   ].includes(pathname);
+
   if (publicPath) {
     return (
       <div className="auth-shell">
@@ -236,194 +273,190 @@ export function AppShell({
     );
   }
 
-  return (
-    <div className="app-shell">
-      {isDemoBuild ? (
-        <div className="demo-ribbon" role="status">
-          <span className="demo-ribbon__label">Synthetic demo</span>
-          <span>Not connected to live YouTube data. Exports remain marked as demo.</span>
-        </div>
-      ) : null}
+  const closeNavigation = () => setOpenPathname(null);
+  const topbarName = tenant.organizationName;
+  const accountName = tenant.displayName;
+  const orgMark = (brandingName || accountName || topbarName || "GNN").replace(/[^A-Za-z0-9]/g, "").slice(0, 3).toUpperCase() || "GNN";
 
-      <header className="mobile-header">
-        <button
-          ref={menuButtonRef}
-          className="icon-button"
-          type="button"
-          aria-label={open ? "Close navigation" : "Open navigation"}
-          aria-expanded={open}
-          aria-controls="primary-navigation"
-          onClick={() =>
-            setOpenPathname((value) => (value === pathname ? null : pathname))
-          }
-        >
-          {open ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
-        </button>
-        <Link className="mobile-brand" href="/" onClick={() => setOpenPathname(null)}>
-          <span className="brand-mark" aria-hidden="true">NEI</span>
-          <span>Newsroom Editorial Intelligence</span>
-        </Link>
-      </header>
-
-      {open && mobileNavigation ? (
-        <button
-          className="nav-scrim"
-          type="button"
-          aria-label="Close navigation"
-          onClick={() => {
-            setOpenPathname(null);
-            window.setTimeout(() => menuButtonRef.current?.focus(), 0);
-          }}
-        />
-      ) : null}
-
-      <aside
-        ref={navigationRef}
-        className={`side-rail${open ? " side-rail--open" : ""}`}
-        id="primary-navigation"
-        aria-label="Primary"
-        aria-hidden={mobileNavigation && !open ? true : undefined}
-        aria-modal={mobileNavigation && open ? true : undefined}
-        role={mobileNavigation && open ? "dialog" : undefined}
-        inert={mobileNavigation && !open}
-      >
-        <Link className="brand" href="/" onClick={() => setOpenPathname(null)}>
-          <span className="brand-mark" aria-hidden="true">NEI</span>
-          <span className="brand-copy">
-            <strong>Editorial Intelligence</strong>
-            <small>Newsroom decision system</small>
-          </span>
-        </Link>
-
-        <nav className="side-nav">
-          {navigation.map((group) => {
-            const visibleItems = group.items.filter(
-              (item) =>
-                (!item.derived || derivedAnalyticsEnabled) &&
-                (!item.roles || (role ? item.roles.includes(role as UserRole) : false))
-            );
-            if (!visibleItems.length) return null;
-            return (
-            <div className="nav-group" key={group.label}>
-              <p className="nav-group__label">{group.label}</p>
-              {visibleItems.map((item) => {
-                const Icon = item.icon;
-                const current = isCurrent(pathname, item);
-                return (
-                  <Link
-                    className={`nav-link${current ? " nav-link--current" : ""}`}
-                    href={item.href}
-                    aria-current={current ? "page" : undefined}
-                    key={item.href}
-                    onClick={() => setOpenPathname(null)}
-                  >
-                    <Icon aria-hidden="true" />
-                    <span>{item.label}</span>
-                    {current ? <ChevronRight className="nav-link__arrow" aria-hidden="true" /> : null}
-                  </Link>
-                );
-              })}
-            </div>
-            );
-          })}
-        </nav>
-
-        <div className="rail-footer">
-          <Link
-            className={`nav-link${pathname === "/settings" ? " nav-link--current" : ""}`}
-            href="/settings"
-            aria-current={pathname === "/settings" ? "page" : undefined}
-            onClick={() => setOpenPathname(null)}
-          >
-            <Settings aria-hidden="true" />
-            <span>Account settings</span>
-          </Link>
-          <nav className="rail-legal-links" aria-label="Legal and privacy">
-            <Link href="/privacy">Privacy</Link>
-            <Link href="/terms">Terms</Link>
-            <Link href="/data-deletion">Data deletion</Link>
-          </nav>
-          <SignOutButton />
-        </div>
-      </aside>
-
-      <div className="workspace">
-        <div className="context-bar">
-          <div className="context-bar__scope">
-            <span className="context-label">Workspace</span>
-            <strong>{tenant.displayName}</strong>
-            {tenant.displayName !== tenant.organizationName ? (
-              <span className="context-sublabel">{tenant.organizationName}</span>
-            ) : null}
-          </div>
-          <div className="context-bar__items">
-            <span className="context-item">
-              <span className="context-label">Timezone</span>
-              <strong>{timezone ?? "Workspace default"}</strong>
-            </span>
-            <Link className="context-search" href="/videos">
-              <Search aria-hidden="true" />
-              <span>Search intelligence</span>
-              <kbd>/</kbd>
-            </Link>
-            <ThemeControl />
-            {derivedAnalyticsEnabled ? (
-              <Link className="icon-button" href="/alerts" aria-label="Open alerts">
-                <Bell aria-hidden="true" />
-              </Link>
-            ) : null}
-            <Link
-              className="avatar-link"
-              href="/settings"
-              aria-label={`Open ${tenant.displayName} account and organization settings`}
-              title={tenant.displayName}
-            >
-              {tenant.initials}
-            </Link>
-          </div>
-        </div>
-        <main className="page-content" id="main-content">
-          {children}
-          {pathnameHasYouTubeApiPresence(pathname) ? <YouTubeAttribution /> : null}
-        </main>
-      </div>
-    </div>
-  );
-}
-
-function SignOutButton() {
-  const [pending, setPending] = useState(false);
-
-  async function signOut() {
-    setPending(true);
-    const csrfToken = document.cookie
-      .split("; ")
-      .find((cookie) => cookie.startsWith("gnn_csrf_token="))
-      ?.split("=")
-      .slice(1)
-      .join("=");
-    const base = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").replace(/\/+$/, "");
+  function toggleTheme() {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    document.documentElement.dataset.theme = next;
     try {
-      await fetch(`${base}/auth/logout`, {
-        method: "POST",
-        credentials: "include",
-        headers: csrfToken ? { "x-csrf-token": decodeURIComponent(csrfToken) } : {}
-      });
-    } finally {
-      window.location.assign("/login");
+      window.localStorage.setItem("nei-theme", next);
+    } catch {
+      // Theme persistence is best effort; the visible toggle still works.
     }
   }
 
   return (
-    <button
-      className="nav-link nav-link--button"
-      type="button"
-      disabled={pending}
-      onClick={signOut}
+    <div
+      id="nei-newsroom-canvas"
+      className={open && mobileNavigation ? "is-nav-open" : undefined}
+      data-theme={theme}
+      data-craft="final"
+      data-refinement="editorial"
+      data-variant="analytical"
+      data-color-system="graphite-slate"
+      data-view={pathname === "/" ? "today" : "application"}
+      data-chart="movement"
+      data-sample-state="normal"
+      data-prototype="version-c"
+      data-derived-analytics={derivedAnalyticsEnabled ? "enabled" : "locked"}
+      data-timezone={timezone ?? undefined}
     >
-      <LockKeyhole aria-hidden="true" />
-      <span>{pending ? "Signing out…" : "Sign out"}</span>
-    </button>
+      <div className="nei-app">
+        <header className="nei-topbar">
+          <Link className="nei-product" href="/" onClick={closeNavigation} aria-label="Editorial Intelligence Newsroom decision system">
+            <span className="nei-product-mark" aria-hidden="true">NEI</span>
+            <span className="nei-product-copy">
+              <b>Editorial Intelligence</b>
+              <span>Newsroom decision system</span>
+            </span>
+          </Link>
+
+          <div className="nei-contextbar">
+            <button
+              ref={menuButtonRef}
+              className="nei-menu-toggle"
+              type="button"
+              aria-label={open ? "Close navigation" : "Open navigation"}
+              aria-expanded={open}
+              aria-controls="primary-navigation"
+              onClick={() => setOpenPathname((value) => (value === pathname ? null : pathname))}
+            >
+              {open ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
+            </button>
+
+            <div className="nei-org-context">
+              <div className="nei-org-logo" role="img" aria-label={`${topbarName} organization mark`}>{orgMark}</div>
+              <div>
+                <span className="nei-eyebrow">Organization</span>
+                <b>{topbarName}</b>
+              </div>
+            </div>
+
+            <div className="nei-context-spacer" />
+
+            <Link className="nei-command-search" href="/videos" aria-label="Search newsroom">
+              <Search aria-hidden="true" />
+              <span>Search newsroom</span>
+              <kbd>⌘ K</kbd>
+            </Link>
+
+            <span className="nei-sample-state">{isDemoBuild ? "Sample data" : "Live data"}</span>
+
+            <button
+              className="nei-theme-toggle"
+              type="button"
+              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              aria-pressed={theme === "dark"}
+              onClick={toggleTheme}
+            >
+              {theme === "dark" ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+              <span>{theme === "dark" ? "Light mode" : "Dark mode"}</span>
+            </button>
+
+            <Link
+              className="nei-avatar"
+              href="/settings"
+              aria-label={`Open ${accountName} account and organization settings`}
+              title={accountName}
+            >
+              {channelAvatarUrl ? (
+                <img
+                  src={channelAvatarUrl}
+                  alt=""
+                  width={28}
+                  height={28}
+                  loading="eager"
+                  referrerPolicy="no-referrer"
+                  style={{
+                    width: 28,
+                    height: 28,
+                    minWidth: 28,
+                    minHeight: 28,
+                    maxWidth: 28,
+                    maxHeight: 28,
+                    display: "block",
+                    borderRadius: "50%",
+                    objectFit: "cover",
+                    objectPosition: "center"
+                  }}
+                />
+              ) : (
+                tenant.initials
+              )}
+            </Link>
+          </div>
+        </header>
+
+        <div className="nei-body">
+          {open && mobileNavigation ? (
+            <button
+              className="nei-nav-scrim"
+              type="button"
+              aria-label="Close navigation"
+              onClick={() => {
+                closeNavigation();
+                window.setTimeout(() => menuButtonRef.current?.focus(), 0);
+              }}
+            />
+          ) : null}
+
+          <aside
+            ref={navigationRef}
+            className="nei-sidebar"
+            id="primary-navigation"
+            aria-label="Primary"
+            aria-hidden={mobileNavigation && !open ? true : undefined}
+            aria-modal={mobileNavigation && open ? true : undefined}
+            role={mobileNavigation && open ? "dialog" : undefined}
+            inert={mobileNavigation && !open}
+          >
+            {navigation.map((group) => {
+              const visibleItems = group.items.filter(
+                (item) => !item.roles || (role ? item.roles.includes(role as UserRole) : false)
+              );
+              if (!visibleItems.length) return null;
+              return (
+                <div className="nei-nav-group" key={group.label}>
+                  <div className="nei-nav-label">{group.label}</div>
+                  {visibleItems.map((item) => {
+                    const Icon = item.icon;
+                    const current = isCurrent(pathname, item);
+                    return (
+                      <Link
+                        className={`nei-nav-item${current ? " is-active" : ""}`}
+                        href={item.href}
+                        aria-current={current ? "page" : undefined}
+                        key={item.href}
+                        onClick={closeNavigation}
+                      >
+                        <Icon aria-hidden="true" />
+                        <span>{item.label}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              );
+            })}
+
+            <div className="nei-sidebar-foot">
+              <div className="nei-service-state"><ShellYouTubeMark /><span>YouTube public data</span></div>
+              <p><LockKeyhole aria-hidden="true" /> Advanced Intelligence remains locked until external approval.</p>
+            </div>
+          </aside>
+
+          <main className="nei-main" id="main-content">
+            <div className={pathname === "/" ? undefined : "page-content"}>{children}</div>
+            {pathnameHasYouTubeApiPresence(pathname) ? (
+              <div className="nei-youtube-attribution"><YouTubeAttribution /></div>
+            ) : null}
+          </main>
+        </div>
+      </div>
+    </div>
   );
 }
 

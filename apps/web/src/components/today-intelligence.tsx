@@ -1,26 +1,21 @@
 "use client";
 
 import {
-  AlertTriangle,
+  Activity,
+  Archive,
   BarChart3,
-  CalendarRange,
-  CheckCircle2,
+  Download,
+  Ellipsis,
   ExternalLink,
-  Filter,
-  LineChart,
-  RotateCcw
+  FileChartColumn,
+  Info,
+  LockKeyhole,
+  Send,
+  Settings2,
+  SlidersHorizontal
 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import {
-  DataScope,
-  EmptyState,
-  PageHeader,
-  StateTag,
-  TableFrame,
-  Thumbnail,
-  Timestamp
-} from "@/components/ui";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { formatCompactNumber, formatNumber } from "@/lib/format";
 import type {
   TodayChartBucketV2,
@@ -29,9 +24,33 @@ import type {
 } from "@/lib/types";
 
 type ChartMode = "movement" | "uploads";
+type EvidenceDensity = "comfortable" | "compact";
 
-function metricValue(value: number | null, suffix = ""): string {
-  return value === null ? "Unavailable" : `${formatCompactNumber(value)}${suffix}`;
+type TimelineEvent = {
+  id: string;
+  at: string;
+  title: string;
+  meta: string;
+  kind: "upload" | "observation" | "refresh";
+};
+
+type SeriesDefinition = {
+  id: string;
+  name: string;
+  index: number;
+  dashboard: TodayDashboardV2 | null;
+};
+
+const SERIES_CLASSES = ["gnn", "geo", "ary", "samaa", "dunya"] as const;
+
+function metricValue(value: number | null): string {
+  return value === null ? "Unavailable" : formatCompactNumber(value);
+}
+
+function signedMetricValue(value: number | null): string {
+  if (value === null) return "Unavailable";
+  const compact = formatCompactNumber(Math.abs(value));
+  return value > 0 ? `+${compact}` : value < 0 ? `-${compact}` : compact;
 }
 
 function coverageValue(value: number | null): string {
@@ -40,44 +59,199 @@ function coverageValue(value: number | null): string {
     : `${new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format(value)}%`;
 }
 
-function TodayScopeControls({ dashboard }: { dashboard: TodayDashboardV2 }) {
+function formatBriefingDate(value: string, timezone: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      timeZone: timezone
+    }).format(new Date(value)).replace(/,/g, "");
+  } catch {
+    return "Today";
+  }
+}
+
+function formatClock(value: string, timezone: string): string {
+  try {
+    return new Intl.DateTimeFormat("en", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+      timeZone: timezone
+    }).format(new Date(value));
+  } catch {
+    return "--:--";
+  }
+}
+
+function formatChartTime(value: string, timezone: string, longWindow: boolean): string {
+  try {
+    if (longWindow) {
+      return new Intl.DateTimeFormat("en", {
+        day: "2-digit",
+        month: "short",
+        timeZone: timezone
+      }).format(new Date(value));
+    }
+    return new Intl.DateTimeFormat("en", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+      timeZone: timezone
+    }).format(new Date(value));
+  } catch {
+    return value;
+  }
+}
+
+function sourceLabel(dashboard: TodayDashboardV2): string {
+  return dashboard.data_mode === "demo" ? "Synthetic demo data" : "YouTube public data";
+}
+
+function TodayYouTubeMark() {
   return (
-    <form className="today-scope" action="/" method="get" aria-label="Today scope controls">
-      <label className="select-field">
-        <span>Reporting window</span>
-        <select name="window" defaultValue={dashboard.scope.window.key}>
+    <svg
+      viewBox="0 0 24 18"
+      width="16"
+      height="12"
+      focusable="false"
+      aria-hidden="true"
+      style={{ display: "block", flex: "0 0 16px" }}
+    >
+      <rect x="0" y="0" width="24" height="18" rx="4" fill="#ff0033" />
+      <path d="M10 5.25 16 9l-6 3.75Z" fill="#ffffff" />
+    </svg>
+  );
+}
+
+
+type ChannelLogoRecord = {
+  id: string;
+  name: string;
+  thumbnailUrl: string;
+};
+
+function channelRecords(payload: unknown): ChannelLogoRecord[] {
+  const root = payload && typeof payload === "object" ? payload as Record<string, unknown> : null;
+  const candidates = Array.isArray(payload)
+    ? payload
+    : root && Array.isArray(root.items)
+      ? root.items
+      : root && Array.isArray(root.data)
+        ? root.data
+        : [];
+
+  return candidates.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const channel = item as Record<string, unknown>;
+    const rawId = channel.id ?? channel.channel_id;
+    const id = typeof rawId === "string" || typeof rawId === "number" ? String(rawId) : "";
+    const name = typeof channel.name === "string"
+      ? channel.name
+      : typeof channel.channel_name === "string"
+        ? channel.channel_name
+        : "";
+    const thumbnailUrl = typeof channel.thumbnail_url === "string" ? channel.thumbnail_url : "";
+    return id && name && thumbnailUrl ? [{ id, name, thumbnailUrl }] : [];
+  });
+}
+
+function channelLogoKey(value: string): string {
+  return value.trim().toLocaleLowerCase();
+}
+
+function useChannelLogos() {
+  const [logos, setLogos] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const base = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").replace(/\/+$/, "");
+
+    void Promise.allSettled([
+      fetch(`${base}/channels?kind=owned&limit=100`, { credentials: "include", signal: controller.signal }),
+      fetch(`${base}/channels?kind=competitor&limit=100`, { credentials: "include", signal: controller.signal })
+    ])
+      .then(async (responses) => {
+        const payloads = await Promise.all(
+          responses.map(async (result) => {
+            if (result.status !== "fulfilled" || !result.value.ok) return null;
+            return result.value.json() as Promise<unknown>;
+          })
+        );
+        return payloads.flatMap(channelRecords);
+      })
+      .then((channels) => {
+        if (!channels.length) return;
+        const next: Record<string, string> = {};
+        channels.forEach((channel) => {
+          next[channel.id] = channel.thumbnailUrl;
+          next[channelLogoKey(channel.name)] = channel.thumbnailUrl;
+        });
+        setLogos(next);
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        // Channel art is visual enrichment only; text identity remains the fallback.
+      });
+
+    return () => controller.abort();
+  }, []);
+
+  return logos;
+}
+
+function timezoneLabel(dashboard: TodayDashboardV2): string {
+  return dashboard.scope.window.timezone === "Asia/Karachi" ? "PKT" : dashboard.scope.window.timezone;
+}
+
+function TodayScopeControls({ dashboard }: { dashboard: TodayDashboardV2 }) {
+  const autoSubmit = (event: ChangeEvent<HTMLSelectElement>) => {
+    event.currentTarget.form?.requestSubmit();
+  };
+
+  return (
+    <form className="nei-filterbar" action="/" method="get" aria-label="Today scope controls">
+      <div className="nei-filter">
+        <label htmlFor="nei-time-range">Time range</label>
+        <select id="nei-time-range" name="window" defaultValue={dashboard.scope.window.key} onChange={autoSubmit}>
           <option value="6h">Last 6 hours</option>
+          <option value="12h">Last 12 hours</option>
           <option value="24h">Last 24 hours</option>
           <option value="48h">Last 48 hours</option>
           <option value="7d">Last 7 days</option>
         </select>
-      </label>
-      <label className="select-field">
-        <span>Channel scope</span>
-        <select name="channel" defaultValue={dashboard.scope.channel_id ?? ""}>
-          <option value="">All active monitored channels</option>
-          {dashboard.scope.channel_options.map((channel) => (
-            <option key={channel.id} value={channel.id}>
-              {channel.name}
-            </option>
-          ))}
+      </div>
+
+      <div className="nei-filter is-wide">
+        <label htmlFor="nei-entity-scope">Entity scope</label>
+        <select id="nei-entity-scope" name="channel" defaultValue={dashboard.scope.channel_id ?? ""} onChange={autoSubmit}>
+          <option value="">All monitored channels</option>
+          {[...dashboard.scope.channel_options]
+            .sort((left, right) => networkSortRank(left.name) - networkSortRank(right.name))
+            .map((channel) => (
+              <option key={channel.id} value={channel.id}>{channel.name}</option>
+            ))}
         </select>
-      </label>
-      <label className="select-field">
-        <span>Collection freshness</span>
-        <select name="freshness" defaultValue={dashboard.scope.freshness}>
-          <option value="all">All freshness states</option>
-          <option value="fresh">Current only</option>
+      </div>
+
+      <div className="nei-filter">
+        <label>Source</label>
+        <div className="nei-source-readout"><TodayYouTubeMark />{sourceLabel(dashboard)}</div>
+      </div>
+
+      <div className="nei-filter">
+        <label htmlFor="nei-freshness-filter">Freshness</label>
+        <select id="nei-freshness-filter" name="freshness" defaultValue={dashboard.scope.freshness} onChange={autoSubmit}>
+          <option value="all">All evidence</option>
+          <option value="fresh">Fresh only</option>
           <option value="attention">Needs attention</option>
         </select>
-      </label>
-      <div className="today-scope__actions">
-        <button className="button" type="submit">
-          <Filter aria-hidden="true" /> Apply scope
-        </button>
-        <Link className="button button--quiet" href="/">
-          <RotateCcw aria-hidden="true" /> Reset
-        </Link>
+      </div>
+
+      <div className="nei-scope-note">
+        <span data-scope-text>{dashboard.scope.window.key} · {dashboard.scope.channel_id ? "Selected channel" : "All monitored channels"}</span>
+        <br />Inherited by every chart and table below
       </div>
     </form>
   );
@@ -85,353 +259,810 @@ function TodayScopeControls({ dashboard }: { dashboard: TodayDashboardV2 }) {
 
 function TodayMetricStrip({ dashboard }: { dashboard: TodayDashboardV2 }) {
   const summary = dashboard.summary;
-  const collectionValue = summary.channels_included
-    ? `${summary.fresh_channels}/${summary.channels_included}`
-    : "Unavailable";
+  const collectionValue = summary.channels_included ? `${summary.fresh_channels} / ${summary.channels_included}` : "Unavailable";
   return (
-    <section className="today-metrics" aria-label="Reporting window summary">
-      <article>
-        <span>Uploads observed</span>
-        <strong>{formatNumber(summary.uploads_observed)}</strong>
-        <small>Complete stored count in scope</small>
-      </article>
-      <article>
-        <span>Views added</span>
-        <strong>{metricValue(summary.views_added)}</strong>
-        <small>
-          {summary.views_added === null
-            ? "Requires two valid observations"
-            : `${formatNumber(summary.videos_with_comparable_observations)} uploads measured`}
-        </small>
-      </article>
-      <article>
-        <span>Observation coverage</span>
-        <strong>{coverageValue(summary.observation_coverage_percent)}</strong>
-        <small>Uploads with comparable view evidence</small>
-      </article>
-      <article>
-        <span>Channels current</span>
-        <strong>{collectionValue}</strong>
-        <small>
+    <div className="nei-metric-band" aria-label="Decision information">
+      <div className="nei-metric">
+        <span className="nei-metric-label">Uploads observed</span>
+        <span className="nei-metric-value">{formatNumber(summary.uploads_observed)}</span>
+        <span className="nei-metric-note">{formatNumber(summary.channels_included)} monitored public channel{summary.channels_included === 1 ? "" : "s"}</span>
+      </div>
+      <div className="nei-metric">
+        <span className="nei-metric-label">Views added · selected scope</span>
+        <span className="nei-metric-value">{signedMetricValue(summary.views_added)}</span>
+        <span className="nei-metric-note">Simple stored-snapshot difference</span>
+      </div>
+      <div className="nei-metric">
+        <span className="nei-metric-label">Observation coverage</span>
+        <span className="nei-metric-value">{coverageValue(summary.observation_coverage_percent)}</span>
+        <span className="nei-metric-note">{formatNumber(summary.videos_with_comparable_observations)} of {formatNumber(summary.uploads_observed)} comparable</span>
+      </div>
+      <div className="nei-metric">
+        <span className="nei-metric-label">Collection state</span>
+        <span className="nei-metric-value">{collectionValue}</span>
+        <span className={`nei-metric-note${summary.attention_channels ? " is-warning" : " is-good"}`}>
           {summary.attention_channels
-            ? `${summary.attention_channels} need attention`
-            : "Selected collection is current"}
-        </small>
-      </article>
-    </section>
-  );
-}
-
-function chartValue(bucket: TodayChartBucketV2, mode: ChartMode): number | null {
-  return mode === "movement" ? bucket.view_movement : bucket.upload_count;
-}
-
-function TodayObservationChart({
-  dashboard,
-  mode,
-  selectedBucketId,
-  onModeChange,
-  onSelectBucket
-}: {
-  dashboard: TodayDashboardV2;
-  mode: ChartMode;
-  selectedBucketId: string | null;
-  onModeChange: (mode: ChartMode) => void;
-  onSelectBucket: (bucket: TodayChartBucketV2) => void;
-}) {
-  const buckets = dashboard.chart.buckets;
-  const finite = buckets.flatMap((bucket) => {
-    const value = chartValue(bucket, mode);
-    return value === null || !Number.isFinite(value) ? [] : [value];
-  });
-  const width = 960;
-  const height = 300;
-  const padding = { left: 66, right: 22, top: 28, bottom: 52 };
-  const minimum = Math.min(0, ...finite);
-  const initialMaximum = Math.max(0, ...finite);
-  const maximum = initialMaximum === minimum ? minimum + 1 : initialMaximum;
-  const range = maximum - minimum;
-  const plotWidth = width - padding.left - padding.right;
-  const plotHeight = height - padding.top - padding.bottom;
-  const band = plotWidth / Math.max(1, buckets.length);
-  const barWidth = Math.max(8, band * 0.58);
-  const y = (value: number) => padding.top + ((maximum - value) / range) * plotHeight;
-  const zeroY = y(0);
-  const selected = buckets.find((bucket) => bucket.id === selectedBucketId) ?? null;
-  const title = mode === "movement" ? "View movement" : "Upload activity";
-
-  return (
-    <div className="today-chart-card">
-      <header className="today-chart-card__header">
-        <div>
-          <p className="eyebrow">Observation workspace</p>
-          <h2>{title}</h2>
-          <p>
-            {mode === "movement"
-              ? "Net differences between consecutive valid stored public view observations."
-              : "Complete stored upload count by publication bucket."}
-          </p>
-        </div>
-        <div className="segmented-control" aria-label="Chart measure">
-          <button
-            type="button"
-            aria-pressed={mode === "movement"}
-            onClick={() => onModeChange("movement")}
-          >
-            <LineChart aria-hidden="true" /> View movement
-          </button>
-          <button
-            type="button"
-            aria-pressed={mode === "uploads"}
-            onClick={() => onModeChange("uploads")}
-          >
-            <BarChart3 aria-hidden="true" /> Upload activity
-          </button>
-        </div>
-      </header>
-
-      {finite.length === 0 ? (
-        <div className="today-chart-empty" role="status">
-          <BarChart3 aria-hidden="true" />
-          <strong>No comparable view movement in this scope</strong>
-          <span>At least two valid stored view observations are required. No points were invented.</span>
-        </div>
-      ) : (
-        <div className="today-chart-scroll" tabIndex={0} role="region" aria-label={`${title} chart`}>
-          <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${title} across ${buckets.length} time buckets`}>
-            {[maximum, maximum - range / 2, minimum].map((value, index) => {
-              const lineY = y(value);
-              return (
-                <g key={`${value}-${index}`}>
-                  <line className="today-chart-gridline" x1={padding.left} x2={width - padding.right} y1={lineY} y2={lineY} />
-                  <text className="today-chart-axis" x={padding.left - 10} y={lineY + 4}>
-                    {formatCompactNumber(value)}
-                  </text>
-                </g>
-              );
-            })}
-            <line className="today-chart-zero" x1={padding.left} x2={width - padding.right} y1={zeroY} y2={zeroY} />
-            {buckets.map((bucket, index) => {
-              const value = chartValue(bucket, mode);
-              const x = padding.left + index * band + (band - barWidth) / 2;
-              const bucketY = value === null ? zeroY : y(value);
-              const rectY = Math.min(bucketY, zeroY);
-              const rectHeight = value === null ? 0 : Math.max(2, Math.abs(zeroY - bucketY));
-              const selectedClass = selectedBucketId === bucket.id ? " today-chart-bar--selected" : "";
-              const correctionClass = (value ?? 0) < 0 ? " today-chart-bar--correction" : "";
-              const accessibleValue = value === null ? "unavailable" : formatNumber(value);
-              return (
-                <g
-                  className="today-chart-bucket"
-                  key={bucket.id}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`${title}, ${bucket.label}: ${accessibleValue}`}
-                  aria-pressed={selectedBucketId === bucket.id}
-                  onClick={() => onSelectBucket(bucket)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      onSelectBucket(bucket);
-                    }
-                  }}
-                >
-                  <title>{`${bucket.label}: ${accessibleValue}`}</title>
-                  <rect className="today-chart-hitarea" x={padding.left + index * band} y={padding.top} width={band} height={plotHeight} />
-                  {value === null ? (
-                    <path className="today-chart-missing" d={`M ${x + barWidth / 2 - 4} ${zeroY - 4} l 8 8 m 0 -8 l -8 8`} />
-                  ) : (
-                    <rect className={`today-chart-bar${selectedClass}${correctionClass}`} x={x} y={rectY} width={barWidth} height={rectHeight} rx="3" />
-                  )}
-                  {(index % 2 === 0 || buckets.length <= 8) ? (
-                    <text className="today-chart-axis today-chart-axis--x" x={x + barWidth / 2} y={height - 20}>
-                      {bucket.label}
-                    </text>
-                  ) : null}
-                </g>
-              );
-            })}
-          </svg>
-        </div>
-      )}
-
-      <div className="today-chart-legend">
-        <span>
-          <i className="today-chart-key today-chart-key--value" />
-          {mode === "movement" ? "Stored observation difference" : "Stored publication count"}
+            ? `${summary.attention_channels} channel${summary.attention_channels === 1 ? "" : "s"} need attention`
+            : summary.channels_included
+              ? "All active channels fresh"
+              : "No selected channel evidence"}
         </span>
-        {mode === "movement" ? (
-          <>
-            <span><i className="today-chart-key today-chart-key--correction" />Source correction</span>
-            <span><i className="today-chart-key today-chart-key--missing" />Unavailable</span>
-          </>
-        ) : null}
       </div>
-      <div className="today-chart-inspector" aria-live="polite">
-        {selected ? (
-          <>
-            <div>
-              <span>Selected bucket</span>
-              <strong>{selected.label}</strong>
-            </div>
-            <div>
-              <span>{title}</span>
-              <strong>{metricValue(chartValue(selected, mode))}</strong>
-            </div>
-            <div>
-              <span>Uploads published</span>
-              <strong>{formatNumber(selected.upload_count)}</strong>
-            </div>
-            <div>
-              <span>Observation pairs</span>
-              <strong>{formatNumber(selected.observation_pairs)}</strong>
-            </div>
-          </>
-        ) : (
-          <p>Select a time bucket to inspect its stored evidence sample.</p>
-        )}
-      </div>
-      <details className="today-methodology">
-        <summary>Calculation and chart data</summary>
-        <p>{dashboard.chart.calculation_notice}</p>
-        <TableFrame label="Raw Today chart buckets">
-          <table>
-            <thead>
-              <tr><th>Bucket</th><th>Net movement</th><th>Views added</th><th>Source correction</th><th>Uploads</th><th>Pairs</th></tr>
-            </thead>
-            <tbody>
-              {buckets.map((bucket) => (
-                <tr key={bucket.id}>
-                  <th scope="row">{bucket.label}</th>
-                  <td>{metricValue(bucket.view_movement)}</td>
-                  <td>{metricValue(bucket.views_added)}</td>
-                  <td>{metricValue(bucket.source_correction_change)}</td>
-                  <td>{formatNumber(bucket.upload_count)}</td>
-                  <td>{formatNumber(bucket.observation_pairs)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableFrame>
-      </details>
     </div>
   );
 }
 
-function evidenceForSelection(
-  rows: TodayEvidenceRowV2[],
-  mode: ChartMode,
-  selectedBucketId: string | null
-): TodayEvidenceRowV2[] {
+function networkKey(name: string): string {
+  const normalized = name.trim().toLocaleLowerCase();
+  if (normalized.includes("gnn")) return "gnn";
+  if (normalized.includes("geo")) return "geo";
+  if (normalized.includes("ary")) return "ary";
+  if (normalized.includes("samaa")) return "samaa";
+  if (normalized.includes("dunya")) return "dunya";
+  return "other";
+}
+
+function networkCode(name: string): string {
+  const key = networkKey(name);
+  if (key === "gnn") return "GNN";
+  if (key === "geo") return "GEO";
+  if (key === "ary") return "ARY";
+  if (key === "samaa") return "SAMAA";
+  if (key === "dunya") return "DUNYA";
+
+  const compact = name.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+  if (compact.length >= 3) return compact.slice(0, 5);
+  return (compact || "SRC").padEnd(3, "X");
+}
+
+function networkSortRank(name: string): number {
+  const order: Record<string, number> = { gnn: 0, geo: 1, ary: 2, samaa: 3, dunya: 4, other: 99 };
+  return order[networkKey(name)] ?? 99;
+}
+
+function comparisonIds(dashboard: TodayDashboardV2): string[] {
+  if (dashboard.scope.channel_id) return [dashboard.scope.channel_id];
+  return [...dashboard.scope.channel_options]
+    .sort((left, right) => networkSortRank(left.name) - networkSortRank(right.name))
+    .slice(0, 5)
+    .map((channel) => channel.id);
+}
+
+function useComparisonSeries(dashboard: TodayDashboardV2) {
+  const signature = `${dashboard.scope.window.key}:${dashboard.scope.channel_id ?? "all"}:${dashboard.scope.freshness}:${dashboard.generated_at}`;
+  const initialIds = comparisonIds(dashboard);
+  const [activeIds, setActiveIds] = useState<string[]>(initialIds);
+  const [seriesData, setSeriesData] = useState<Record<string, TodayDashboardV2>>(() =>
+    dashboard.scope.channel_id ? { [dashboard.scope.channel_id]: dashboard } : {}
+  );
+
+  useEffect(() => {
+    const resetTimer = window.setTimeout(() => {
+      const nextIds = comparisonIds(dashboard);
+      setActiveIds(nextIds);
+      setSeriesData(dashboard.scope.channel_id ? { [dashboard.scope.channel_id]: dashboard } : {});
+    }, 0);
+
+    return () => window.clearTimeout(resetTimer);
+  }, [signature, dashboard]);
+
+  useEffect(() => {
+    if (dashboard.scope.channel_id || activeIds.length === 0) return;
+    const missing = activeIds.filter((id) => !seriesData[id]);
+    if (!missing.length) return;
+    const controller = new AbortController();
+    const base = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").replace(/\/+$/, "");
+
+    void Promise.all(
+      missing.map(async (channelId) => {
+        const params = new URLSearchParams({
+          window: dashboard.scope.window.key,
+          channel_id: channelId,
+          freshness: dashboard.scope.freshness
+        });
+        const response = await fetch(`${base}/dashboard/today-v2?${params.toString()}`, {
+          credentials: "include",
+          signal: controller.signal
+        });
+        if (!response.ok) throw new Error(`Today comparison series failed: ${response.status}`);
+        const data = (await response.json()) as TodayDashboardV2;
+        return [channelId, data] as const;
+      })
+    )
+      .then((entries) => {
+        setSeriesData((current) => ({ ...current, ...Object.fromEntries(entries) }));
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        // The primary Today scope remains usable if an optional comparison request fails.
+      });
+
+    return () => controller.abort();
+  }, [activeIds, dashboard, seriesData]);
+
+  function toggle(id: string) {
+    setActiveIds((current) => {
+      if (current.includes(id)) {
+        if (current.length === 1) return current;
+        return current.filter((value) => value !== id);
+      }
+      return [...current, id].slice(-5);
+    });
+  }
+
+  const orderedChannels = [...dashboard.scope.channel_options]
+    .sort((left, right) => networkSortRank(left.name) - networkSortRank(right.name))
+    .slice(0, 5);
+  const visibleChannels = dashboard.scope.channel_id
+    ? orderedChannels.filter((channel) => channel.id === dashboard.scope.channel_id)
+    : orderedChannels;
+
+  const definitions: SeriesDefinition[] = visibleChannels.map((channel, index) => ({
+    id: channel.id,
+    name: channel.name,
+    index,
+    dashboard: seriesData[channel.id] ?? (dashboard.scope.channel_id === channel.id ? dashboard : null)
+  }));
+
+  return { activeIds, definitions, toggle };
+}
+
+function seriesClass(index: number): string {
+  return SERIES_CLASSES[index % SERIES_CLASSES.length] ?? "gnn";
+}
+
+function TodaySeriesSelector({
+  activeIds,
+  definitions,
+  onToggle
+}: {
+  activeIds: string[];
+  definitions: SeriesDefinition[];
+  onToggle: (id: string) => void;
+}) {
+  if (!definitions.length) return null;
+  return (
+    <div className="nei-series-selector" aria-label="Visible monitored networks">
+      <span className="nei-series-label">Compare</span>
+      {definitions.map((series) => {
+        const active = activeIds.includes(series.id);
+        const total = series.dashboard?.summary.views_added ?? null;
+        return (
+          <button
+            key={series.id}
+            className="nei-series-toggle"
+            type="button"
+            data-series={seriesClass(series.index)}
+            aria-pressed={active}
+            onClick={() => onToggle(series.id)}
+          >
+            <i className="nei-series-swatch" aria-hidden="true" />
+            {series.name}
+            {active && total !== null ? <span data-series-total>{signedMetricValue(total)}</span> : null}
+          </button>
+        );
+      })}
+      <span className="nei-series-policy"><LockKeyhole aria-hidden="true" />Raw stored comparison · no ranking or inferred score</span>
+    </div>
+  );
+}
+
+function chartFiniteValues(mode: ChartMode, series: SeriesDefinition[], activeIds: string[], dashboard: TodayDashboardV2): number[] {
+  if (mode === "uploads") return dashboard.chart.buckets.map((bucket) => bucket.upload_count);
+  const values = series.flatMap((item) => {
+    if (!activeIds.includes(item.id) || !item.dashboard) return [];
+    return item.dashboard.chart.buckets.flatMap((bucket) => bucket.view_movement === null ? [] : [bucket.view_movement]);
+  });
+  if (values.length) return values;
+  return dashboard.chart.buckets.flatMap((bucket) => bucket.view_movement === null ? [] : [bucket.view_movement]);
+}
+
+function evidenceForSelection(rows: TodayEvidenceRowV2[], mode: ChartMode, selectedBucketId: string | null): TodayEvidenceRowV2[] {
   if (!selectedBucketId) return rows;
   return rows.filter((row) =>
-    mode === "movement"
-      ? row.movement_bucket_ids.includes(selectedBucketId)
-      : row.published_bucket_id === selectedBucketId
+    mode === "movement" ? row.movement_bucket_ids.includes(selectedBucketId) : row.published_bucket_id === selectedBucketId
+  );
+}
+
+function TodayPrimaryChart({
+  dashboard,
+  mode,
+  activeIds,
+  series,
+  selectedBucketId,
+  onSelectBucket
+}: {
+  dashboard: TodayDashboardV2;
+  mode: ChartMode;
+  activeIds: string[];
+  series: SeriesDefinition[];
+  selectedBucketId: string | null;
+  onSelectBucket: (bucket: TodayChartBucketV2) => void;
+}) {
+  const buckets = dashboard.chart.buckets;
+  const values = chartFiniteValues(mode, series, activeIds, dashboard);
+  const chartContainerRef = useRef<HTMLDivElement>(null);
+  const [chartWidth, setChartWidth] = useState(1180);
+  const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+  const [hoverMovementTime, setHoverMovementTime] = useState<number | null>(null);
+  const [hoverPosition, setHoverPosition] = useState<{ left: number; top: number } | null>(null);
+
+  useEffect(() => {
+    const node = chartContainerRef.current;
+    if (!node || typeof ResizeObserver === "undefined") return;
+
+    const observer = new ResizeObserver((entries) => {
+      const nextWidth = Math.max(300, Math.round(entries[0]?.contentRect.width ?? node.getBoundingClientRect().width ?? 1180));
+      setChartWidth(nextWidth);
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  const width = chartWidth;
+  const height = width < 520 ? 285 : 360;
+  const margin = { left: width < 420 ? 50 : 62, right: 18, top: 17, bottom: 46 };
+  const innerWidth = width - margin.left - margin.right;
+  const innerHeight = height - margin.top - margin.bottom;
+  const minValue = mode === "movement" ? Math.min(0, ...values) : 0;
+  const rawMax = Math.max(0, ...values);
+  const maxValue = rawMax === minValue ? minValue + 1 : rawMax;
+  const range = maxValue - minValue;
+  const x = (index: number) => margin.left + (innerWidth * index) / Math.max(1, buckets.length - 1);
+  const y = (value: number) => margin.top + ((maxValue - value) / range) * innerHeight;
+  const zeroY = y(0);
+  const tickValues = Array.from({ length: 5 }, (_, index) => maxValue - (range * index) / 4);
+  const longWindow = dashboard.scope.window.key === "7d";
+  const selected = buckets.find((bucket) => bucket.id === selectedBucketId) ?? null;
+
+  // Each comparison request can finish its stored observation buckets at a slightly
+  // different timestamp. Draw and hit-test movement points by their real timestamps
+  // instead of pretending bucket[3] in every channel is the same moment.
+  type MovementPoint = { bucket: TodayChartBucketV2; time: number; value: number };
+  const movementPointsBySeries = new Map<string, MovementPoint[]>();
+
+  for (const item of series) {
+    if (!item.dashboard) continue;
+    const points = item.dashboard.chart.buckets.flatMap((bucket) => {
+      const time = Date.parse(bucket.start);
+      const value = bucket.view_movement;
+      return Number.isFinite(time) && value !== null && Number.isFinite(value)
+        ? [{ bucket, time, value }]
+        : [];
+    });
+    movementPointsBySeries.set(item.id, points);
+  }
+
+  const activeMovementPoints = series.flatMap((item) =>
+    activeIds.includes(item.id) ? movementPointsBySeries.get(item.id) ?? [] : []
+  );
+  const primaryTimes = buckets
+    .map((bucket) => Date.parse(bucket.start))
+    .filter((time) => Number.isFinite(time));
+  const timeDomain = [...primaryTimes, ...activeMovementPoints.map((point) => point.time)];
+  const timeStart = timeDomain.length ? Math.min(...timeDomain) : 0;
+  const timeEnd = timeDomain.length ? Math.max(...timeDomain) : timeStart + 1;
+  const timeRange = Math.max(1, timeEnd - timeStart);
+  const xTime = (time: number) => margin.left + ((time - timeStart) / timeRange) * innerWidth;
+
+  const sortedPrimaryTimes = [...new Set(primaryTimes)].sort((left, right) => left - right);
+  const cadenceSamples = sortedPrimaryTimes
+    .slice(1)
+    .map((time, index) => time - (sortedPrimaryTimes[index] ?? time))
+    .filter((distance) => distance > 0);
+  const sortedCadenceSamples = [...cadenceSamples].sort((left, right) => left - right);
+  const medianCadence = sortedCadenceSamples.length
+    ? sortedCadenceSamples[Math.floor(sortedCadenceSamples.length / 2)] ?? 0
+    : 0;
+  const movementMatchTolerance = medianCadence > 0
+    ? Math.max(5 * 60_000, Math.min(45 * 60_000, medianCadence / 2))
+    : 15 * 60_000;
+
+  const nearestMovementPoint = (seriesId: string, targetTime: number): MovementPoint | null => {
+    const points = movementPointsBySeries.get(seriesId) ?? [];
+    if (!points.length) return null;
+
+    let nearest = points[0] ?? null;
+    if (!nearest) return null;
+
+    let nearestDistance = Math.abs(nearest.time - targetTime);
+    for (const point of points.slice(1)) {
+      const distance = Math.abs(point.time - targetTime);
+      if (distance < nearestDistance) {
+        nearest = point;
+        nearestDistance = distance;
+      }
+    }
+
+    return nearestDistance <= movementMatchTolerance ? nearest : null;
+  };
+
+  // Comparison requests for the same collection cycle can differ by seconds or a
+  // few minutes. Collapse those near-identical timestamps into one hover anchor so
+  // the pointer targets the visible observation cycle rather than a single channel's
+  // exact request completion time.
+  const movementHoverTimes = [...new Set(activeMovementPoints.map((point) => point.time))]
+    .sort((left, right) => left - right);
+  const hoverClusterTolerance = Math.min(movementMatchTolerance, 10 * 60_000);
+  const movementHoverAnchors: number[] = [];
+  let hoverCluster: number[] = [];
+
+  for (const time of movementHoverTimes) {
+    const previous = hoverCluster[hoverCluster.length - 1];
+    if (previous === undefined || time - previous <= hoverClusterTolerance) {
+      hoverCluster.push(time);
+      continue;
+    }
+
+    movementHoverAnchors.push(
+      hoverCluster.reduce((total, value) => total + value, 0) / hoverCluster.length
+    );
+    hoverCluster = [time];
+  }
+
+  if (hoverCluster.length) {
+    movementHoverAnchors.push(
+      hoverCluster.reduce((total, value) => total + value, 0) / hoverCluster.length
+    );
+  }
+
+  const nearestMovementTimeForX = (pointerX: number): number | null => {
+    if (!movementHoverAnchors.length) return null;
+    return movementHoverAnchors.reduce((nearest, time) =>
+      Math.abs(xTime(time) - pointerX) < Math.abs(xTime(nearest) - pointerX)
+        ? time
+        : nearest
+    );
+  };
+
+  const nearestUploadIndexForX = (pointerX: number): number =>
+    Math.min(
+      buckets.length - 1,
+      Math.max(0, Math.floor(((pointerX - margin.left) / innerWidth) * buckets.length))
+    );
+
+  // Use the rendered SVG rectangle as the single source of truth for pointer
+  // coordinates. Handling this on the root SVG makes hover work over lines, points,
+  // grid cells, and empty chart space alike and avoids competing invisible hitboxes.
+  const chartXFromClientX = (svg: SVGSVGElement, clientX: number): number | null => {
+    const bounds = svg.getBoundingClientRect();
+    if (!Number.isFinite(bounds.left) || !Number.isFinite(bounds.width) || bounds.width <= 0) {
+      return null;
+    }
+    return ((clientX - bounds.left) / bounds.width) * width;
+  };
+
+  const updateHoverFromPointer = (svg: SVGSVGElement, clientX: number, clientY: number) => {
+    const localX = chartXFromClientX(svg, clientX);
+    if (localX === null || !Number.isFinite(localX)) return;
+
+    const clampedX = Math.min(width - margin.right, Math.max(margin.left, localX));
+    if (mode === "movement") {
+      setHoverMovementTime(nearestMovementTimeForX(clampedX));
+      setHoverIndex(null);
+    } else {
+      setHoverIndex(nearestUploadIndexForX(clampedX));
+      setHoverMovementTime(null);
+    }
+
+    setHoverPosition({
+      left: Math.min(window.innerWidth - 330, clientX + 12),
+      top: Math.min(window.innerHeight - 170, clientY + 12)
+    });
+  };
+
+  const hoveredBucket = mode === "uploads" && hoverIndex !== null
+    ? buckets[hoverIndex] ?? null
+    : null;
+  const hoveredX = mode === "movement"
+    ? hoverMovementTime === null ? null : xTime(hoverMovementTime)
+    : hoverIndex === null
+      ? null
+      : margin.left + (innerWidth / Math.max(1, buckets.length)) * hoverIndex + (innerWidth / Math.max(1, buckets.length)) / 2;
+  const hoverText = mode === "movement"
+    ? hoverMovementTime === null
+      ? ""
+      : [
+          `${formatChartTime(new Date(hoverMovementTime).toISOString(), dashboard.scope.window.timezone, longWindow)} · ${timezoneLabel(dashboard)}`,
+          ...series
+            .filter((item) => activeIds.includes(item.id) && item.dashboard)
+            .map((item) => {
+              const point = nearestMovementPoint(item.id, hoverMovementTime);
+              return `${item.name}: ${point === null ? "Unavailable" : `${formatNumber(point.value)} views added`}`;
+            })
+        ].join("\n")
+    : hoveredBucket
+      ? `${hoveredBucket.label} · ${timezoneLabel(dashboard)}\n${formatNumber(hoveredBucket.upload_count)} public uploads`
+      : "";
+
+  if (!values.length) {
+    return (
+      <div className="nei-chart-empty" role="status">
+        <BarChart3 aria-hidden="true" />
+        <b>{mode === "movement" ? "No comparable view movement in this scope" : "No uploads in this scope"}</b>
+        <span>{mode === "movement" ? "At least two valid stored observations are required." : "No stored uploads fall inside the selected reporting window."}</span>
+      </div>
+    );
+  }
+
+  return (
+    <div ref={chartContainerRef} className="nei-chart-canvas" role="region" aria-label={mode === "movement" ? "View movement chart" : "Upload activity chart"}>
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label={mode === "movement" ? `View movement across ${buckets.length} time buckets` : `Uploads published across ${buckets.length} time buckets`}
+        onPointerMove={(event) => {
+          updateHoverFromPointer(event.currentTarget, event.clientX, event.clientY);
+        }}
+        onPointerLeave={() => {
+          setHoverIndex(null);
+          setHoverMovementTime(null);
+          setHoverPosition(null);
+        }}
+      >
+        <rect x="0" y="0" width={width} height={height} fill="transparent" pointerEvents="all" />
+        <g className="nei-chart-grid">
+          {tickValues.map((value, index) => {
+            const lineY = y(value);
+            return (
+              <g key={`${value}-${index}`}>
+                <line x1={margin.left} x2={width - margin.right} y1={lineY} y2={lineY} />
+                <text className="nei-chart-axis" x={margin.left - 9} y={lineY + 4} textAnchor="end">{formatCompactNumber(value)}</text>
+              </g>
+            );
+          })}
+        </g>
+
+        <line className="nei-axis-line" x1={margin.left} x2={width - margin.right} y1={zeroY} y2={zeroY} />
+
+        {mode === "movement" ? (
+          <>
+            {series.map((item) => {
+              if (!activeIds.includes(item.id) || !item.dashboard) return null;
+              const points = movementPointsBySeries.get(item.id) ?? [];
+              if (!points.length) return null;
+              const path = points
+                .map((point, index) => `${index === 0 ? "M" : "L"} ${xTime(point.time)} ${y(point.value)}`)
+                .join(" ");
+              const key = seriesClass(item.index);
+              return <path key={item.id} className="nei-chart-line" data-series={key} d={path} />;
+            })}
+
+            {series.map((item) => {
+              if (!activeIds.includes(item.id) || !item.dashboard) return null;
+              const key = seriesClass(item.index);
+              return (movementPointsBySeries.get(item.id) ?? []).map((point) => (
+                <circle
+                  key={`${item.id}-${point.bucket.id}`}
+                  className="nei-chart-point"
+                  data-series={key}
+                  cx={xTime(point.time)}
+                  cy={y(point.value)}
+                  r="2.4"
+                />
+              ));
+            })}
+          </>
+        ) : (
+          buckets.map((bucket, index) => {
+            const slot = innerWidth / Math.max(1, buckets.length);
+            const barWidth = Math.max(8, Math.min(30, slot * 0.58));
+            const center = margin.left + slot * index + slot / 2;
+            const top = y(bucket.upload_count);
+            return (
+              <rect
+                key={bucket.id}
+                className="nei-upload-bar"
+                x={center - barWidth / 2}
+                y={top}
+                width={barWidth}
+                height={Math.max(2, zeroY - top)}
+                rx="2"
+              />
+            );
+          })
+        )}
+
+        {hoveredX !== null ? (
+          <line
+            className="nei-chart-guide"
+            x1={hoveredX}
+            x2={hoveredX}
+            y1={margin.top}
+            y2={margin.top + innerHeight}
+          />
+        ) : null}
+
+        {mode === "movement" && hoverMovementTime !== null
+          ? series.map((item) => {
+              if (!activeIds.includes(item.id) || !item.dashboard) return null;
+              const point = nearestMovementPoint(item.id, hoverMovementTime);
+              if (!point) return null;
+              return (
+                <circle
+                  key={`hover-${item.id}`}
+                  className="nei-chart-point nei-chart-hover-point"
+                  data-series={seriesClass(item.index)}
+                  cx={xTime(point.time)}
+                  cy={y(point.value)}
+                  r="4.5"
+                />
+              );
+            })
+          : null}
+
+        {buckets.map((bucket, index) => {
+          const center = mode === "uploads"
+            ? margin.left + (innerWidth / Math.max(1, buckets.length)) * index + (innerWidth / Math.max(1, buckets.length)) / 2
+            : x(index);
+          const baseValue = mode === "movement" ? bucket.view_movement : bucket.upload_count;
+          const accessibleValue = baseValue === null ? "unavailable" : formatNumber(baseValue);
+          return (
+            <g
+              key={`hit-${bucket.id}`}
+              className="nei-chart-bucket"
+              role="button"
+              tabIndex={0}
+              aria-label={`${mode === "movement" ? "View movement" : "Upload activity"}, ${bucket.label}: ${accessibleValue}`}
+              aria-pressed={selectedBucketId === bucket.id}
+              onFocus={() => {
+                if (mode === "movement") {
+                  const bucketTime = Date.parse(bucket.start);
+                  setHoverMovementTime(Number.isFinite(bucketTime) ? nearestMovementTimeForX(xTime(bucketTime)) : null);
+                } else {
+                  setHoverIndex(index);
+                }
+              }}
+              onBlur={() => {
+                setHoverIndex(null);
+                setHoverMovementTime(null);
+              }}
+              onClick={() => {
+                onSelectBucket(bucket);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  onSelectBucket(bucket);
+                }
+              }}
+            >
+              <rect className="nei-chart-hit" x={Math.max(margin.left, center - innerWidth / Math.max(1, buckets.length) / 2)} y={margin.top} width={innerWidth / Math.max(1, buckets.length)} height={innerHeight} />
+            </g>
+          );
+        })}
+
+        {buckets.map((bucket, index) => {
+          if (buckets.length > 8 && index % 2 !== 0 && index !== buckets.length - 1) return null;
+          const bucketTime = Date.parse(bucket.start);
+          const labelX = mode === "uploads"
+            ? margin.left + (innerWidth / Math.max(1, buckets.length)) * index + (innerWidth / Math.max(1, buckets.length)) / 2
+            : Number.isFinite(bucketTime)
+              ? xTime(bucketTime)
+              : x(index);
+          return <text key={`x-${bucket.id}`} className="nei-chart-axis" x={labelX} y={height - 20} textAnchor="middle">{formatChartTime(bucket.start, dashboard.scope.window.timezone, longWindow)}</text>;
+        })}
+
+        <text className="nei-axis-title" x={margin.left + innerWidth / 2} y={height - 3} textAnchor="middle">
+          {mode === "movement" ? "Observation time · organization timezone" : "Publication interval · organization timezone"}
+        </text>
+        <text className="nei-axis-title" x="12" y={margin.top + innerHeight / 2} textAnchor="middle" transform={`rotate(-90 12 ${margin.top + innerHeight / 2})`}>
+          {mode === "movement" ? "Views added" : "Upload count"}
+        </text>
+      </svg>
+
+      {hoverPosition && hoverText ? (
+        <div
+          className="nei-hover-tooltip"
+          role="tooltip"
+          style={{ left: hoverPosition.left, top: hoverPosition.top }}
+        >
+          {hoverText}
+        </div>
+      ) : null}
+
+      {selected ? (
+        <div className="nei-chart-selection" aria-live="polite">
+          <span className="sr-only">Selected bucket</span><span>{selected.label}</span><b>{signedMetricValue(mode === "movement" ? selected.view_movement : selected.upload_count)}</b>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function timelineEvents(dashboard: TodayDashboardV2): TimelineEvent[] {
+  const events: TimelineEvent[] = dashboard.evidence.rows.slice(0, 4).map((row) => ({
+    id: `upload-${row.id}`,
+    at: row.published_at,
+    title: `${row.title} published`,
+    meta: `${row.channel_name} · ${row.views === null ? "raw public upload" : `${formatCompactNumber(row.views)} current views`}`,
+    kind: "upload"
+  }));
+
+  const observed = dashboard.evidence.rows
+    .filter((row) => row.statistics_observed_at)
+    .sort((left, right) => new Date(right.statistics_observed_at ?? 0).getTime() - new Date(left.statistics_observed_at ?? 0).getTime())[0];
+
+  if (observed?.statistics_observed_at) {
+    events.push({
+      id: `observation-${observed.id}`,
+      at: observed.statistics_observed_at,
+      title: "Statistics observations refreshed",
+      meta: `${observed.channel_name} · ${observed.observation_count} stored observation${observed.observation_count === 1 ? "" : "s"}`,
+      kind: "observation"
+    });
+  }
+
+  if (dashboard.summary.last_successful_stored_refresh) {
+    events.push({
+      id: "refresh",
+      at: dashboard.summary.last_successful_stored_refresh,
+      title: "Collection cycle completed",
+      meta: dashboard.summary.attention_channels ? `${dashboard.summary.attention_channels} selected channel${dashboard.summary.attention_channels === 1 ? "" : "s"} need attention` : "Selected collection current",
+      kind: "refresh"
+    });
+  }
+
+  return events.sort((left, right) => new Date(right.at).getTime() - new Date(left.at).getTime()).slice(0, 5);
+}
+
+function TodayActivityTimeline({ dashboard }: { dashboard: TodayDashboardV2 }) {
+  const events = timelineEvents(dashboard);
+  return (
+    <aside className="nei-activity-rail" aria-label="Newsroom activity timeline">
+      <div className="nei-rail-head"><b>Activity timeline</b><button className="nei-icon-button" type="button" aria-label="Activity timeline information"><Info aria-hidden="true" /></button></div>
+      {events.length ? (
+        <ol className="nei-timeline">
+          {events.map((event) => (
+            <li key={event.id}>
+              <time dateTime={event.at}>{formatClock(event.at, dashboard.scope.window.timezone)}</time>
+              <div><b dir="auto">{event.title}</b><span>{event.meta}</span></div>
+            </li>
+          ))}
+        </ol>
+      ) : <div className="nei-rail-empty"><span>No factual stored activity is available in this scope.</span></div>}
+    </aside>
+  );
+}
+
+function TodayThumbnail({ row, timezone }: { row: TodayEvidenceRowV2; timezone: string }) {
+  const code = networkCode(row.channel_name);
+  const time = formatClock(row.published_at, timezone);
+
+  return (
+    <span className={`nei-thumbnail${row.thumbnail_url ? "" : " nei-thumbnail--placeholder"}`}>
+      {row.thumbnail_url ? (
+        // A normal img preserves the real thumbnail source exposed by the evidence API.
+        // The network code is an overlay, not a replacement for the image.
+        <img
+          className="nei-thumbnail-image"
+          src={row.thumbnail_url}
+          alt=""
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={(event) => { event.currentTarget.style.display = "none"; }}
+        />
+      ) : null}
+      <span className="nei-thumb-channel">{code}</span>
+      <span className="nei-thumb-time">{time}</span>
+    </span>
+  );
+}
+
+function MovementGlyph({ value }: { value: number | null }) {
+  if (value === null) return <span className="nei-movement-unavailable">—</span>;
+  const endY = value > 0 ? 5 : value < 0 ? 19 : 12;
+  return (
+    <svg className="nei-sparkline" viewBox="0 0 70 24" role="img" aria-label={`Net stored movement ${signedMetricValue(value)}`}>
+      <polyline points={`2,12 68,${endY}`} />
+    </svg>
+  );
+}
+
+function TodayChannelIdentity({
+  row,
+  channelLogos
+}: {
+  row: TodayEvidenceRowV2;
+  channelLogos: Record<string, string>;
+}) {
+  const logoUrl = channelLogos[row.channel_id] ?? channelLogos[channelLogoKey(row.channel_name)] ?? null;
+  const code = networkCode(row.channel_name);
+
+  return (
+    <div className="nei-channel-identity">
+      {logoUrl ? (
+        <img
+          src={logoUrl}
+          alt=""
+          width={26}
+          height={26}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          style={{
+            width: 26,
+            height: 26,
+            minWidth: 26,
+            minHeight: 26,
+            maxWidth: 26,
+            maxHeight: 26,
+            flex: "0 0 26px",
+            display: "block",
+            borderRadius: "50%",
+            objectFit: "cover",
+            objectPosition: "center"
+          }}
+        />
+      ) : (
+        <span
+          aria-hidden="true"
+          style={{
+            width: 26,
+            height: 26,
+            minWidth: 26,
+            minHeight: 26,
+            maxWidth: 26,
+            maxHeight: 26,
+            flex: "0 0 26px",
+            display: "grid",
+            placeItems: "center",
+            border: "1px solid var(--nei-border)",
+            borderRadius: "50%",
+            background: "var(--nei-surface-raised)",
+            color: "var(--nei-text)",
+            fontSize: 8,
+            fontWeight: 800
+          }}
+        >
+          {code}
+        </span>
+      )}
+      <span>{row.channel_name}</span>
+    </div>
   );
 }
 
 function TodayEvidenceTable({
   dashboard,
   rows,
-  selectedBucket
+  density,
+  channelLogos
 }: {
   dashboard: TodayDashboardV2;
   rows: TodayEvidenceRowV2[];
-  selectedBucket: TodayChartBucketV2 | null;
+  density: EvidenceDensity;
+  channelLogos: Record<string, string>;
 }) {
-  if (rows.length === 0) {
-    return (
-      <EmptyState
-        title={selectedBucket ? "No sampled evidence in this bucket" : "No uploads in this scope"}
-        description={selectedBucket ? dashboard.evidence.selection_notice : "Change the scope or wait for a successful stored collection."}
-      />
-    );
-  }
   return (
-    <TableFrame
-      label="Direct stored video evidence"
-      footer={
-        <span>
-          Showing {formatNumber(rows.length)} of {formatNumber(dashboard.evidence.total_matching_count)} matching uploads.
-          {dashboard.evidence.truncated ? ` Newest ${dashboard.evidence.sample_limit} retained in this evidence sample.` : ""}
-        </span>
-      }
-    >
-      <table className="data-table today-evidence-table">
+    <div className="nei-table-responsive">
+      <table className={`nei-data-table${density === "compact" ? " is-compact" : ""}`} aria-label="Recent public upload evidence">
         <thead>
           <tr>
-            <th scope="col">Video</th>
-            <th scope="col">Published</th>
-            <th scope="col" className="numeric">Current views</th>
-            <th scope="col" className="numeric">Window movement</th>
-            <th scope="col">Observations</th>
-            <th scope="col">Source</th>
+            <th>Video</th><th>Channel</th><th>Published ↕</th><th className="nei-number">Views ↕</th><th>Movement</th><th className="nei-number">Likes</th><th className="nei-number">Comments</th><th>Freshness</th><th>Source</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((row) => (
             <tr key={row.id}>
-              <th scope="row">
-                <Link className="video-cell" href={`/videos/${encodeURIComponent(row.id)}`}>
-                  <Thumbnail src={dashboard.data_mode === "demo" ? null : row.thumbnail_url} title={row.title} />
-                  <span><strong dir="auto">{row.title}</strong><small dir="auto">{row.channel_name}</small></span>
+              <td>
+                <Link className="nei-video-cell" href={`/videos/${encodeURIComponent(row.id)}`} aria-label={`${row.title} · ${row.observation_count} stored observation${row.observation_count === 1 ? "" : "s"}`}>
+                  <TodayThumbnail row={row} timezone={dashboard.scope.window.timezone} />
+                  <span className="nei-video-copy"><b dir="auto">{row.title}</b><span>Published {formatClock(row.published_at, dashboard.scope.window.timezone)} · {row.observation_count} stored observation{row.observation_count === 1 ? "" : "s"}</span></span>
                 </Link>
-              </th>
-              <td><Timestamp value={row.published_at} timezone={dashboard.scope.window.timezone} /></td>
-              <td className="numeric">{metricValue(row.views)}</td>
-              <td className="numeric">{metricValue(row.view_movement)}</td>
-              <td>
-                <span className="stacked-cell">
-                  <strong>{formatNumber(row.observation_count)} stored</strong>
-                  <StateTag state={row.freshness_state} />
-                </span>
               </td>
-              <td>
-                <a className="text-link" href={row.source_url} target="_blank" rel="noreferrer">
-                  YouTube <ExternalLink aria-hidden="true" />
-                </a>
-              </td>
+              <td><TodayChannelIdentity row={row} channelLogos={channelLogos} /></td>
+              <td>{formatClock(row.published_at, dashboard.scope.window.timezone)}</td>
+              <td className="nei-number">{metricValue(row.views)}</td>
+              <td><MovementGlyph value={row.view_movement} /></td>
+              <td className="nei-number">{metricValue(row.likes)}</td>
+              <td className="nei-number">{metricValue(row.comments)}</td>
+              <td><span className={`nei-fresh${row.freshness_state === "fresh" ? "" : " is-attention"}`}>● {row.freshness_state === "fresh" ? "Fresh" : "Attention"}</span></td>
+              <td><a className="nei-icon-button" href={row.source_url} target="_blank" rel="noreferrer" aria-label={`Open ${row.title} on YouTube`}><ExternalLink aria-hidden="true" /></a></td>
             </tr>
           ))}
+          {!rows.length ? <tr><td colSpan={9}><div className="nei-table-empty">No uploads match the current evidence filter.</div></td></tr> : null}
         </tbody>
       </table>
-    </TableFrame>
-  );
-}
-
-function TodayExceptions({ dashboard }: { dashboard: TodayDashboardV2 }) {
-  const quality = dashboard.data_quality;
-  if (quality.exceptions.length === 0) {
-    return (
-      <div className="today-quality-clear">
-        <CheckCircle2 aria-hidden="true" />
-        <div><strong>No data-quality exceptions in this scope</strong><span>Every selected upload has comparable stored observations and collection is current.</span></div>
-      </div>
-    );
-  }
-  return (
-    <div className="today-exceptions">
-      {quality.exceptions.map((item) => (
-        <article key={item.code} className={`today-exception today-exception--${item.severity}`}>
-          <AlertTriangle aria-hidden="true" />
-          <div><strong>{item.title}</strong><p>{item.detail}</p></div>
-          <span>{formatNumber(item.count)}</span>
-        </article>
-      ))}
-      {quality.stale_channels.length ? (
-        <details className="today-stale-channels">
-          <summary>Inspect channels needing attention</summary>
-          <ul>
-            {quality.stale_channels.map((channel) => (
-              <li key={channel.channel_id}>
-                <div><strong>{channel.channel_name}</strong><span>{channel.reason}</span></div>
-                <StateTag state={channel.state} />
-              </li>
-            ))}
-          </ul>
-        </details>
-      ) : null}
     </div>
   );
 }
@@ -439,66 +1070,132 @@ function TodayExceptions({ dashboard }: { dashboard: TodayDashboardV2 }) {
 export function TodayIntelligence({ dashboard }: { dashboard: TodayDashboardV2 }) {
   const [mode, setMode] = useState<ChartMode>("movement");
   const [selectedBucketId, setSelectedBucketId] = useState<string | null>(null);
+  const [evidenceQuery, setEvidenceQuery] = useState("");
+  const [density, setDensity] = useState<EvidenceDensity>("comfortable");
+  const [moreOpen, setMoreOpen] = useState(false);
+  const comparison = useComparisonSeries(dashboard);
+  const channelLogos = useChannelLogos();
+
+  useEffect(() => {
+    const root = document.getElementById("nei-newsroom-canvas");
+    if (!root) return;
+    root.dataset.chart = mode;
+    return () => {
+      root.dataset.chart = "movement";
+    };
+  }, [mode]);
+
   const selectedBucket = dashboard.chart.buckets.find((bucket) => bucket.id === selectedBucketId) ?? null;
-  const evidenceRows = useMemo(
+  const scopedEvidenceRows = useMemo(
     () => evidenceForSelection(dashboard.evidence.rows, mode, selectedBucketId),
     [dashboard.evidence.rows, mode, selectedBucketId]
   );
-  const freshnessState = dashboard.summary.attention_channels ? "stale" : dashboard.summary.channels_included ? "fresh" : "unknown";
+  const evidenceRows = useMemo(() => {
+    const query = evidenceQuery.trim().toLocaleLowerCase();
+    const matching = query ? scopedEvidenceRows.filter((row) => `${row.title} ${row.channel_name}`.toLocaleLowerCase().includes(query)) : scopedEvidenceRows;
+    return matching.slice(0, 5);
+  }, [scopedEvidenceRows, evidenceQuery]);
+
+  const freshnessState = dashboard.summary.attention_channels ? "attention" : dashboard.summary.channels_included ? "fresh" : "unknown";
+  const dateLabel = formatBriefingDate(dashboard.generated_at, dashboard.scope.window.timezone);
+  const lastRefresh = dashboard.summary.last_successful_stored_refresh;
+  const loadedSeriesCount = comparison.activeIds.filter((id) => comparison.definitions.find((series) => series.id === id)?.dashboard).length;
 
   return (
-    <>
-      <PageHeader
-        eyebrow="Raw newsroom intelligence"
-        title="Today"
-        description="Complete reporting-window aggregates, stored observation movement, and direct evidence for the monitored newsroom scope."
-        meta={
-          <>
-            <DataScope scope={dashboard.data_mode === "demo" ? "synthetic" : "public"} />
-            <span className="meta-item"><CalendarRange aria-hidden="true" />{dashboard.scope.window.label}</span>
-            <span className={`freshness freshness--${freshnessState}`}><span className="freshness__dot" aria-hidden="true" />{dashboard.summary.attention_channels ? "Collection needs attention" : dashboard.summary.channels_included ? "Collection current" : "No channel evidence"}</span>
-            {dashboard.summary.last_successful_stored_refresh ? <span className="meta-item">Last stored refresh <Timestamp value={dashboard.summary.last_successful_stored_refresh} timezone={dashboard.scope.window.timezone} /></span> : null}
-          </>
-        }
-        actions={<Link className="button button--secondary" href="/reports">Open reports</Link>}
-      />
+    <section className="nei-page nei-today-view" aria-labelledby="nei-today-heading">
+      <div className="nei-page-head">
+        <div>
+          <span className="nei-eyebrow">Morning briefing</span>
+          <h1 id="nei-today-heading">Today</h1>
+          <p>
+            {dateLabel}
+            {lastRefresh ? ` · Last updated ${formatClock(lastRefresh, dashboard.scope.window.timezone)}` : ""}
+            {` · Organization timezone: ${timezoneLabel(dashboard)} · ${sourceLabel(dashboard)} · `}
+            <span className={`nei-inline-${freshnessState === "fresh" ? "fresh" : "attention"}`}>{freshnessState === "fresh" ? "Fresh" : freshnessState === "attention" ? "Needs attention" : "Unavailable"}</span>
+          </p>
+        </div>
 
-      <section className="today-scope-section" aria-labelledby="today-scope-heading">
-        <div><p className="eyebrow">Shared analytical scope</p><h2 id="today-scope-heading">What this workspace includes</h2><p>Metrics, chart buckets, evidence, and exceptions use the same stored-data filters.</p></div>
-        <TodayScopeControls dashboard={dashboard} />
-      </section>
+        <div className="nei-page-actions">
+          <Link className="nei-action is-primary" href="/reports"><Send aria-hidden="true" /><span>Generate raw report</span></Link>
+          <div className="nei-overflow-wrap">
+            <button className="nei-action nei-more-button" type="button" aria-expanded={moreOpen} onClick={() => setMoreOpen((value) => !value)}><Ellipsis aria-hidden="true" /><span>More</span></button>
+            {moreOpen ? (
+              <div className="nei-overflow-menu">
+                <Link href="/reports"><FileChartColumn aria-hidden="true" />Open reports</Link>
+                <span className="nei-overflow-disabled"><Download aria-hidden="true" />Raw CSV export not implemented</span>
+                <Link href="/system/health"><Activity aria-hidden="true" />Collection Health</Link>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </div>
 
+      <TodayScopeControls dashboard={dashboard} />
       <TodayMetricStrip dashboard={dashboard} />
 
-      <TodayObservationChart
-        dashboard={dashboard}
-        mode={mode}
-        selectedBucketId={selectedBucketId}
-        onModeChange={(nextMode) => { setMode(nextMode); setSelectedBucketId(null); }}
-        onSelectBucket={(bucket) => setSelectedBucketId((current) => current === bucket.id ? null : bucket.id)}
-      />
-
-      <section className="section today-evidence" aria-labelledby="today-evidence-heading">
-        <header className="section-header">
-          <div>
-            <p className="eyebrow">Direct evidence</p>
-            <h2 id="today-evidence-heading">Stored upload observations</h2>
-            <p>{selectedBucket ? `Evidence sample related to ${selectedBucket.label}.` : "Newest evidence rows in the complete selected reporting scope."}</p>
+      <section className="nei-workspace" aria-labelledby="nei-workspace-title">
+        <div className="nei-workspace-head">
+          <div className="nei-section-heading"><h2 id="nei-workspace-title">Observation workspace</h2><p>One scope governs the primary chart and direct evidence table.</p></div>
+          <div className="nei-segments" aria-label="Primary chart mode">
+            <button type="button" aria-pressed={mode === "movement"} onClick={() => { setMode("movement"); setSelectedBucketId(null); }}>View movement</button>
+            <button type="button" aria-pressed={mode === "uploads"} onClick={() => { setMode("uploads"); setSelectedBucketId(null); }}>Upload activity</button>
           </div>
-          {selectedBucket ? <button className="button button--quiet" type="button" onClick={() => setSelectedBucketId(null)}>Clear bucket</button> : null}
-        </header>
-        <TodayEvidenceTable dashboard={dashboard} rows={evidenceRows} selectedBucket={selectedBucket} />
+        </div>
+
+        <div className="nei-primary-layout">
+          <div className="nei-chart-region">
+            <div className="nei-chart-head">
+              <div className="nei-chart-title"><b>{mode === "movement" ? "Views added between stored observations" : "Raw public uploads by publication interval"}</b><span>{mode === "movement" ? `${comparison.definitions.filter((item) => comparison.activeIds.includes(item.id)).map((item) => item.name).join(", ") || "Selected entity"} · simple differences from stored public counts · no ranking` : "Selected scope · complete stored upload count by publication interval"}</span></div>
+              <div className="nei-chart-tools">
+                <div className="nei-chart-total">
+                  <b>{mode === "movement" ? `${comparison.activeIds.length} series` : formatNumber(dashboard.summary.uploads_observed)}</b>
+                  <span>{mode === "movement" ? (loadedSeriesCount === comparison.activeIds.length ? "selected window" : "loading stored series") : "selected window"}</span>
+                </div>
+                <button className="nei-icon-button" type="button" aria-label="Chart information"><Info aria-hidden="true" /></button>
+              </div>
+            </div>
+
+            {mode === "movement" ? <TodaySeriesSelector activeIds={comparison.activeIds} definitions={comparison.definitions} onToggle={comparison.toggle} /> : null}
+
+            <TodayPrimaryChart
+              dashboard={dashboard}
+              mode={mode}
+              activeIds={comparison.activeIds}
+              series={comparison.definitions}
+              selectedBucketId={selectedBucketId}
+              onSelectBucket={(bucket) => setSelectedBucketId(bucket.id)}
+            />
+          </div>
+
+          <TodayActivityTimeline dashboard={dashboard} />
+        </div>
+
+        <div className="nei-evidence">
+          <div className="nei-table-toolbar">
+            <div className="nei-table-title"><b>Recent public uploads</b><span>{dashboard.scope.window.key} · {dashboard.scope.channel_id ? "Selected channel" : "All monitored channels"} · {sourceLabel(dashboard)} · Organization timezone: {timezoneLabel(dashboard)}</span></div>
+            <div className="nei-table-search"><label htmlFor="nei-video-search">Search videos</label><input id="nei-video-search" className="nei-search-input" type="search" value={evidenceQuery} onChange={(event) => setEvidenceQuery(event.target.value)} placeholder="Search title or channel" /></div>
+            {selectedBucket ? <button className="nei-table-button" type="button" onClick={() => setSelectedBucketId(null)}>Clear bucket</button> : null}
+            <details className="nei-table-options">
+              <summary><Settings2 aria-hidden="true" />Table options</summary>
+              <div className="nei-table-actions"><button className="nei-table-button" type="button" onClick={() => setDensity((value) => value === "compact" ? "comfortable" : "compact")}><SlidersHorizontal aria-hidden="true" />{density === "compact" ? "Comfortable rows" : "Compact rows"}</button><Link className="nei-table-button" href="/videos">Open Video Explorer</Link></div>
+            </details>
+          </div>
+
+          <TodayEvidenceTable dashboard={dashboard} rows={evidenceRows} density={density} channelLogos={channelLogos} />
+          <div className="nei-table-footer"><span>Showing {evidenceRows.length ? `1–${evidenceRows.length}` : "0"} of {formatNumber(dashboard.evidence.total_matching_count)} matching uploads</span><span className="nei-pagination"><button type="button" disabled>Previous</button><span>Page 1</span><button type="button" disabled>Next</button></span></div>
+        </div>
       </section>
 
-      <section className="section today-quality" aria-labelledby="today-quality-heading">
-        <header className="section-header">
-          <div><p className="eyebrow">Operational context</p><h2 id="today-quality-heading">Exceptions and data quality</h2><p>Factual conditions that limit interpretation of the selected stored evidence.</p></div>
-          <span className="today-quality__count">{formatNumber(dashboard.summary.exception_count)} conditions</span>
-        </header>
-        <TodayExceptions dashboard={dashboard} />
-      </section>
-
-      <aside className="today-source-notice"><DataScope scope={dashboard.data_mode === "demo" ? "synthetic" : "public"} /><p>{dashboard.source_notice}</p></aside>
-    </>
+      <details className="nei-deep-dive">
+        <summary><span><Archive aria-hidden="true" />Secondary evidence</span><em>Data quality, calculation notes, and source provenance</em></summary>
+        <div className="nei-deep-dive-body">
+          <div className="nei-secondary-note"><b>Calculation</b><p>{dashboard.chart.calculation_notice}</p></div>
+          <div className="nei-secondary-note"><b>Source</b><p>{dashboard.source_notice}</p></div>
+          {dashboard.data_quality.exceptions.length ? (
+            <div className="nei-secondary-note"><b>Exceptions</b><ul>{dashboard.data_quality.exceptions.map((item) => <li key={item.code}>{item.title} · {formatNumber(item.count)}</li>)}</ul></div>
+          ) : null}
+        </div>
+      </details>
+    </section>
   );
 }

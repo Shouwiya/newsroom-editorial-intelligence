@@ -121,7 +121,7 @@ export interface TodayDashboard {
   recent_uploads?: Video[];
 }
 
-export type TodayWindowKey = "6h" | "24h" | "48h" | "7d";
+export type TodayWindowKey = "6h" | "12h" | "24h" | "48h" | "7d";
 export type TodayFreshnessFilter = "all" | "fresh" | "attention";
 
 export interface TodayChannelOptionV2 {
