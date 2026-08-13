@@ -22,6 +22,7 @@ import {
 } from "@/components/ui";
 import { apiGet, collectionFromPayload } from "@/lib/api";
 import { getSearchValue, queryFromSearchParams } from "@/lib/format";
+import { canManageProgramRegistry } from "@/lib/program-permissions";
 import type {
   ApiCollection,
   AppSettings,
@@ -52,12 +53,15 @@ export default async function ProgramsPage({
   const settingsResult = await apiGet<AppSettings>("/settings");
   const derivedEnabled =
     settingsResult.ok && youtubeDerivedAnalyticsApproved(settingsResult.data);
+  const canManageRegistry =
+    settingsResult.ok &&
+    canManageProgramRegistry(settingsResult.data.user_role);
   const [programResult, channelResult, candidateResult] = await Promise.all([
     apiGet<ApiCollection<Program>>("/programs", query),
     apiGet<ApiCollection<ChannelSummary> | ChannelSummary[]>("/channels", {
       limit: 200
     }),
-    derivedEnabled ? apiGet<
+    derivedEnabled && canManageRegistry ? apiGet<
       ApiCollection<ProgramCandidate> & {
         window_days: number;
         minimum_occurrences: number;
@@ -81,15 +85,27 @@ export default async function ProgramsPage({
       <PageHeader
         eyebrow="Newsroom configuration"
         title="Program Registry"
-        description="Add known shows with just a channel and name. Schedule and matching details remain available when needed."
+        description={
+          canManageRegistry
+            ? "Add known shows with a channel and name. Schedule details remain available when needed."
+            : "Review the newsroom's manually maintained program identities and schedules."
+        }
         actions={
-          <ActionLink href="#new-program">
-            <Plus aria-hidden="true" />
-            Add program
-          </ActionLink>
+          canManageRegistry ? (
+            <ActionLink href="#new-program">
+              <Plus aria-hidden="true" />
+              Add program
+            </ActionLink>
+          ) : undefined
         }
       />
-      <Section
+      {!canManageRegistry ? (
+        <Notice tone="neutral" title="Read-only Program Registry access">
+          You can inspect manual registry records. An organization administrator must
+          create, edit, import, activate, or deactivate them.
+        </Notice>
+      ) : null}
+      {canManageRegistry ? <Section
         title="Guided setup"
         description={
           derivedEnabled
@@ -178,10 +194,14 @@ export default async function ProgramsPage({
             {!candidateResult.ok ? candidateResult.error.message : "Candidate assistance is unavailable."}
           </Notice>
         ) : null}
-      </Section>
+      </Section> : null}
       <Section
         title="Registered programs"
-        description="Approved names and current slots used for future deterministic matching."
+        description={
+          derivedEnabled
+            ? "Approved manual identities and current slots used by the externally authorized matching workflow."
+            : "Manually maintained program identities and schedules. Automatic matching remains locked."
+        }
       >
         <FilterBar
           action="/programs"
@@ -227,8 +247,9 @@ export default async function ProgramsPage({
             if (programs.length === 0) {
               return (
                 <Notice tone="neutral" title="No programs match this view">
-                  Add a program below, import the known groups, or clear the current
-                  filters.
+                  {canManageRegistry
+                    ? "Add a program below, import the known groups, or clear the current filters."
+                    : "No manual registry records match the current filters."}
                 </Notice>
               );
             }
@@ -267,17 +288,20 @@ export default async function ProgramsPage({
                     </dl>
                     <div className="program-card__actions">
                       <Link className="button button--secondary" href={`/programs/${program.id}`}>
-                        <Pencil aria-hidden="true" /> Edit
+                        {canManageRegistry ? <Pencil aria-hidden="true" /> : null}
+                        {canManageRegistry ? "Edit" : "View details"}
                       </Link>
-                      <MutationForm
-                        action={setProgramActive}
-                        fields={{
-                          program_id: program.id,
-                          is_active: String(!program.is_active)
-                        }}
-                        label={program.is_active ? "Deactivate" : "Activate"}
-                        tone="quiet"
-                      />
+                      {canManageRegistry ? (
+                        <MutationForm
+                          action={setProgramActive}
+                          fields={{
+                            program_id: program.id,
+                            is_active: String(!program.is_active)
+                          }}
+                          label={program.is_active ? "Deactivate" : "Activate"}
+                          tone="quiet"
+                        />
+                      ) : null}
                     </div>
                   </article>
                 ))}
@@ -286,7 +310,7 @@ export default async function ProgramsPage({
           }}
         </ResourceBoundary>
       </Section>
-      <Section
+      {canManageRegistry ? <Section
         title="Add program"
         description="Start with the simple fields. Open Advanced details only when more evidence is known."
         className="program-create-section"
@@ -317,7 +341,7 @@ export default async function ProgramsPage({
             {channelResult.error.message}
           </Notice>
         )}
-      </Section>
+      </Section> : null}
     </>
   );
 }

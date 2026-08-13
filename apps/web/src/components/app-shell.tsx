@@ -23,8 +23,15 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode
+} from "react";
+import { ThemeControl } from "@/components/theme-control";
 import { isDemoBuild } from "@/lib/api";
+import { tenantBrandIdentity } from "@/lib/tenant-branding";
 import type { UserRole } from "@/lib/types";
 import {
   pathnameHasYouTubeApiPresence,
@@ -66,7 +73,14 @@ const navigation: Array<{ label: string; items: NavItem[] }> = [
         href: "/programs",
         label: "Program registry",
         icon: BookOpenCheck,
-        roles: ["editor", "administrator", "platform_admin"]
+        roles: [
+          "viewer",
+          "analyst",
+          "editor",
+          "executive",
+          "administrator",
+          "platform_admin"
+        ]
       },
       {
         href: "/reviews",
@@ -116,16 +130,22 @@ export function AppShell({
   children,
   role,
   organizationName,
+  brandingName,
   timezone,
   derivedAnalyticsEnabled = false
 }: {
   children: ReactNode;
   role?: UserRole | (string & {});
   organizationName?: string | null;
+  brandingName?: string | null;
   timezone?: string | null;
   derivedAnalyticsEnabled?: boolean;
 }) {
   const pathname = usePathname();
+  const tenant = tenantBrandIdentity({
+    organizationName,
+    brandingName
+  });
   const [openPathname, setOpenPathname] = useState<string | null>(null);
   const open = openPathname === pathname;
   const [mobileNavigation, setMobileNavigation] = useState(false);
@@ -330,8 +350,11 @@ export function AppShell({
       <div className="workspace">
         <div className="context-bar">
           <div className="context-bar__scope">
-            <span className="context-label">Organization</span>
-            <strong>{organizationName ?? "Newsroom workspace"}</strong>
+            <span className="context-label">Workspace</span>
+            <strong>{tenant.displayName}</strong>
+            {tenant.displayName !== tenant.organizationName ? (
+              <span className="context-sublabel">{tenant.organizationName}</span>
+            ) : null}
           </div>
           <div className="context-bar__items">
             <span className="context-item">
@@ -343,13 +366,19 @@ export function AppShell({
               <span>Search intelligence</span>
               <kbd>/</kbd>
             </Link>
+            <ThemeControl />
             {derivedAnalyticsEnabled ? (
               <Link className="icon-button" href="/alerts" aria-label="Open alerts">
                 <Bell aria-hidden="true" />
               </Link>
             ) : null}
-            <Link className="avatar-link" href="/settings" aria-label="Open account and organization settings">
-              GN
+            <Link
+              className="avatar-link"
+              href="/settings"
+              aria-label={`Open ${tenant.displayName} account and organization settings`}
+              title={tenant.displayName}
+            >
+              {tenant.initials}
             </Link>
           </div>
         </div>

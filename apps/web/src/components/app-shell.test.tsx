@@ -148,6 +148,28 @@ describe("AppShell role boundaries", () => {
     expect(screen.getByRole("navigation", { name: "Legal and privacy" })).toBeVisible();
   });
 
+  it("uses configured tenant branding without replacing product identity", () => {
+    render(
+      <AppShell
+        role="viewer"
+        organizationName="Gourmet News Network Workspace"
+        brandingName="GNN"
+        timezone="Asia/Karachi"
+      >
+        <p>Tenant content</p>
+      </AppShell>
+    );
+
+    expect(screen.getByRole("link", { name: /Newsroom decision system/ })).toBeVisible();
+    expect(screen.getByText("GNN")).toBeVisible();
+    expect(screen.getByText("Gourmet News Network Workspace")).toBeVisible();
+    expect(
+      screen.getByRole("link", {
+        name: "Open GNN account and organization settings"
+      })
+    ).toHaveTextContent("GN");
+  });
+
   it("keeps the normal newsroom navigation focused on six primary workflows", () => {
     render(
       <AppShell role="viewer" derivedAnalyticsEnabled>
@@ -158,7 +180,7 @@ describe("AppShell role boundaries", () => {
     for (const name of ["Today", "Competitors", "Videos", "Topics", "Reports", "Actions"]) {
       expect(screen.getByRole("link", { name })).toBeVisible();
     }
-    expect(screen.queryByRole("link", { name: "Program registry" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Program registry" })).toBeVisible();
     expect(screen.queryByRole("link", { name: "Review queue" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "System health" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Cost control" })).not.toBeInTheDocument();

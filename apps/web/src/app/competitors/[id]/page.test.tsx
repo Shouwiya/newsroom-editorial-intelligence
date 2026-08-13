@@ -22,6 +22,13 @@ const channel = {
   limitations: []
 };
 
+const rawOnlySettings = {
+  compliance: {
+    runtime_policy_authorized: false,
+    advanced_derived_metrics_enabled: false
+  }
+};
+
 describe("competitor manual refresh capability", () => {
   beforeEach(() => {
     apiGetMock.mockReset();
@@ -49,7 +56,8 @@ describe("competitor manual refresh capability", () => {
           }
         },
         status: 200
-      });
+      })
+      .mockResolvedValueOnce({ ok: true, data: rawOnlySettings, status: 200 });
 
     render(
       await CompetitorDetailPage({
@@ -85,7 +93,8 @@ describe("competitor manual refresh capability", () => {
           }
         },
         status: 200
-      });
+      })
+      .mockResolvedValueOnce({ ok: true, data: rawOnlySettings, status: 200 });
 
     render(
       await CompetitorDetailPage({
@@ -97,5 +106,51 @@ describe("competitor manual refresh capability", () => {
     expect(screen.getByRole("button", { name: "Refresh" })).toBeVisible();
     expect(screen.getByText("Refresh request accepted")).toBeVisible();
     expect(screen.getByText(/does not claim that collection has completed/)).toBeVisible();
+  });
+
+  it("fails closed when the channel omits its derived-analytics capability", async () => {
+    apiGetMock
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          ...channel,
+          recurring_topics: [{ id: "topic-1", label: "Stored derived topic" }]
+        },
+        status: 200
+      })
+      .mockResolvedValueOnce({ ok: true, data: { items: [] }, status: 200 })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          manual_refresh: {
+            permitted: false,
+            state: "unavailable",
+            message: "Unavailable."
+          }
+        },
+        status: 200
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          compliance: {
+            runtime_policy_authorized: true,
+            advanced_derived_metrics_enabled: true
+          }
+        },
+        status: 200
+      });
+
+    render(
+      await CompetitorDetailPage({
+        params: Promise.resolve({ id: "channel-1" }),
+        searchParams: Promise.resolve({})
+      })
+    );
+
+    expect(screen.queryByText("Relative performance")).not.toBeInTheDocument();
+    expect(screen.queryByText("Performance timeline")).not.toBeInTheDocument();
+    expect(screen.queryByText("Stored derived topic")).not.toBeInTheDocument();
+    expect(screen.getByText(/raw public metadata and observations/i)).toBeVisible();
   });
 });

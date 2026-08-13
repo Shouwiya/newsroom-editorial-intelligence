@@ -2,6 +2,11 @@
 
 Branch: `feature/reporting-intelligence-roadmap`
 
+> Historical status record: this file preserves the phase-by-phase implementation history from
+> the branch named above. For the canonical current capability classification and activation
+> boundaries, see [`product/CAPABILITY_MAP.md`](product/CAPABILITY_MAP.md). The branch label is
+> historical context, not a statement about the current checkout.
+
 ## Baseline audit
 
 - Preserved existing quota-safe scheduler, database leases, manual refresh limits, channel management, mobile pass, and public video classification work.

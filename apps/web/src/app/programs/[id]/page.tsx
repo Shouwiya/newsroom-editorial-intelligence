@@ -14,8 +14,17 @@ import {
   UploadClassificationRuleForm
 } from "@/components/forms";
 import { ProgramForm } from "@/components/program-form";
-import { Notice, PageHeader, ResourceBoundary, Section } from "@/components/ui";
+import {
+  DefinitionList,
+  Notice,
+  PageHeader,
+  ResourceBoundary,
+  Section,
+  StateTag,
+  Timestamp
+} from "@/components/ui";
 import { apiGet, collectionFromPayload } from "@/lib/api";
+import { canManageProgramRegistry } from "@/lib/program-permissions";
 import type {
   ApiCollection,
   AppSettings,
@@ -37,6 +46,9 @@ export default async function EditProgramPage({
   const settingsResult = await apiGet<AppSettings>("/settings");
   const derivedEnabled =
     settingsResult.ok && youtubeDerivedAnalyticsApproved(settingsResult.data);
+  const canManageRegistry =
+    settingsResult.ok &&
+    canManageProgramRegistry(settingsResult.data.user_role);
   const [programResult, channelResult, matchRulesResult, classificationRulesResult] = await Promise.all([
     apiGet<Program>(`/programs/${encodeURIComponent(id)}`),
     apiGet<ApiCollection<ChannelSummary> | ChannelSummary[]>("/channels", {
@@ -54,20 +66,28 @@ export default async function EditProgramPage({
     <>
       <PageHeader
         eyebrow="Program Registry"
-        title="Edit program"
-        description="Update approved identity and effective-dated schedules without changing historical YouTube observations."
+        title={canManageRegistry ? "Edit program" : "Program details"}
+        description={
+          canManageRegistry
+            ? "Update the manually approved identity and effective-dated schedules without changing historical YouTube observations."
+            : "Review the manually maintained registry record. Administrator access is required to change it."
+        }
         actions={
           <Link className="button button--secondary" href="/programs">
             <ArrowLeft aria-hidden="true" /> Back to registry
           </Link>
         }
       />
-      {derivedEnabled ? <Section
+      <Section
         title="Registry entry"
-        description="Schedule periods on the same broadcast day cannot overlap. Preserve the prior period and add a new effective range when a slot changes."
+        description={
+          canManageRegistry
+            ? "Maintain the approved program identity and schedule manually. Schedule periods on the same broadcast day cannot overlap."
+            : "This record is manual newsroom configuration, not an automatic YouTube classification."
+        }
       >
         <ResourceBoundary result={programResult}>
-          {(program) => (
+          {(program) => canManageRegistry ? (
             <ResourceBoundary result={channelResult}>
               {(payload) => (
                 <ProgramForm
@@ -77,14 +97,65 @@ export default async function EditProgramPage({
                 />
               )}
             </ResourceBoundary>
+          ) : (
+            <DefinitionList
+              items={[
+                { label: "Program", value: program.canonical_name },
+                { label: "Channel", value: program.channel_name },
+                {
+                  label: "State",
+                  value: <StateTag state={program.is_active ? "active" : "inactive"} />
+                },
+                {
+                  label: "Aliases",
+                  value: program.aliases.length
+                    ? program.aliases.map((alias) => alias.alias).join(", ")
+                    : "None recorded"
+                },
+                {
+                  label: "Hosts",
+                  value: program.hosts.length
+                    ? program.hosts.map((host) => host.name).join(", ")
+                    : "None recorded"
+                },
+                {
+                  label: "Schedules",
+                  value: program.schedules.length
+                    ? program.schedules
+                        .map(
+                          (schedule) =>
+                            `${schedule.broadcast_time.slice(0, 5)} ${schedule.timezone}`
+                        )
+                        .join(", ")
+                    : "None recorded"
+                },
+                {
+                  label: "Updated",
+                  value: <Timestamp value={program.updated_at} />
+                }
+              ]}
+            />
           )}
         </ResourceBoundary>
-      </Section> : null}
+      </Section>
+      {!derivedEnabled ? (
+        <Notice tone="neutral" title="Automated program intelligence is locked">
+          The manual Program Registry remains available. Automatic matching, clip/full
+          classification, and their rules remain unavailable until the external
+          YouTube-derived analytics approval gate is satisfied.
+        </Notice>
+      ) : null}
       {derivedEnabled ? <Section
         title="Approved deterministic match rules"
-        description="These channel-scoped rules run after official playlist membership and exact aliases. Adding or removing a rule re-evaluates affected videos without overriding manual corrections."
+        description={
+          canManageRegistry
+            ? "These channel-scoped rules run after official playlist membership and exact aliases. Adding or removing a rule re-evaluates affected videos without overriding manual corrections."
+            : "Approved automatic rules are visible here in read-only form. An administrator manages them."
+        }
       >
-        <ProgramMatchRuleForm action={addProgramMatchRule} programId={id} />
+        {canManageRegistry ? (
+          <ProgramMatchRuleForm action={addProgramMatchRule} programId={id} />
+        ) : null}
         {matchRulesResult.ok ? (
           matchRulesResult.data.length ? (
             <div className="managed-channel-list program-match-rule-list">
@@ -98,13 +169,15 @@ export default async function EditProgramPage({
                         : "Approved contains phrase"}
                     </p>
                   </div>
-                  <MutationForm
-                    action={deleteProgramMatchRule}
-                    fields={{ program_id: id, rule_id: rule.id }}
-                    label="Remove rule"
-                    tone="danger"
-                    confirmMessage="Remove this approved match rule and re-evaluate affected videos?"
-                  />
+                  {canManageRegistry ? (
+                    <MutationForm
+                      action={deleteProgramMatchRule}
+                      fields={{ program_id: id, rule_id: rule.id }}
+                      label="Remove rule"
+                      tone="danger"
+                      confirmMessage="Remove this approved match rule and re-evaluate affected videos?"
+                    />
+                  ) : null}
                 </article>
               ))}
             </div>
@@ -115,18 +188,26 @@ export default async function EditProgramPage({
           )
         ) : (
           <Notice tone="warning" title="Match rules unavailable">
-            The registry entry is still editable, but its match rules could not be loaded.
+            {canManageRegistry
+              ? "The registry entry is still editable, but its match rules could not be loaded."
+              : "The manual registry record remains available, but its approved match rules could not be loaded."}
           </Notice>
         )}
       </Section> : null}
-      <Section
+      {derivedEnabled ? <Section
         title="Approved clip and full-program rules"
-        description="Only approved playlist or title rules auto-classify uploads. Alias shape, upload timing, and duration remain supporting evidence and cannot classify a video by themselves."
+        description={
+          canManageRegistry
+            ? "Only approved playlist or title rules auto-classify uploads. Alias shape, upload timing, and duration remain supporting evidence and cannot classify a video by themselves."
+            : "Approved classification rules are visible here in read-only form. An administrator manages them."
+        }
       >
-        <UploadClassificationRuleForm
-          action={addUploadClassificationRule}
-          programId={id}
-        />
+        {canManageRegistry ? (
+          <UploadClassificationRuleForm
+            action={addUploadClassificationRule}
+            programId={id}
+          />
+        ) : null}
         {classificationRulesResult.ok ? (
           classificationRulesResult.data.length ? (
             <div className="managed-channel-list program-match-rule-list">
@@ -143,13 +224,15 @@ export default async function EditProgramPage({
                       {" / "}{rule.evidence_type.replaceAll("_", " ")}
                     </p>
                   </div>
-                  <MutationForm
-                    action={deleteUploadClassificationRule}
-                    fields={{ program_id: id, rule_id: rule.id }}
-                    label="Remove rule"
-                    tone="danger"
-                    confirmMessage="Remove this approved classification rule and re-evaluate affected videos?"
-                  />
+                  {canManageRegistry ? (
+                    <MutationForm
+                      action={deleteUploadClassificationRule}
+                      fields={{ program_id: id, rule_id: rule.id }}
+                      label="Remove rule"
+                      tone="danger"
+                      confirmMessage="Remove this approved classification rule and re-evaluate affected videos?"
+                    />
+                  ) : null}
                 </article>
               ))}
             </div>
@@ -160,10 +243,12 @@ export default async function EditProgramPage({
           )
         ) : (
           <Notice tone="warning" title="Classification rules unavailable">
-            Registry identity is still editable, but classification rules could not be loaded.
+            {canManageRegistry
+              ? "Registry identity is still editable, but classification rules could not be loaded."
+              : "The manual registry record remains available, but its approved classification rules could not be loaded."}
           </Notice>
         )}
-      </Section>
+      </Section> : null}
     </>
   );
 }

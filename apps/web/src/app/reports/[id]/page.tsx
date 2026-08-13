@@ -11,6 +11,7 @@ import {
 import { MutationForm, ReportDeliveryForm } from "@/components/forms";
 import { ReportView } from "@/components/report-view";
 import { Notice, ResourceBoundary } from "@/components/ui";
+import { reportWorkflowAccess } from "@/lib/report-permissions";
 
 export const metadata: Metadata = { title: "Report detail" };
 
@@ -29,18 +30,11 @@ export default async function ReportDetailPage({
       <Link className="back-link" href="/reports"><ArrowLeft aria-hidden="true" />Report archive</Link>
       <ResourceBoundary result={result}>
         {(report) => {
-          const canDeliver =
-            settingsResult.ok &&
-            ["editor", "administrator"].includes(
-              settingsResult.data.user_role ?? ""
-            );
-          const canRegenerate =
-            settingsResult.ok &&
-            ["analyst", "editor", "administrator"].includes(
-              settingsResult.data.user_role ?? ""
-            );
+          const settings = settingsResult.ok ? settingsResult.data : undefined;
+          const { canApproveOrDeliver: canDeliver, canRegenerate } =
+            reportWorkflowAccess(settings?.user_role);
           const deliveryControl = canDeliver ? (
-            settingsResult.data.email_configured ? (
+            settings?.email_configured ? (
               <ReportDeliveryForm
                 action={deliverReport}
                 reportId={String(report.id)}

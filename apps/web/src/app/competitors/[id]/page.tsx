@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { apiGet, collectionFromPayload } from "@/lib/api";
 import type {
   ApiCollection,
+  AppSettings,
   ChannelDetail,
   CollectionStatus,
   MetricValue,
@@ -26,6 +27,7 @@ import {
   Timestamp
 } from "@/components/ui";
 import { triggerCollection } from "@/app/_mutations";
+import { youtubeDerivedAnalyticsApproved } from "@/lib/youtube-policy";
 
 export const metadata: Metadata = { title: "Competitor detail" };
 
@@ -55,19 +57,23 @@ export default async function CompetitorDetailPage({
 }) {
   const { id } = await params;
   const mutation = (await searchParams).mutation;
-  const [channelResult, videosResult, collectionStatusResult] = await Promise.all([
+  const [channelResult, videosResult, collectionStatusResult, settingsResult] = await Promise.all([
     apiGet<ChannelDetail>(`/channels/${encodeURIComponent(id)}`),
     apiGet<ApiCollection<Video> | Video[]>(`/channels/${encodeURIComponent(id)}/videos`, {
       limit: 12
     }),
-    apiGet<CollectionStatus>("/system/collection-status")
+    apiGet<CollectionStatus>("/system/collection-status"),
+    apiGet<AppSettings>("/settings")
   ]);
 
   return (
     <ResourceBoundary result={channelResult}>
       {(channel) => (
         (() => {
-          const derivedEnabled = channel.derived_analytics_enabled !== false;
+          const derivedEnabled =
+            channel.derived_analytics_enabled === true &&
+            settingsResult.ok &&
+            youtubeDerivedAnalyticsApproved(settingsResult.data);
           return <>
           <Link className="back-link" href="/competitors"><ArrowLeft aria-hidden="true" />Competitors</Link>
           <PageHeader
@@ -190,7 +196,7 @@ export default async function CompetitorDetailPage({
             </Section>
           </div>
 
-          {channel.recurring_topics?.length ? (
+          {derivedEnabled && channel.recurring_topics?.length ? (
             <Section title="Strong recurring topics" description="Topic performance within this channel's own history.">
               <TopicMatrix topics={channel.recurring_topics} />
             </Section>
@@ -198,7 +204,11 @@ export default async function CompetitorDetailPage({
 
           <Section
             title="Recent uploads"
-            description="Latest collected uploads with age-normalized evidence."
+            description={
+              derivedEnabled
+                ? "Latest collected uploads with age-normalized evidence."
+                : "Latest collected uploads with raw public metadata and observations."
+            }
             actions={<Link className="text-link" href={`/videos?channel=${idPath(channel.id)}`}>Open filtered explorer</Link>}
           >
             <ResourceBoundary result={videosResult}>
