@@ -85,32 +85,55 @@ For a zero-service development database, set these values in `.env`:
 ```dotenv
 DATABASE_URL=sqlite+pysqlite:///./gnn_dev.sqlite3
 REDIS_URL=
+DATABASE_WORKER_MODE=true
 REPORT_STORAGE_PATH=./reports
 ```
 
-Initialize and seed the API:
+Initialize and seed the API from `apps/api`:
 
 ```powershell
 Set-Location apps/api
 ..\..\.venv\Scripts\python.exe -m alembic upgrade head
 ..\..\.venv\Scripts\python.exe -m app.cli bootstrap
-..\..\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
 ```
 
 With `DEMO_MODE=true`, `bootstrap` creates the clearly labeled synthetic
 fixtures idempotently. With demo mode disabled, it creates only configured
 bootstrap data and never synthetic records.
 
-In a second terminal:
+Return to the repository root and start the API, durable database worker with
+scheduler ownership, and web application together:
 
 ```powershell
+Set-Location ../..
+npm.cmd run dev:local
+```
+
+Open <http://localhost:3000>. The API schema is available at
+<http://localhost:8000/api/docs>. Press Ctrl+C in the launcher terminal to stop
+all three processes.
+
+The worker is required: it consumes durable collection jobs and owns the local
+quarter-hour scheduler. Starting only Uvicorn and Next.js leaves stored data
+unchanged because neither web process performs collection. To inspect each
+process separately, use three terminals instead:
+
+```powershell
+# apps/api terminal 1
+..\..\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+
+# apps/api terminal 2 -- run exactly one scheduler owner
+..\..\.venv\Scripts\python.exe -m app.local_worker --with-scheduler
+
+# repository-root terminal 3
 $env:API_INTERNAL_URL="http://127.0.0.1:8000/api"
 $env:NEXT_PUBLIC_API_BASE_URL="http://127.0.0.1:8000/api"
-$env:NEXT_PUBLIC_DEMO_MODE="true"
 npm.cmd run dev
 ```
 
-Open <http://localhost:3000>.
+With a blank `YOUTUBE_API_KEY` and `DEMO_MODE=true`, collection refreshes only
+the visibly synthetic fixtures. Live public YouTube collection additionally
+requires the official provider configuration below.
 
 ## Connect official YouTube data
 
