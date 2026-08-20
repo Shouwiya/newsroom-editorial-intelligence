@@ -12,6 +12,13 @@ export interface TenantBrandIdentity {
   initials: string;
 }
 
+export const TENANT_IDENTITY_UPDATED_EVENT = "nei:tenant-identity-updated";
+
+export interface TenantIdentityUpdatedDetail {
+  organizationName: string;
+  brandingName: string;
+}
+
 function normalizeLabel(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const normalized = value.trim().replace(/\s+/gu, " ");

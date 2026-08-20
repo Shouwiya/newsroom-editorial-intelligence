@@ -5,7 +5,14 @@ from zoneinfo import ZoneInfo
 
 from app.config import Settings
 from app.enums import JobStatus, Provenance, Role
-from app.models import AppSetting, Channel, CollectionJob, ServiceHeartbeat
+from app.models import (
+    AppSetting,
+    AuditLog,
+    Channel,
+    CollectionJob,
+    Organization,
+    ServiceHeartbeat,
+)
 from app.services.collection import organization_live_derivation_allowed
 from app.services.system import redis_ready
 
@@ -231,6 +238,264 @@ def test_settings_reject_an_invalid_organization_timezone(
     )
 
     assert response.status_code == 422
+
+
+def test_organization_customization_is_normalized_audited_and_tenant_scoped(
+    harness: AppHarness,
+) -> None:
+    with harness.session() as session:
+        first = create_organization(session, slug="identity-first")
+        first.name = "First Workspace"
+        first.branding = {
+            "name": "First",
+            "synthetic_demo": False,
+            "preserved": "keep-me",
+        }
+        second = create_organization(session, slug="identity-second")
+        second.name = "Second Workspace"
+        second.branding = {"name": "Second", "preserved": "second-value"}
+        create_user(
+            session,
+            first,
+            email="identity-first-admin@example.test",
+            role=Role.ADMINISTRATOR,
+        )
+        create_user(
+            session,
+            second,
+            email="identity-second-admin@example.test",
+            role=Role.ADMINISTRATOR,
+        )
+        first_id = first.id
+        second_id = second.id
+        session.commit()
+
+    first_csrf = login(harness.client, "identity-first-admin@example.test")
+    updated = harness.client.patch(
+        "/api/settings",
+        json={
+            "organization_name": "  First   Newsroom\nCompany  ",
+            "branding_name": "  First   Desk  ",
+        },
+        headers={"X-CSRF-Token": first_csrf},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["fields"] == ["branding_name", "organization_name"]
+
+    first_settings = harness.client.get("/api/settings")
+    assert first_settings.status_code == 200, first_settings.text
+    assert first_settings.json()["organization_name"] == "First Newsroom Company"
+    assert first_settings.json()["branding_name"] == "First Desk"
+
+    with harness.session() as session:
+        stored_first = session.get(Organization, first_id)
+        stored_second = session.get(Organization, second_id)
+        assert stored_first is not None
+        assert stored_second is not None
+        assert stored_first.name == "First Newsroom Company"
+        assert stored_first.branding == {
+            "name": "First Desk",
+            "synthetic_demo": False,
+            "preserved": "keep-me",
+        }
+        assert stored_second.name == "Second Workspace"
+        assert stored_second.branding == {
+            "name": "Second",
+            "preserved": "second-value",
+        }
+        audit = (
+            session.query(AuditLog)
+            .filter(
+                AuditLog.organization_id == first_id,
+                AuditLog.action == "settings.update",
+            )
+            .one()
+        )
+        assert audit.object_type == "organization"
+        assert audit.object_id == first_id
+        assert audit.details == {"fields": ["branding_name", "organization_name"]}
+
+    second_csrf = login(harness.client, "identity-second-admin@example.test")
+    second_settings = harness.client.get("/api/settings")
+    assert second_settings.status_code == 200, second_settings.text
+    assert second_settings.json()["organization_name"] == "Second Workspace"
+    assert second_settings.json()["branding_name"] == "Second"
+    assert "First" not in str(second_settings.json())
+
+    tenant_override = harness.client.patch(
+        "/api/settings",
+        json={
+            "organization_id": first_id,
+            "organization_name": "Cross-tenant overwrite",
+            "branding_name": "Cross-tenant",
+        },
+        headers={"X-CSRF-Token": second_csrf},
+    )
+    assert tenant_override.status_code == 422
+
+    with harness.session() as session:
+        stored_first = session.get(Organization, first_id)
+        stored_second = session.get(Organization, second_id)
+        assert stored_first is not None
+        assert stored_second is not None
+        assert stored_first.name == "First Newsroom Company"
+        assert stored_second.name == "Second Workspace"
+
+
+def test_organization_customization_requires_csrf_and_an_administrator(
+    harness: AppHarness,
+) -> None:
+    non_administrator_roles = [Role.VIEWER, Role.ANALYST, Role.EDITOR, Role.EXECUTIVE]
+    with harness.session() as session:
+        organization = create_organization(session, slug="identity-rbac")
+        organization.name = "RBAC Workspace"
+        organization.branding = {"name": "RBAC"}
+        for role in non_administrator_roles:
+            create_user(
+                session,
+                organization,
+                email=f"identity-{role.value}@example.test",
+                role=role,
+            )
+        create_user(
+            session,
+            organization,
+            email="identity-rbac-admin@example.test",
+            role=Role.ADMINISTRATOR,
+        )
+        organization_id = organization.id
+        session.commit()
+
+    payload = {
+        "organization_name": "Unauthorized Workspace",
+        "branding_name": "Unauthorized",
+    }
+    for role in non_administrator_roles:
+        csrf = login(harness.client, f"identity-{role.value}@example.test")
+        denied = harness.client.patch(
+            "/api/settings",
+            json=payload,
+            headers={"X-CSRF-Token": csrf},
+        )
+        assert denied.status_code == 403
+
+    login(harness.client, "identity-rbac-admin@example.test")
+    missing_csrf = harness.client.patch("/api/settings", json=payload)
+    assert missing_csrf.status_code == 403
+    invalid_csrf = harness.client.patch(
+        "/api/settings",
+        json=payload,
+        headers={"X-CSRF-Token": "not-the-session-token"},
+    )
+    assert invalid_csrf.status_code == 403
+
+    with harness.session() as session:
+        organization = session.get(Organization, organization_id)
+        assert organization is not None
+        assert organization.name == "RBAC Workspace"
+        assert organization.branding == {"name": "RBAC"}
+        assert (
+            session.query(AuditLog)
+            .filter(
+                AuditLog.organization_id == organization_id,
+                AuditLog.action == "settings.update",
+            )
+            .count()
+            == 0
+        )
+
+
+def test_platform_administrator_customizes_only_its_attached_organization(
+    harness: AppHarness,
+) -> None:
+    with harness.session() as session:
+        first = create_organization(session, slug="platform-identity-first")
+        first.name = "Platform First"
+        first.branding = {"name": "PF"}
+        second = create_organization(session, slug="platform-identity-second")
+        second.name = "Platform Second"
+        second.branding = {"name": "PS"}
+        create_user(
+            session,
+            first,
+            email="identity-platform@example.test",
+            role=Role.PLATFORM_ADMIN,
+        )
+        first_id = first.id
+        second_id = second.id
+        session.commit()
+
+    csrf = login(harness.client, "identity-platform@example.test")
+    response = harness.client.patch(
+        "/api/settings",
+        json={
+            "organization_name": "Platform First Updated",
+            "branding_name": "PFU",
+        },
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert response.status_code == 200, response.text
+
+    with harness.session() as session:
+        stored_first = session.get(Organization, first_id)
+        stored_second = session.get(Organization, second_id)
+        assert stored_first is not None
+        assert stored_second is not None
+        assert stored_first.name == "Platform First Updated"
+        assert stored_first.branding == {"name": "PFU"}
+        assert stored_second.name == "Platform Second"
+        assert stored_second.branding == {"name": "PS"}
+
+
+def test_organization_customization_validation_is_atomic(
+    harness: AppHarness,
+) -> None:
+    with harness.session() as session:
+        organization = create_organization(session, slug="identity-validation")
+        organization.name = "Validation Workspace"
+        organization.branding = {"name": "Validation", "preserved": True}
+        create_user(
+            session,
+            organization,
+            email="identity-validation-admin@example.test",
+            role=Role.ADMINISTRATOR,
+        )
+        organization_id = organization.id
+        session.commit()
+
+    csrf = login(harness.client, "identity-validation-admin@example.test")
+    invalid_payloads = [
+        {"organization_name": "   \n\t  ", "branding_name": "Valid Brand"},
+        {"organization_name": "Valid Workspace", "branding_name": "  \n\t "},
+        {"organization_name": "O" * 161, "branding_name": "Valid Brand"},
+        {"organization_name": "Valid Workspace", "branding_name": "B" * 81},
+    ]
+    for payload in invalid_payloads:
+        response = harness.client.patch(
+            "/api/settings",
+            json=payload,
+            headers={"X-CSRF-Token": csrf},
+        )
+        assert response.status_code == 422
+
+    with harness.session() as session:
+        organization = session.get(Organization, organization_id)
+        assert organization is not None
+        assert organization.name == "Validation Workspace"
+        assert organization.branding == {"name": "Validation", "preserved": True}
+
+    exact_limits = harness.client.patch(
+        "/api/settings",
+        json={"organization_name": "O" * 160, "branding_name": "B" * 80},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert exact_limits.status_code == 200, exact_limits.text
+
+    with harness.session() as session:
+        organization = session.get(Organization, organization_id)
+        assert organization is not None
+        assert organization.name == "O" * 160
+        assert organization.branding == {"name": "B" * 80, "preserved": True}
 
 
 def test_system_status_is_administrator_only_and_tenant_scoped(

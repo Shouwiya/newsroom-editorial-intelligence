@@ -230,4 +230,45 @@ test.describe("isolated synthetic operational flow", () => {
     await expect(page.getByRole("heading", { name: channelName, level: 1 })).toBeVisible();
     await expect(page.getByText("[SYNTHETIC]", { exact: false }).first()).toBeVisible();
   });
+
+  test("administrator customization persists in the application shell", async ({ page }) => {
+    await signIn(page);
+    await page.goto("/settings");
+
+    const organizationName = page.getByRole("textbox", { name: "Organization name" });
+    const brandingName = page.getByRole("textbox", { name: "Display/brand name" });
+    await expect(organizationName).toHaveValue("GNN Synthetic Demo Workspace");
+    await expect(brandingName).toHaveValue("GNN");
+
+    await organizationName.fill("  5A   Verification Workspace  ");
+    await brandingName.fill("  5A   Brand  ");
+    let saveResponse = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname === "/settings"
+    );
+    await page.getByRole("button", { name: "Save settings" }).click();
+    expect((await saveResponse).status()).toBeLessThan(400);
+
+    await expect(page.getByText("5A Verification Workspace", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Open 5A Brand account and organization settings" })
+    ).toBeVisible();
+
+    await page.reload();
+    await expect(organizationName).toHaveValue("5A Verification Workspace");
+    await expect(brandingName).toHaveValue("5A Brand");
+    await expect(page.getByText("5A Verification Workspace", { exact: true })).toBeVisible();
+
+    await organizationName.fill("GNN Synthetic Demo Workspace");
+    await brandingName.fill("GNN");
+    saveResponse = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname === "/settings"
+    );
+    await page.getByRole("button", { name: "Save settings" }).click();
+    expect((await saveResponse).status()).toBeLessThan(400);
+    await expect(page.getByText("GNN Synthetic Demo Workspace", { exact: true })).toBeVisible();
+  });
 });

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "@/components/app-shell";
+import { TENANT_IDENTITY_UPDATED_EVENT } from "@/lib/tenant-branding";
 
 const { pathnameState } = vi.hoisted(() => ({ pathnameState: { value: "/" } }));
 
@@ -108,6 +109,53 @@ describe("AppShell Version C shell", () => {
     expect(screen.getByText("Example Newsroom")).toBeVisible();
     expect(screen.getByText("GNN")).toBeVisible();
     expect(screen.getByRole("link", { name: "Open GNN account and organization settings" })).toBeVisible();
+  });
+
+  it("updates the persistent shell after a successful tenant settings mutation", () => {
+    const { rerender } = render(
+      <AppShell
+        role="administrator"
+        organizationName="Original Workspace"
+        brandingName="Original"
+      >
+        <p>Settings</p>
+      </AppShell>
+    );
+
+    fireEvent(
+      window,
+      new CustomEvent(TENANT_IDENTITY_UPDATED_EVENT, {
+        detail: {
+          organizationName: "Updated Workspace",
+          brandingName: "Updated Brand"
+        }
+      })
+    );
+
+    expect(screen.getByText("Updated Workspace")).toBeVisible();
+    expect(
+      screen.getByRole("link", {
+        name: "Open Updated Brand account and organization settings"
+      })
+    ).toBeVisible();
+    expect(screen.queryByText("Original Workspace")).not.toBeInTheDocument();
+
+    rerender(
+      <AppShell
+        role="administrator"
+        organizationName="Tenant B Workspace"
+        brandingName="Tenant B"
+      >
+        <p>Settings</p>
+      </AppShell>
+    );
+    expect(screen.getByText("Tenant B Workspace")).toBeVisible();
+    expect(
+      screen.getByRole("link", {
+        name: "Open Tenant B account and organization settings"
+      })
+    ).toBeVisible();
+    expect(screen.queryByText("Updated Workspace")).not.toBeInTheDocument();
   });
 
   it("keeps derived-only legacy navigation out of the Version C rail", () => {

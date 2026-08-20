@@ -22,7 +22,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { isDemoBuild } from "@/lib/api";
-import { tenantBrandIdentity } from "@/lib/tenant-branding";
+import {
+  TENANT_IDENTITY_UPDATED_EVENT,
+  tenantBrandIdentity,
+  type TenantIdentityUpdatedDetail
+} from "@/lib/tenant-branding";
 import type { UserRole } from "@/lib/types";
 import {
   pathnameHasYouTubeApiPresence,
@@ -168,7 +172,16 @@ export function AppShell({
   derivedAnalyticsEnabled?: boolean;
 }) {
   const pathname = usePathname();
-  const tenant = tenantBrandIdentity({ organizationName, brandingName });
+  const [tenantOverride, setTenantOverride] = useState<({
+    sourceOrganizationName?: string | null;
+    sourceBrandingName?: string | null;
+  } & TenantIdentityUpdatedDetail) | null>(null);
+  const tenantInput = tenantOverride &&
+    tenantOverride.sourceOrganizationName === organizationName &&
+    tenantOverride.sourceBrandingName === brandingName
+    ? tenantOverride
+    : { organizationName, brandingName };
+  const tenant = tenantBrandIdentity(tenantInput);
   const [openPathname, setOpenPathname] = useState<string | null>(null);
   const open = openPathname === pathname;
   const [mobileNavigation, setMobileNavigation] = useState(false);
@@ -176,6 +189,24 @@ export function AppShell({
   const [channelAvatarUrl, setChannelAvatarUrl] = useState<string | null>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const navigationRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    function updateTenantIdentity(event: Event) {
+      const detail = (event as CustomEvent<TenantIdentityUpdatedDetail>).detail;
+      if (!detail?.organizationName || !detail.brandingName) return;
+      setTenantOverride({
+        sourceOrganizationName: organizationName,
+        sourceBrandingName: brandingName,
+        organizationName: detail.organizationName,
+        brandingName: detail.brandingName
+      });
+    }
+    window.addEventListener(TENANT_IDENTITY_UPDATED_EVENT, updateTenantIdentity);
+    return () => window.removeEventListener(
+      TENANT_IDENTITY_UPDATED_EVENT,
+      updateTenantIdentity
+    );
+  }, [brandingName, organizationName]);
 
   useEffect(() => {
     const query = window.matchMedia?.("(max-width: 56.25rem)");
@@ -234,7 +265,7 @@ export function AppShell({
   useEffect(() => {
     const controller = new AbortController();
     const base = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").replace(/\/+$/, "");
-    const preferredName = `${brandingName ?? ""} ${organizationName ?? ""}`.trim() || "GNN";
+    const preferredName = `${tenantInput.brandingName ?? ""} ${tenantInput.organizationName ?? ""}`.trim() || "GNN";
 
     void fetch(`${base}/channels?kind=owned&limit=25`, { credentials: "include", signal: controller.signal })
       .then(async (response) => response.ok ? response.json() as Promise<unknown> : null)
@@ -248,7 +279,7 @@ export function AppShell({
       });
 
     return () => controller.abort();
-  }, [brandingName, organizationName]);
+  }, [tenantInput.brandingName, tenantInput.organizationName]);
 
   const publicPath = [
     "/login",
@@ -276,7 +307,7 @@ export function AppShell({
   const closeNavigation = () => setOpenPathname(null);
   const topbarName = tenant.organizationName;
   const accountName = tenant.displayName;
-  const orgMark = (brandingName || accountName || topbarName || "GNN").replace(/[^A-Za-z0-9]/g, "").slice(0, 3).toUpperCase() || "GNN";
+  const orgMark = (tenantInput.brandingName || accountName || topbarName || "GNN").replace(/[^A-Za-z0-9]/g, "").slice(0, 3).toUpperCase() || "GNN";
 
   function toggleTheme() {
     const next = theme === "dark" ? "light" : "dark";

@@ -558,25 +558,36 @@ describe("settings mutations", () => {
 
   it("sends a supported scheduled report frequency", async () => {
     const form = new FormData();
+    form.set("organization_name", "  Gourmet   Newsroom  ");
+    form.set("branding_name", "  GNN   Desk  ");
     form.set("timezone", "Asia/Karachi");
     form.set("reporting_time", "08:30");
     form.set("report_frequency", "daily_and_48_hour");
     form.set("alert_sensitivity", "high");
 
     await expect(updateSettings(idle, form)).resolves.toMatchObject({
-      status: "success"
+      status: "success",
+      tenantIdentity: {
+        organizationName: "Gourmet Newsroom",
+        brandingName: "GNN Desk"
+      }
     });
     expect(apiMutationMock).toHaveBeenCalledWith("/settings", "PATCH", {
+      organization_name: "Gourmet Newsroom",
+      branding_name: "GNN Desk",
       timezone: "Asia/Karachi",
       alert_sensitivity: "high",
       report_frequency: "daily_and_48_hour",
       daily_report_hour: 8,
       daily_report_minute: 30
     });
+    expect(revalidatePathMock).not.toHaveBeenCalled();
   });
 
   it("saves the automatic quarter-hour refresh toggle", async () => {
     const enabled = new FormData();
+    enabled.set("organization_name", "Gourmet Newsroom");
+    enabled.set("branding_name", "GNN");
     enabled.set("timezone", "Asia/Karachi");
     enabled.set("report_frequency", "daily");
     enabled.set("automatic_channel_refresh_control", "present");
@@ -586,6 +597,8 @@ describe("settings mutations", () => {
       status: "success"
     });
     expect(apiMutationMock).toHaveBeenLastCalledWith("/settings", "PATCH", {
+      organization_name: "Gourmet Newsroom",
+      branding_name: "GNN",
       timezone: "Asia/Karachi",
       alert_sensitivity: null,
       report_frequency: "daily",
@@ -595,6 +608,8 @@ describe("settings mutations", () => {
     });
 
     const disabled = new FormData();
+    disabled.set("organization_name", "Gourmet Newsroom");
+    disabled.set("branding_name", "GNN");
     disabled.set("timezone", "Asia/Karachi");
     disabled.set("report_frequency", "daily");
     disabled.set("automatic_channel_refresh_control", "present");
@@ -609,11 +624,34 @@ describe("settings mutations", () => {
 
   it("rejects an unsupported report frequency before calling the API", async () => {
     const form = new FormData();
+    form.set("organization_name", "Gourmet Newsroom");
+    form.set("branding_name", "GNN");
     form.set("report_frequency", "manual");
 
     await expect(updateSettings(idle, form)).resolves.toEqual({
       status: "error",
       message: "Select a valid report frequency."
+    });
+    expect(apiMutationMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects missing or over-limit organization identity before calling the API", async () => {
+    const blank = new FormData();
+    blank.set("organization_name", "   ");
+    blank.set("branding_name", "GNN");
+
+    await expect(updateSettings(idle, blank)).resolves.toEqual({
+      status: "error",
+      message: "Organization name and display/brand name are required."
+    });
+
+    const tooLong = new FormData();
+    tooLong.set("organization_name", "Gourmet Newsroom");
+    tooLong.set("branding_name", "B".repeat(81));
+
+    await expect(updateSettings(idle, tooLong)).resolves.toEqual({
+      status: "error",
+      message: "Organization name or display/brand name exceeds its allowed length."
     });
     expect(apiMutationMock).not.toHaveBeenCalled();
   });

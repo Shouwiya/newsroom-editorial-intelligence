@@ -9,6 +9,10 @@ export interface MutationState {
   status: "idle" | "success" | "error";
   message: string;
   correlationId?: string;
+  tenantIdentity?: {
+    organizationName: string;
+    brandingName: string;
+  };
 }
 
 function requiredString(formData: FormData, key: string): string | null {
@@ -361,6 +365,20 @@ export async function updateSettings(
   _previous: MutationState,
   formData: FormData
 ): Promise<MutationState> {
+  const organizationName = requiredString(formData, "organization_name")?.replace(/\s+/gu, " ");
+  const brandingName = requiredString(formData, "branding_name")?.replace(/\s+/gu, " ");
+  if (!organizationName || !brandingName) {
+    return {
+      status: "error",
+      message: "Organization name and display/brand name are required."
+    };
+  }
+  if (Array.from(organizationName).length > 160 || Array.from(brandingName).length > 80) {
+    return {
+      status: "error",
+      message: "Organization name or display/brand name exceeds its allowed length."
+    };
+  }
   const reportingTime = requiredString(formData, "reporting_time");
   const reportFrequency = requiredString(formData, "report_frequency") ?? "daily";
   if (!["daily", "48_hour", "daily_and_48_hour"].includes(reportFrequency)) {
@@ -370,6 +388,8 @@ export async function updateSettings(
   const automaticRefreshControl =
     requiredString(formData, "automatic_channel_refresh_control") === "present";
   const body = {
+    organization_name: organizationName,
+    branding_name: brandingName,
     timezone: requiredString(formData, "timezone"),
     alert_sensitivity: requiredString(formData, "alert_sensitivity"),
     report_frequency: reportFrequency,
@@ -384,9 +404,11 @@ export async function updateSettings(
   };
   const result = await apiMutation<unknown>("/settings", "PATCH", body);
   if (!result.ok) return failureMessage(result);
-  revalidatePath("/settings");
-  revalidatePath("/");
-  return { status: "success", message: "Settings saved." };
+  return {
+    status: "success",
+    message: "Settings saved.",
+    tenantIdentity: { organizationName, brandingName }
+  };
 }
 
 export async function changePassword(

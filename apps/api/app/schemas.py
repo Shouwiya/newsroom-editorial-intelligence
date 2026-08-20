@@ -942,6 +942,16 @@ class SettingsUpdate(StrictModel):
     owned_statistics_retention_days: int | None = Field(default=None, ge=30, le=3650)
     compliance: ComplianceSettingsUpdate | None = None
 
+    @field_validator("organization_name", "branding_name", mode="before")
+    @classmethod
+    def normalize_organization_identity(cls, value: Any) -> Any:
+        if value is None or not isinstance(value, str):
+            return value
+        normalized = " ".join(value.split())
+        if not normalized:
+            raise ValueError("organization identity fields must not be blank")
+        return normalized
+
     @field_validator("timezone")
     @classmethod
     def validate_timezone(cls, value: str | None) -> str | None:

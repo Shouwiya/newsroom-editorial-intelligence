@@ -17,6 +17,10 @@ import {
 } from "@/components/forms";
 import type { Program } from "@/lib/types";
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn() })
+}));
+
 const mutationAction = vi.fn(async () => ({
   status: "success" as const,
   message: "Saved."
@@ -241,6 +245,36 @@ describe("channel management forms", () => {
 });
 
 describe("administrative settings forms", () => {
+  it("exposes editable, bounded, prefilled organization identity fields", () => {
+    render(
+      <SettingsForm
+        action={mutationAction}
+        settings={{
+          organization_name: "Gourmet News Network",
+          branding_name: "GNN"
+        }}
+      />
+    );
+
+    const organizationName = screen.getByRole("textbox", {
+      name: "Organization name"
+    });
+    expect(organizationName).toBeEnabled();
+    expect(organizationName).toBeRequired();
+    expect(organizationName).toHaveAttribute("name", "organization_name");
+    expect(organizationName).toHaveAttribute("maxlength", "160");
+    expect(organizationName).toHaveValue("Gourmet News Network");
+
+    const brandingName = screen.getByRole("textbox", {
+      name: "Display/brand name"
+    });
+    expect(brandingName).toBeEnabled();
+    expect(brandingName).toBeRequired();
+    expect(brandingName).toHaveAttribute("name", "branding_name");
+    expect(brandingName).toHaveAttribute("maxlength", "80");
+    expect(brandingName).toHaveValue("GNN");
+  });
+
   it("submits only supported scheduled report frequencies", () => {
     render(
       <SettingsForm

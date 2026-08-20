@@ -1,10 +1,12 @@
 "use client";
 
 import { Check, Link2, LoaderCircle, Send, X } from "lucide-react";
-import { useActionState, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
+import { useRouter } from "next/navigation";
 import type { MutationState } from "@/app/_mutations";
 import type { AppSettings, ChannelSummary, Program } from "@/lib/types";
+import { TENANT_IDENTITY_UPDATED_EVENT } from "@/lib/tenant-branding";
 import { Notice, StateTag } from "@/components/ui";
 
 const initialMutationState: MutationState = { status: "idle", message: "" };
@@ -540,6 +542,23 @@ export function SettingsForm({
   settings: AppSettings;
 }) {
   const [state, formAction] = useActionState(action, initialMutationState);
+  const router = useRouter();
+  const updatedOrganizationName = state.tenantIdentity?.organizationName;
+  const updatedBrandingName = state.tenantIdentity?.brandingName;
+  useEffect(() => {
+    if (
+      state.status !== "success" ||
+      !updatedOrganizationName ||
+      !updatedBrandingName
+    ) return;
+    window.dispatchEvent(new CustomEvent(TENANT_IDENTITY_UPDATED_EVENT, {
+      detail: {
+        organizationName: updatedOrganizationName,
+        brandingName: updatedBrandingName
+      }
+    }));
+    router.refresh();
+  }, [router, state.status, updatedBrandingName, updatedOrganizationName]);
   const configuredReportFrequency = settings.report_frequency ?? "daily";
   const reportFrequency = [
     "daily",
@@ -556,16 +575,25 @@ export function SettingsForm({
           <label>
             <span>Organization name</span>
             <input
+              name="organization_name"
+              aria-label="Organization name"
               defaultValue={settings.organization_name ?? ""}
               autoComplete="organization"
-              readOnly
+              required
+              maxLength={160}
             />
-            <small>Organization renaming is managed during administrative provisioning.</small>
+            <small>The full company or workspace name shown in organization context.</small>
           </label>
           <label>
-            <span>Report branding</span>
-            <input defaultValue={settings.branding_name ?? ""} readOnly />
-            <small>Brand assets are managed in deployment configuration.</small>
+            <span>Display/brand name</span>
+            <input
+              name="branding_name"
+              aria-label="Display/brand name"
+              defaultValue={settings.branding_name ?? settings.organization_name ?? ""}
+              required
+              maxLength={80}
+            />
+            <small>The compact identity shown in the application shell.</small>
           </label>
           <label>
             <span>Timezone</span>

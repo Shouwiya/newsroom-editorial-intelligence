@@ -73,6 +73,13 @@ export default async function SettingsPage() {
                         value: settings.organization_name ?? "Not configured"
                       },
                       {
+                        label: "Display/brand name",
+                        value:
+                          settings.branding_name ??
+                          settings.organization_name ??
+                          "Not configured"
+                      },
+                      {
                         label: "Timezone",
                         value: settings.timezone ?? "Asia/Karachi"
                       },
