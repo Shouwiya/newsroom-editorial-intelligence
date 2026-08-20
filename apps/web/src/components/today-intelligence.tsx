@@ -118,12 +118,12 @@ function sourceLabel(dashboard: TodayDashboardV2): string {
 function TodayYouTubeMark() {
   return (
     <svg
+      className="today-youtube-mark"
       viewBox="0 0 24 18"
       width="16"
       height="12"
       focusable="false"
       aria-hidden="true"
-      style={{ display: "block", flex: "0 0 16px" }}
     >
       <rect x="0" y="0" width="24" height="18" rx="4" fill="#ff0033" />
       <path d="M10 5.25 16 9l-6 3.75Z" fill="#ffffff" />
@@ -1009,46 +1009,18 @@ function TodayChannelIdentity({
     <div className="nei-channel-identity">
       {logoUrl ? (
         <img
+          className="nei-channel-logo-image"
           src={logoUrl}
           alt=""
           width={26}
           height={26}
           loading="lazy"
           referrerPolicy="no-referrer"
-          style={{
-            width: 26,
-            height: 26,
-            minWidth: 26,
-            minHeight: 26,
-            maxWidth: 26,
-            maxHeight: 26,
-            flex: "0 0 26px",
-            display: "block",
-            borderRadius: "50%",
-            objectFit: "cover",
-            objectPosition: "center"
-          }}
         />
       ) : (
         <span
+          className="nei-channel-code"
           aria-hidden="true"
-          style={{
-            width: 26,
-            height: 26,
-            minWidth: 26,
-            minHeight: 26,
-            maxWidth: 26,
-            maxHeight: 26,
-            flex: "0 0 26px",
-            display: "grid",
-            placeItems: "center",
-            border: "1px solid var(--nei-border)",
-            borderRadius: "50%",
-            background: "var(--nei-surface-raised)",
-            color: "var(--nei-text)",
-            fontSize: 8,
-            fontWeight: 800
-          }}
         >
           {code}
         </span>

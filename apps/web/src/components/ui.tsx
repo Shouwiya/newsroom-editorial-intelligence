@@ -87,6 +87,33 @@ export function Section({
   );
 }
 
+export function OperationalStrip({
+  label,
+  items
+}: {
+  label: string;
+  items: Array<{
+    label: string;
+    value: ReactNode;
+    note?: ReactNode;
+    tone?: "neutral" | "good" | "attention";
+  }>;
+}) {
+  return (
+    <section className="operational-strip" aria-label={label}>
+      <dl>
+        {items.map((item) => (
+          <div className={`operational-strip__item operational-strip__item--${item.tone ?? "neutral"}`} key={item.label}>
+            <dt>{item.label}</dt>
+            <dd>{item.value}</dd>
+            {item.note ? <span>{item.note}</span> : null}
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
 export function Subsection({
   title,
   children

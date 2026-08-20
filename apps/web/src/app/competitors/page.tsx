@@ -9,6 +9,7 @@ import { FilterBar, Pagination } from "@/components/filters";
 import {
   ActionLink,
   DataScope,
+  OperationalStrip,
   PageHeader,
   ResourceBoundary,
   Section
@@ -105,12 +106,56 @@ export default async function CompetitorsPage({
         <ResourceBoundary result={result}>
           {(payload) => {
             const collection = collectionFromPayload(payload);
+            const freshChannels = collection.items.filter(
+              (channel) => channel.freshness?.state === "fresh"
+            ).length;
+            const highPriorityChannels = collection.items.filter(
+              (channel) => channel.priority_tier === "high"
+            ).length;
+            const activeChannels = collection.items.filter(
+              (channel) => channel.active !== false
+            ).length;
             return (
               <>
+                <OperationalStrip
+                  label="Competitor monitoring posture"
+                  items={[
+                    {
+                      label: "Monitored channels",
+                      value: collection.total ?? collection.items.length,
+                      note: `${activeChannels} active in this view`
+                    },
+                    {
+                      label: "Collection current",
+                      value: `${freshChannels} / ${collection.items.length}`,
+                      note: "Fresh public channel evidence",
+                      tone: freshChannels === collection.items.length ? "good" : "attention"
+                    },
+                    {
+                      label: "Priority watch",
+                      value: highPriorityChannels,
+                      note: "Editorially configured, not ranked"
+                    },
+                    {
+                      label: "Intelligence mode",
+                      value: derivedEnabled ? "Approved" : "Raw-only",
+                      note: derivedEnabled
+                        ? "Authorized derived views available"
+                        : "No scores, rankings, or inferred types"
+                    }
+                  ]}
+                />
                 <div className="result-summary" role="status">
                   {collection.total === null || collection.total === undefined
                     ? `${collection.items.length} channels in this page`
                     : `${collection.total} monitored channels`}
+                </div>
+                <div className="ledger-heading">
+                  <div>
+                    <span>Channel ledger</span>
+                    <strong>Public scale and collection evidence</strong>
+                  </div>
+                  <p>Open a channel for its source profile and recent uploads.</p>
                 </div>
                 <ChannelTable channels={collection.items} derivedEnabled={derivedEnabled} />
                 <Pagination

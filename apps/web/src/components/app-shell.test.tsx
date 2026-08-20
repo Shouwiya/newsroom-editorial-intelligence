@@ -80,11 +80,32 @@ describe("AppShell Version C shell", () => {
       "Reports",
       "Collection Health",
       "Data Quality",
-      "Team",
+      "Team & access",
       "Organization Settings"
     ]) {
       expect(screen.getByRole("link", { name })).toBeVisible();
     }
+  });
+
+  it("restores a saved theme preference when the shell remounts", () => {
+    window.localStorage.setItem("nei-color-theme", "dark");
+    const first = render(<AppShell role="viewer"><p>Dark workspace</p></AppShell>);
+    expect(first.container.querySelector("#nei-newsroom-canvas")).toHaveAttribute("data-theme", "dark");
+
+    first.unmount();
+    window.localStorage.setItem("nei-color-theme", "light");
+    const second = render(<AppShell role="viewer"><p>Light workspace</p></AppShell>);
+    expect(second.container.querySelector("#nei-newsroom-canvas")).toHaveAttribute("data-theme", "light");
+    window.localStorage.removeItem("nei-color-theme");
+  });
+
+  it("keeps the canvas synchronized with document theme changes", async () => {
+    render(<AppShell role="viewer"><p>Workspace</p></AppShell>);
+    document.documentElement.dataset.theme = "dark";
+
+    await waitFor(() => {
+      expect(document.querySelector("#nei-newsroom-canvas")).toHaveAttribute("data-theme", "dark");
+    });
   });
 
   it("keeps operations restricted to administrator roles", () => {

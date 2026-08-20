@@ -5,7 +5,7 @@ import { getSearchValue, queryFromSearchParams } from "@/lib/format";
 import { ReportTable } from "@/components/data-views";
 import { FilterBar, Pagination } from "@/components/filters";
 import { MutationForm, ReportGenerationForm } from "@/components/forms";
-import { Notice, PageHeader, ResourceBoundary, Section } from "@/components/ui";
+import { Notice, OperationalStrip, PageHeader, ResourceBoundary, Section } from "@/components/ui";
 import { generateReport } from "@/app/_mutations";
 
 export const metadata: Metadata = { title: "Reports" };
@@ -113,8 +113,20 @@ export default async function ReportsPage({
         <ResourceBoundary result={result}>
           {(payload) => {
             const collection = collectionFromPayload(payload);
+            const ready = collection.items.filter((report) => report.status === "ready").length;
+            const fresh = collection.items.filter((report) => report.freshness?.state === "fresh").length;
+            const delivered = collection.items.filter((report) => report.delivery_status === "delivered").length;
             return (
               <>
+                <OperationalStrip
+                  label="Report archive posture"
+                  items={[
+                    { label: "Archived reports", value: collection.total ?? collection.items.length, note: "Stored, auditable outputs" },
+                    { label: "Ready", value: ready, note: "Generation completed", tone: ready ? "good" : "neutral" },
+                    { label: "Fresh", value: fresh, note: "Current source observations", tone: fresh ? "good" : "attention" },
+                    { label: "Delivered", value: delivered, note: "External delivery confirmed" }
+                  ]}
+                />
                 <ReportTable reports={collection.items} />
                 <Pagination
                   pathname="/reports"

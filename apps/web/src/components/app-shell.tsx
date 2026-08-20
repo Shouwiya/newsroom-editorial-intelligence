@@ -23,6 +23,12 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { isDemoBuild } from "@/lib/api";
 import {
+  applyThemePreference,
+  persistBrowserThemePreference,
+  readBrowserThemePreference,
+  resolveThemePreference
+} from "@/lib/theme";
+import {
   TENANT_IDENTITY_UPDATED_EVENT,
   tenantBrandIdentity,
   type TenantIdentityUpdatedDetail
@@ -83,7 +89,7 @@ const navigation: Array<{ label: string; items: NavItem[] }> = [
   {
     label: "Organization",
     items: [
-      { href: "/team", label: "Team", icon: UserRoundCog },
+      { href: "/team", label: "Team & access", icon: UserRoundCog },
       { href: "/settings", label: "Organization Settings", icon: Settings }
     ]
   }
@@ -95,20 +101,25 @@ function isCurrent(pathname: string, item: NavItem): boolean {
 
 function resolveInitialTheme(): "dark" | "light" {
   if (typeof document === "undefined") return "dark";
+  const preference = readBrowserThemePreference();
+  if (preference !== "system") return preference;
   const explicit = document.documentElement.dataset.theme;
   if (explicit === "dark" || explicit === "light") return explicit;
-  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return resolveThemePreference(
+    preference,
+    window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false
+  );
 }
 
 function ShellYouTubeMark() {
   return (
     <svg
+      className="nei-youtube-mark"
       viewBox="0 0 24 18"
       width="14"
       height="11"
       focusable="false"
       aria-hidden="true"
-      style={{ display: "block", flex: "0 0 14px" }}
     >
       <rect x="0" y="0" width="24" height="18" rx="4" fill="#ff0033" />
       <path d="M10 5.25 16 9l-6 3.75Z" fill="#ffffff" />
@@ -207,6 +218,18 @@ export function AppShell({
       updateTenantIdentity
     );
   }, [brandingName, organizationName]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const syncTheme = () => {
+      const resolved = root.dataset.theme;
+      if (resolved === "dark" || resolved === "light") setTheme(resolved);
+    };
+    syncTheme();
+    const observer = new MutationObserver(syncTheme);
+    observer.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const query = window.matchMedia?.("(max-width: 56.25rem)");
@@ -312,12 +335,8 @@ export function AppShell({
   function toggleTheme() {
     const next = theme === "dark" ? "light" : "dark";
     setTheme(next);
-    document.documentElement.dataset.theme = next;
-    try {
-      window.localStorage.setItem("nei-theme", next);
-    } catch {
-      // Theme persistence is best effort; the visible toggle still works.
-    }
+    persistBrowserThemePreference(next);
+    applyThemePreference(document.documentElement, next, next === "dark");
   }
 
   return (
@@ -396,24 +415,13 @@ export function AppShell({
             >
               {channelAvatarUrl ? (
                 <img
+                  className="nei-avatar-image"
                   src={channelAvatarUrl}
                   alt=""
                   width={28}
                   height={28}
                   loading="eager"
                   referrerPolicy="no-referrer"
-                  style={{
-                    width: 28,
-                    height: 28,
-                    minWidth: 28,
-                    minHeight: 28,
-                    maxWidth: 28,
-                    maxHeight: 28,
-                    display: "block",
-                    borderRadius: "50%",
-                    objectFit: "cover",
-                    objectPosition: "center"
-                  }}
                 />
               ) : (
                 tenant.initials

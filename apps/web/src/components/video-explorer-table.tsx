@@ -95,6 +95,14 @@ function metricValue(value: number | null | undefined): string {
     : new Intl.NumberFormat("en", { maximumFractionDigits: 0 }).format(value);
 }
 
+function observationAvailable(
+  metric: ObservationWindowMetric | null | undefined,
+  value: number | null | undefined
+): boolean {
+  return (metric?.value !== null && metric?.value !== undefined) ||
+    (value !== null && value !== undefined);
+}
+
 function relativeTimestamp(value: string | null | undefined): string {
   if (!value) return "time unavailable";
   const timestamp = new Date(value).getTime();
@@ -420,14 +428,20 @@ export function VideoExplorerTable({
                   <td className="numeric" data-label="Current views">
                     {metricValue(video.views)}
                   </td>
-                  <td className="numeric" data-label="Views gained - 6h">
+                  <td
+                    className={`numeric${observationAvailable(video.observation_metrics?.views_gained_6h, video.views_gained_6h) ? "" : " observation-unavailable"}`}
+                    data-label="Views gained - 6h"
+                  >
                     <ObservationMetricCell
                       metric={video.observation_metrics?.views_gained_6h}
                       value={video.views_gained_6h}
                       compact
                     />
                   </td>
-                  <td className="numeric" data-label="Views gained - 24h">
+                  <td
+                    className={`numeric${observationAvailable(video.observation_metrics?.views_gained_24h, video.views_gained_24h) ? "" : " observation-unavailable"}`}
+                    data-label="Views gained - 24h"
+                  >
                     <ObservationMetricCell
                       metric={video.observation_metrics?.views_gained_24h}
                       value={video.views_gained_24h}
@@ -445,7 +459,7 @@ export function VideoExplorerTable({
                       </span>
                       {video.last_successfully_refreshed_at ??
                       video.freshness?.observed_at ? (
-                        <small>
+                        <small className="video-refresh-exact">
                           Exact time:{" "}
                           <Timestamp
                             value={
