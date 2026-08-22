@@ -100,6 +100,14 @@ class UserCreate(StrictModel):
     password: str = Field(min_length=12, max_length=1024)
     role: Role
 
+    @field_validator("name")
+    @classmethod
+    def normalize_user_name(cls, value: str) -> str:
+        normalized = " ".join(value.split())
+        if not normalized:
+            raise ValueError("Enter a name.")
+        return normalized
+
     @field_validator("email")
     @classmethod
     def normalize_user_email(cls, value: str) -> str:
@@ -112,6 +120,86 @@ class UserCreate(StrictModel):
 class UserRoleUpdate(StrictModel):
     role: Role | None = None
     is_active: bool | None = None
+
+
+class TeamMemberPublic(ORMModel):
+    id: str
+    name: str
+    email: str
+    role: Role
+    is_active: bool
+    last_login_at: datetime | None
+    created_at: datetime
+
+
+class TeamMemberPage(StrictModel):
+    items: list[TeamMemberPublic]
+    next_cursor: str | None
+    limit: int
+    total: int
+
+
+class InvitationCreate(StrictModel):
+    name: str = Field(min_length=1, max_length=160)
+    email: str = Field(min_length=3, max_length=320)
+    role: Role
+
+    @field_validator("name")
+    @classmethod
+    def normalize_invited_name(cls, value: str) -> str:
+        normalized = " ".join(value.split())
+        if not normalized:
+            raise ValueError("Enter a name.")
+        return normalized
+
+    @field_validator("email")
+    @classmethod
+    def normalize_invited_email(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if "@" not in normalized:
+            raise ValueError("Enter a valid email address.")
+        return normalized
+
+
+class InvitationTokenRequest(StrictModel):
+    token: str = Field(min_length=32, max_length=512)
+
+
+class InvitationAccept(InvitationTokenRequest):
+    password: str = Field(min_length=12, max_length=1024)
+
+
+class InvitationPublic(StrictModel):
+    id: str
+    name: str
+    email: str
+    role: Role
+    status: Literal["pending", "expired", "revoked", "accepted"]
+    expires_at: datetime
+    created_at: datetime
+
+
+class InvitationPage(StrictModel):
+    items: list[InvitationPublic]
+    total: int
+
+
+class InvitationCreated(InvitationPublic):
+    token: str
+
+
+class InvitationInspection(StrictModel):
+    status: Literal["valid", "expired", "revoked", "accepted"]
+    organization_name: str | None = None
+    name: str | None = None
+    email: str | None = None
+    role: Role | None = None
+    expires_at: datetime | None = None
+
+
+class InvitationAccepted(StrictModel):
+    status: Literal["accepted"]
+    email: str
 
 
 class ChannelCreate(StrictModel):

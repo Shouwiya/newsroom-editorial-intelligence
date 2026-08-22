@@ -3,6 +3,7 @@ import { safeReturnPath } from "@/lib/navigation";
 
 const publicPaths = [
   "/login",
+  "/accept-invitation",
   "/privacy",
   "/terms",
   "/data-deletion",

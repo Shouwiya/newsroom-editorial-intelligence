@@ -5,6 +5,7 @@ from app.api import (
     auth,
     channels,
     dashboard,
+    invitations,
     jobs,
     owned_analytics,
     program_matching,
@@ -22,6 +23,8 @@ api_router = APIRouter(prefix="/api")
 api_router.include_router(system.router)
 api_router.include_router(auth.router)
 api_router.include_router(auth.users_router)
+api_router.include_router(invitations.router)
+api_router.include_router(invitations.public_router)
 api_router.include_router(channels.router)
 api_router.include_router(videos.router)
 api_router.include_router(programs.router)

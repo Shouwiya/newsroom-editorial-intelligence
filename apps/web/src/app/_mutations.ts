@@ -13,6 +13,7 @@ export interface MutationState {
     organizationName: string;
     brandingName: string;
   };
+  invitationToken?: string;
 }
 
 function requiredString(formData: FormData, key: string): string | null {
@@ -172,6 +173,58 @@ export async function createEditorialNote(
   if (!result.ok) return failureMessage(result);
   revalidatePath(`/videos/${encodeURIComponent(videoId)}`);
   return { status: "success", message: "Editorial note added." };
+}
+
+const memberRoles = ["viewer", "analyst", "editor", "executive", "administrator", "platform_admin"];
+
+export async function inviteMember(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const name = requiredString(formData, "name");
+  const email = requiredString(formData, "email")?.toLowerCase();
+  const role = requiredString(formData, "role");
+  if (!name || !email || !role || !memberRoles.includes(role)) {
+    return { status: "error", message: "Enter a name, email, and allowed role." };
+  }
+  const result = await apiMutation<{ token: string }>("/invitations", "POST", { name, email, role });
+  if (!result.ok) return failureMessage(result);
+  return {
+    status: "success",
+    message: "Invitation created. Copy and send this secure invitation link now.",
+    invitationToken: result.data.token
+  };
+}
+
+export async function updateMemberAccess(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const userId = requiredString(formData, "user_id");
+  const role = requiredString(formData, "role");
+  const activeValue = requiredString(formData, "is_active");
+  if (!userId || (role && !memberRoles.includes(role))) {
+    return { status: "error", message: "The member update is invalid." };
+  }
+  const body: { role?: string; is_active?: boolean } = {};
+  if (role) body.role = role;
+  if (activeValue) body.is_active = activeValue === "true";
+  const result = await apiMutation<unknown>(`/users/${encodeURIComponent(userId)}`, "PATCH", body);
+  if (!result.ok) return failureMessage(result);
+  revalidatePath("/team");
+  return { status: "success", message: "Member access updated. Existing sessions were invalidated." };
+}
+
+export async function revokeInvitation(
+  _previous: MutationState,
+  formData: FormData
+): Promise<MutationState> {
+  const invitationId = requiredString(formData, "invitation_id");
+  if (!invitationId) return { status: "error", message: "The invitation is invalid." };
+  const result = await apiMutation<unknown>(`/invitations/${encodeURIComponent(invitationId)}`, "DELETE");
+  if (!result.ok) return failureMessage(result);
+  revalidatePath("/team");
+  return { status: "success", message: "Invitation revoked." };
 }
 
 export async function updateEventClassification(

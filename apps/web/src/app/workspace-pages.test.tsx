@@ -133,7 +133,7 @@ describe("product workspace summaries", () => {
     expect(screen.getByRole("link", { name: /Observation evidence/ })).toHaveAttribute("href", "/videos");
   });
 
-  it("states the authenticated role and tenant boundary without implying 5B features", async () => {
+  it("gives non-administrators a useful read-only access summary", async () => {
     apiGetMock.mockResolvedValueOnce({
       ok: true,
       data: {
@@ -147,13 +147,28 @@ describe("product workspace summaries", () => {
       status: 200
     });
 
-    render(await TeamPage());
+    render(await TeamPage({}));
 
     expect(screen.getByText("News Editor")).toBeVisible();
-    expect(screen.getByText("Editor")).toBeVisible();
+    expect(screen.getAllByText("Editor")).toHaveLength(2);
     expect(screen.getByText("This organization")).toBeVisible();
-    expect(screen.getByText(/invitations, and role changes are intentionally outside this release/i)).toBeVisible();
+    expect(screen.getByText(/revalidated by the API/i)).toBeVisible();
     expect(screen.queryByRole("button", { name: /invite/i })).not.toBeInTheDocument();
+  });
+
+  it("renders the organization-scoped administrator roster and pending invitations", async () => {
+    apiGetMock
+      .mockResolvedValueOnce({ ok: true, data: { id: "admin-a", organization_id: "org-a", email: "admin@example.test", name: "Admin A", role: "administrator", is_active: true }, status: 200 })
+      .mockResolvedValueOnce({ ok: true, data: { items: [{ id: "member-a", name: "Desk Editor", email: "editor@example.test", role: "editor", is_active: true, last_login_at: null, created_at: "2026-08-20T00:00:00Z" }], total: 1, limit: 200, next_cursor: null }, status: 200 })
+      .mockResolvedValueOnce({ ok: true, data: { items: [{ id: "invite-a", name: "Field Editor", email: "field@example.test", role: "editor", status: "pending", expires_at: "2026-08-25T00:00:00Z", created_at: "2026-08-22T00:00:00Z" }], total: 1 }, status: 200 });
+
+    render(await TeamPage({}));
+
+    expect(screen.getByRole("heading", { name: "Team & access" })).toBeVisible();
+    expect(screen.getByText("Desk Editor")).toBeVisible();
+    expect(screen.getByText("Field Editor")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Create invitation" })).toBeVisible();
+    expect(screen.getByLabelText("Search team")).toBeVisible();
   });
 
   it("summarizes only stored report archive facts", async () => {

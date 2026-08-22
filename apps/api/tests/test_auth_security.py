@@ -121,7 +121,7 @@ def test_organization_administrator_cannot_manage_platform_accounts(
     csrf = login_response.json()["csrf_token"]
     listed = harness.client.get("/api/users")
     assert listed.status_code == 200, listed.text
-    assert platform_id not in {user["id"] for user in listed.json()}
+    assert platform_id not in {user["id"] for user in listed.json()["items"]}
 
     created = harness.client.post(
         "/api/users",
@@ -159,7 +159,7 @@ def test_organization_administrator_cannot_manage_platform_accounts(
     assert platform_login.status_code == 200, platform_login.text
     platform_list = harness.client.get("/api/users")
     assert platform_list.status_code == 200, platform_list.text
-    assert platform_id in {user["id"] for user in platform_list.json()}
+    assert platform_id in {user["id"] for user in platform_list.json()["items"]}
 
 
 def test_user_can_change_password_and_revoke_the_active_session(
@@ -447,7 +447,7 @@ def test_last_active_administrator_cannot_be_demoted(
     )
 
     assert demoted.status_code == 409
-    assert demoted.json()["error"]["code"] == "last_administrator_required"
+    assert demoted.json()["error"]["code"] == "cannot_change_own_role"
     with harness.session() as session:
         stored = session.get(User, administrator_id)
         assert stored is not None
@@ -476,7 +476,7 @@ def test_administrator_can_be_demoted_when_another_active_admin_remains(
 
     csrf = harness.client.post(
         "/api/auth/login",
-        json={"email": "handoff-first@example.test", "password": TEST_PASSWORD},
+        json={"email": "handoff-second@example.test", "password": TEST_PASSWORD},
     ).json()["csrf_token"]
     demoted = harness.client.patch(
         f"/api/users/{first_id}",

@@ -306,6 +306,7 @@ export function AppShell({
 
   const publicPath = [
     "/login",
+    "/accept-invitation",
     "/privacy",
     "/terms",
     "/data-deletion",

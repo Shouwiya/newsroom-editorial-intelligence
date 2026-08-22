@@ -6,6 +6,49 @@
   box-sizing: border-box;
 }
 
+/* Team and access workspace */
+.team-invite { margin: 24px 0; padding: 18px; border: 1px solid var(--color-border); background: var(--color-surface); }
+.team-invite > div:first-child { display: grid; gap: 3px; margin-bottom: 14px; }
+.team-invite small, .team-table td small { display: block; color: var(--color-text-muted); }
+.team-invite__form { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(240px, 1.35fr) 180px auto; gap: 10px; align-items: end; }
+.team-invite__form label, .invitation-link label { display: grid; gap: 6px; color: var(--color-text-muted); font-size: 12px; }
+.team-invite__form input, .team-invite__form select, .invitation-link input, .member-actions select { min-height: 38px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface-raised); color: var(--color-text); padding: 0 10px; }
+.invitation-link { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; margin-top: 12px; padding: 12px; border: 1px solid var(--color-border); background: var(--color-surface-raised); }
+.invitation-link small { grid-column: 1 / -1; }
+.team-filters { display: grid; grid-template-columns: minmax(260px, 1fr) 180px 180px auto; align-items: end; }
+.team-table th:first-child { width: 27%; }
+.team-table td strong { display: block; }
+.member-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.member-actions form { display: flex; gap: 6px; align-items: center; }
+.member-actions .form-status { flex-basis: 100%; margin: 2px 0; }
+.status-pill { display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--color-border); font-size: 12px; }
+.status-pill--fresh { color: var(--color-success); }
+.status-pill--stale { color: var(--color-text-muted); }
+.access-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; border: 1px solid var(--color-border); }
+.access-summary div { padding: 14px; border-right: 1px solid var(--color-border); }
+.access-summary div:last-child { border-right: 0; }
+.access-summary dt { color: var(--color-text-muted); font-size: 12px; }
+.access-summary dd { margin: 5px 0 0; font-weight: 650; overflow-wrap: anywhere; }
+.invitation-acceptance dl { display: grid; grid-template-columns: 80px 1fr; gap: 8px; margin: 20px 0; }
+.invitation-acceptance dt { color: var(--color-text-muted); }
+.invitation-acceptance dd { margin: 0; overflow-wrap: anywhere; }
+.invitation-acceptance form { display: grid; gap: 14px; }
+.invitation-acceptance form label { display: grid; gap: 6px; }
+.invitation-acceptance input { min-height: 42px; padding: 0 12px; }
+
+@media (max-width: 900px) {
+  .team-invite__form, .team-filters { grid-template-columns: 1fr 1fr; }
+  .access-summary { grid-template-columns: 1fr 1fr; }
+  .team-table { min-width: 760px; }
+}
+
+@media (max-width: 520px) {
+  .team-invite__form, .team-filters, .invitation-link, .access-summary { grid-template-columns: 1fr; }
+  .invitation-link small { grid-column: auto; }
+  .access-summary div { border-right: 0; border-bottom: 1px solid var(--color-border); }
+  .team-table { min-width: 690px; }
+}
+
 /* Today Intelligence v3: production Version C composition over truthful stored data. */
 .today-intelligence {
   --today-panel: color-mix(in srgb, var(--color-surface) 94%, var(--color-context-bar));

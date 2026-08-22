@@ -646,6 +646,38 @@ export interface AuthenticatedUser {
   is_active: boolean;
 }
 
+export interface TeamMember {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  is_active: boolean;
+  last_login_at: string | null;
+  created_at: string;
+}
+
+export interface TeamMemberPage {
+  items: TeamMember[];
+  next_cursor: string | null;
+  limit: number;
+  total: number;
+}
+
+export interface UserInvitation {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  status: "pending" | "expired" | "revoked" | "accepted";
+  expires_at: string;
+  created_at: string;
+}
+
+export interface InvitationPage {
+  items: UserInvitation[];
+  total: number;
+}
+
 export interface EditorialNoteUser {
   id: Identifier;
   name: string;

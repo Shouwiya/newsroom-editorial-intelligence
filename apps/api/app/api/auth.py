@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import secrets
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Cookie, Depends, Request, Response
-from sqlalchemy import func, select
+from fastapi import APIRouter, Cookie, Depends, Query, Request, Response
+from sqlalchemy import func, or_, select
 
 from app.api.dependencies import DbSession, record_audit
 from app.enums import Role
@@ -16,11 +16,14 @@ from app.legal import (
     has_current_legal_acceptance,
 )
 from app.models import Organization, User
+from app.pagination import decode_offset_cursor, encode_offset_cursor
 from app.schemas import (
     LoginRequest,
     LoginResponse,
     PasswordChange,
     PasswordReset,
+    TeamMemberPage,
+    TeamMemberPublic,
     UserCreate,
     UserPublic,
     UserRoleUpdate,
@@ -268,15 +271,45 @@ def logout(
     return {"status": "signed_out", "sessions_revoked": session_revoked}
 
 
-@users_router.get("", response_model=list[UserPublic])
+@users_router.get("", response_model=TeamMemberPage)
 def list_users(
     db: DbSession,
     user: Annotated[User, Depends(require_minimum_role(Role.EXECUTIVE))],
-) -> list[User]:
+    search: str | None = Query(default=None, max_length=200),
+    role: Role | None = None,
+    status: Literal["active", "inactive"] | None = None,
+    cursor: str | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+) -> TeamMemberPage:
+    offset = decode_offset_cursor(cursor) if cursor else 0
     statement = select(User).where(User.organization_id == user.organization_id)
     if user.role != Role.PLATFORM_ADMIN:
         statement = statement.where(User.role != Role.PLATFORM_ADMIN)
-    return list(db.scalars(statement.order_by(User.name, User.id)).all())
+    if search and (normalized := " ".join(search.split())):
+        pattern = f"%{normalized.lower()}%"
+        statement = statement.where(
+            or_(func.lower(User.name).like(pattern), func.lower(User.email).like(pattern))
+        )
+    if role is not None:
+        if role == Role.PLATFORM_ADMIN and user.role != Role.PLATFORM_ADMIN:
+            return TeamMemberPage(items=[], next_cursor=None, limit=limit, total=0)
+        statement = statement.where(User.role == role)
+    if status is not None:
+        statement = statement.where(User.is_active.is_(status == "active"))
+    total = int(db.scalar(select(func.count()).select_from(statement.subquery())) or 0)
+    rows = list(
+        db.scalars(
+            statement.order_by(func.lower(User.name), User.id).offset(offset).limit(limit + 1)
+        ).all()
+    )
+    has_more = len(rows) > limit
+    page = rows[:limit]
+    return TeamMemberPage(
+        items=[TeamMemberPublic.model_validate(item) for item in page],
+        next_cursor=encode_offset_cursor(offset + len(page)) if has_more else None,
+        limit=limit,
+        total=total,
+    )
 
 
 @users_router.post(
@@ -361,6 +394,12 @@ def update_user(
             "Administrators cannot disable their own account.",
             status_code=409,
         )
+    if target.id == administrator.id and payload.role is not None:
+        raise AppError(
+            "cannot_change_own_role",
+            "Administrators cannot change their own role.",
+            status_code=409,
+        )
     requested_changes = payload.model_dump(exclude_none=True)
     if not requested_changes:
         raise AppError(
@@ -374,6 +413,8 @@ def update_user(
         requested_role=payload.role,
         requested_active=payload.is_active,
     )
+    old_role = target.role
+    old_active = target.is_active
     session_invalidated = False
     if payload.role is not None:
         session_invalidated = session_invalidated or target.role != payload.role
@@ -383,15 +424,30 @@ def update_user(
         target.is_active = payload.is_active
     if session_invalidated:
         target.session_version += 1
+    changes: dict[str, object] = {}
+    if old_role != target.role:
+        changes["role"] = {"old": old_role.value, "new": target.role.value}
+    if old_active != target.is_active:
+        changes["status"] = {
+            "old": "active" if old_active else "inactive",
+            "new": "active" if target.is_active else "inactive",
+        }
+    action = (
+        "user.role_change"
+        if "role" in changes
+        else "user.reactivate"
+        if target.is_active
+        else "user.deactivate"
+    )
     record_audit(
         db,
         actor=administrator,
         correlation_id=request.state.correlation_id,
-        action="user.update",
+        action=action,
         object_type="user",
         object_id=target.id,
         details={
-            "fields": sorted(requested_changes),
+            "changes": changes,
             "sessions_revoked": session_invalidated,
         },
     )
