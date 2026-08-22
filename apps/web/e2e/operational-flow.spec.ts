@@ -35,7 +35,18 @@ test.describe("isolated synthetic operational flow", () => {
     await expect(page.getByText("[SYNTHETIC]", { exact: false }).first()).toBeVisible();
 
     await page.goto("/competitors");
-    await expect(page.getByRole("heading", { name: "Monitored competitors", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Competitive board", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Upload activity map" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Share of observed uploads" })).toBeVisible();
+    await expect(page.locator(".cb-donut-slice").first()).toBeVisible();
+    const firstMapEvent = page.locator(".cb-map-event").first();
+    await expect(firstMapEvent).toBeVisible();
+    await firstMapEvent.hover();
+    await expect(page.locator(".cb-event-inspector strong")).toBeVisible();
+    await page.getByRole("combobox", { name: "Head-to-head focus" }).selectOption({ index: 1 });
+    await expect(page).toHaveURL(/(?:\?|&)rival=[^&]+/);
+    await expect(page.getByRole("heading", { name: "Put GNN beside one rival" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Focused rival" })).toBeVisible();
     await expect(
       page.getByRole("region", { name: "Monitored channel metadata" }).getByRole("table")
     ).toBeVisible();

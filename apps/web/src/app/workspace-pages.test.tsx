@@ -5,18 +5,62 @@ import DataQualityPage from "@/app/data-quality/page";
 import ReportsPage from "@/app/reports/page";
 import TeamPage from "@/app/team/page";
 import { apiGet } from "@/lib/api";
+import type { TodayDashboardV2 } from "@/lib/types";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
   return { ...actual, apiGet: vi.fn() };
 });
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams()
+}));
+
 const apiGetMock = vi.mocked(apiGet);
+
+function competitorDashboard(id: string, name: string, movement: number): TodayDashboardV2 {
+  return {
+    contract_version: "today-raw-v2",
+    data_mode: "live",
+    derived_analytics_enabled: false,
+    generated_at: "2026-08-20T12:00:00Z",
+    scope: {
+      window: { key: "24h", label: "Last 24 hours", start: "2026-08-19T12:00:00Z", end: "2026-08-20T12:00:00Z", timezone: "Asia/Karachi" },
+      channel_id: id,
+      freshness: "all",
+      channel_options: [{ id, name, freshness_state: "fresh", selected: true }]
+    },
+    summary: {
+      channels_included: 1,
+      uploads_observed: 1,
+      current_views_total: 100,
+      current_views_available_videos: 1,
+      views_added: movement,
+      source_correction_change: 0,
+      observation_coverage_percent: 100,
+      videos_with_comparable_observations: 1,
+      fresh_channels: 1,
+      attention_channels: 0,
+      exception_count: 0,
+      last_successful_stored_refresh: "2026-08-20T12:00:00Z"
+    },
+    chart: {
+      bucket_minutes: 60,
+      primary_metric: "view_movement",
+      calculation_notice: "Simple stored-observation differences.",
+      buckets: [{ id: "bucket", start: "2026-08-20T11:00:00Z", end: "2026-08-20T12:00:00Z", label: "12:00", upload_count: 1, view_movement: movement, views_added: movement, source_correction_change: 0, observation_pairs: 1 }]
+    },
+    evidence: { rows: [], sample_size: 0, sample_limit: 50, total_matching_count: 1, truncated: false, selection_notice: "Bounded evidence." },
+    data_quality: { total_videos: 1, videos_with_observations: 1, videos_with_comparable_observations: 1, missing_observations: 0, insufficient_observations: 0, valid_observation_count: 2, source_correction_pairs: 0, stale_channels: [], exceptions: [], coverage_percent: 100, last_refresh: "2026-08-20T12:00:00Z" },
+    source_notice: "Stored YouTube observations only."
+  };
+}
 
 describe("product workspace summaries", () => {
   beforeEach(() => apiGetMock.mockReset());
 
-  it("turns competitor inventory into a policy-safe monitoring posture", async () => {
+  it("turns competitor inventory into a distinct policy-safe competitive board", async () => {
     apiGetMock
       .mockResolvedValueOnce({
         ok: true,
@@ -33,13 +77,37 @@ describe("product workspace summaries", () => {
           ]
         },
         status: 200
-      });
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          total: 2,
+          items: [
+            { id: "a", name: "Alpha", active: true, priority_tier: "high", freshness: { state: "fresh" } },
+            { id: "b", name: "Beta", active: true, priority_tier: "standard", freshness: { state: "delayed" } }
+          ]
+        },
+        status: 200
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: { items: [{ id: "gnn", name: "GNN", active: true, is_owned: true, freshness: { state: "fresh" } }] },
+        status: 200
+      })
+      .mockResolvedValueOnce({ ok: true, data: competitorDashboard("gnn", "GNN", 55), status: 200 })
+      .mockResolvedValueOnce({ ok: true, data: competitorDashboard("a", "Alpha", 40), status: 200 })
+      .mockResolvedValueOnce({ ok: true, data: { total: 3, items: [], next_cursor: null }, status: 200 });
 
-    render(await CompetitorsPage({ searchParams: Promise.resolve({}) }));
+    render(await CompetitorsPage({ searchParams: Promise.resolve({ rival: "a" }) }));
 
-    expect(screen.getByText("Raw-only")).toBeVisible();
-    expect(screen.getByText("1 / 2")).toBeVisible();
-    expect(screen.getByText("Editorially configured, not ranked")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Competitive board" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "GNN baseline" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Upload activity map" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Share of observed uploads" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: /GNN beside Alpha/ })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Competitor lanes" })).toBeVisible();
+    expect(screen.queryByText("Competitor observation workspace")).not.toBeInTheDocument();
+    expect(screen.getByText("Monitored channel ledger")).toBeVisible();
     expect(screen.queryByText("Momentum")).not.toBeInTheDocument();
   });
 
