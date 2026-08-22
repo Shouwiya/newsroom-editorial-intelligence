@@ -1,9 +1,11 @@
 import { spawn } from "node:child_process";
 import {
   existsSync,
+  mkdtempSync,
   readFileSync,
   readdirSync,
-  rmSync
+  rmSync,
+  writeFileSync
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -17,8 +19,7 @@ const webPort = Number(process.env.E2E_WEB_PORT ?? "4311");
 const temporaryRoot = resolve(tmpdir());
 const runtimePrefix = "gnn-editorial-e2e-";
 
-// Remove dead temporary runtimes left by older versions of this harness. The
-// current harness uses an in-memory database and creates no runtime directory.
+// Remove dead temporary runtimes left by older versions of this harness.
 for (const entry of readdirSync(temporaryRoot, { withFileTypes: true })) {
   if (!entry.isDirectory() || !entry.name.startsWith(runtimePrefix)) continue;
   const candidate = resolve(temporaryRoot, entry.name);
@@ -36,6 +37,17 @@ for (const entry of readdirSync(temporaryRoot, { withFileTypes: true })) {
   if (!ownerIsRunning) {
     rmSync(candidate, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
+}
+
+// A file-backed disposable database gives concurrent request sessions separate
+// SQLite connections. A shared in-memory StaticPool connection allows one E2E
+// request thread to interfere with another request's transaction.
+const runtimeDirectory = mkdtempSync(join(temporaryRoot, runtimePrefix));
+const databasePath = join(runtimeDirectory, "e2e.sqlite3");
+writeFileSync(join(runtimeDirectory, "owner.pid"), String(process.pid), "utf8");
+
+function cleanupRuntime() {
+  rmSync(runtimeDirectory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
 
 const localPython =
@@ -60,7 +72,7 @@ const child = spawn(
     env: {
       ...process.env,
       APP_ENV: "test",
-      DATABASE_URL: "sqlite+pysqlite:///:memory:",
+      DATABASE_URL: `sqlite:///${databasePath.replaceAll("\\", "/")}`,
       REDIS_URL: "",
       AUTO_CREATE_SCHEMA: "true",
       DEMO_MODE: "true",
@@ -100,12 +112,14 @@ process.once("SIGINT", () => stop("SIGINT"));
 process.once("SIGTERM", () => stop("SIGTERM"));
 
 child.once("error", (error) => {
+  cleanupRuntime();
   console.error(`Unable to start the isolated E2E API: ${error.message}`);
   process.exit(1);
 });
 
 child.once("exit", (code, signal) => {
   if (forceTimer) clearTimeout(forceTimer);
+  cleanupRuntime();
   if (shuttingDown) {
     process.exit(0);
   }

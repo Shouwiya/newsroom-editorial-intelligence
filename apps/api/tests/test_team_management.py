@@ -1,10 +1,17 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from threading import Barrier
 
+from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from app.config import Settings
+from app.db import Database
 from app.enums import Role
+from app.main import create_app
 from app.models import AuditLog, User, UserInvitation
 from app.services.invitations import invitation_token_digest
 
@@ -136,6 +143,98 @@ def test_invitation_token_is_digested_tenant_bound_single_use_and_audited(
             ).all()
         )
         assert {"invitation.create", "invitation.accept"} <= actions
+
+
+def test_concurrent_invitation_acceptance_creates_exactly_one_user(
+    tmp_path: Path,
+    settings: Settings,
+) -> None:
+    database_path = tmp_path / "concurrent-invitation.sqlite3"
+    race_settings = settings.model_copy(
+        update={"database_url": f"sqlite:///{database_path.as_posix()}"}
+    )
+    database = Database(race_settings.database_url)
+    database.create_schema()
+    application = create_app(settings=race_settings, database=database)
+
+    try:
+        with database.session() as session:
+            organization = create_organization(session, slug="invitation-race")
+            create_user(
+                session,
+                organization,
+                email="race-admin@example.test",
+                role=Role.ADMINISTRATOR,
+            )
+            session.commit()
+
+        with TestClient(application) as setup_client:
+            csrf = login(setup_client, "race-admin@example.test")
+            created = setup_client.post(
+                "/api/invitations",
+                json={
+                    "name": "Concurrent Employee",
+                    "email": "concurrent@example.test",
+                    "role": "editor",
+                },
+                headers={"X-CSRF-Token": csrf},
+            )
+            assert created.status_code == 201, created.text
+            invitation_id = created.json()["id"]
+            raw_token = created.json()["token"]
+
+        start = Barrier(2)
+
+        def accept() -> tuple[int, str]:
+            with TestClient(application) as client:
+                start.wait(timeout=10)
+                response = client.post(
+                    "/api/invitation-access/accept",
+                    json={
+                        "token": raw_token,
+                        "password": "ConcurrentEmployeePassword!123",
+                    },
+                )
+                error_code = response.json().get("error", {}).get("code", "")
+                return response.status_code, error_code
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            outcomes = list(executor.map(lambda _: accept(), range(2)))
+
+        assert sorted(status for status, _ in outcomes) == [200, 409]
+        assert sum(status == 200 for status, _ in outcomes) == 1
+        assert {code for status, code in outcomes if status == 409} <= {
+            "invitation_accepted",
+            "invitation_unavailable",
+        }
+
+        with database.session() as session:
+            users = list(
+                session.scalars(select(User).where(User.email == "concurrent@example.test")).all()
+            )
+            invitation = session.get(UserInvitation, invitation_id)
+            acceptance_audits = list(
+                session.scalars(
+                    select(AuditLog).where(
+                        AuditLog.object_id == invitation_id,
+                        AuditLog.action == "invitation.accept",
+                    )
+                ).all()
+            )
+
+            assert len(users) == 1
+            assert invitation is not None
+            assert invitation.accepted_at is not None
+            assert invitation.accepted_user_id == users[0].id
+            assert len(acceptance_audits) == 1
+            assert invitation.token_digest == invitation_token_digest(raw_token)
+            assert invitation.token_digest != raw_token
+            assert raw_token not in str(acceptance_audits[0].details)
+            assert "token" not in {column.name for column in UserInvitation.__table__.columns} - {
+                "token_digest"
+            }
+    finally:
+        database.engine.dispose()
 
 
 def test_duplicate_expired_revoked_and_unsafe_role_invitations(harness: AppHarness) -> None:
