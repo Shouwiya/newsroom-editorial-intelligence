@@ -166,7 +166,7 @@ export function TimelineChart({
   const hasBaseline = ordered.some((point) => isFiniteNumber(point.baseline));
 
   return (
-    <figure className="timeline-chart">
+    <figure className="timeline-chart" data-motion-reveal="visualization">
       <figcaption>
         <strong>{title}</strong>
         {description ? <span>{description}</span> : null}
@@ -197,10 +197,10 @@ export function TimelineChart({
           );
         })}
         {baselineSegments.map((segment, index) => (
-          <polyline className="chart-baseline" points={segment} key={`baseline-${index}`} />
+          <polyline className="chart-baseline" pathLength="1" points={segment} key={`baseline-${index}`} />
         ))}
         {actualSegments.map((segment, index) => (
-          <polyline className="chart-line" points={segment} key={`actual-${index}`} />
+          <polyline className="chart-line" pathLength="1" points={segment} key={`actual-${index}`} />
         ))}
         {ordered.map((point, index) =>
           !isFiniteNumber(point.value) ? (

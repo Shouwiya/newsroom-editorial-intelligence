@@ -198,7 +198,7 @@ export function VideoExplorerTable({
   }
 
   return (
-    <div className="video-explorer-table">
+    <div className="video-explorer-table" data-motion-reveal="results">
       <div className="video-table-toolbar">
         <span className="video-table-toolbar__help">
           Metric definitions

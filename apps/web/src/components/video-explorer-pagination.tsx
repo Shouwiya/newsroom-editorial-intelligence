@@ -32,7 +32,7 @@ export function VideoExplorerPagination({
     : null;
 
   return (
-    <nav className="video-pagination" aria-label={`${label} pages`}>
+    <nav className="video-pagination" aria-label={`${label} pages`} data-motion-reveal="results">
       <div className="video-pagination__range" aria-live="polite">
         {total === null
           ? `Results ${start}–${end}`

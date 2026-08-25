@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useMemo } from "react";
+import { useActionState, useMemo, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { inviteMember, revokeInvitation, updateMemberAccess, type MutationState } from "@/app/_mutations";
 import type { TeamMember, UserInvitation, UserRole } from "@/lib/types";
@@ -20,9 +20,20 @@ function Result({ state }: { state: MutationState }) {
 
 export function InviteMemberForm() {
   const [state, action] = useActionState(inviteMember, initial);
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
   const link = useMemo(() => state.invitationToken && typeof window !== "undefined"
     ? `${window.location.origin}/accept-invitation#token=${encodeURIComponent(state.invitationToken)}`
     : "", [state.invitationToken]);
+
+  async function copyInvitationLink() {
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopyStatus("copied");
+    } catch {
+      setCopyStatus("failed");
+    }
+  }
+
   return <div className="team-invite panel">
     <div><strong>Invite member</strong><small>Create a 72-hour, single-use invitation. No email is sent.</small></div>
     <form action={action} className="team-invite__form">
@@ -32,7 +43,7 @@ export function InviteMemberForm() {
       <Submit>Create invitation</Submit>
     </form>
     <Result state={state} />
-    {link ? <div className="invitation-link"><label>Secure invitation URL<input readOnly value={link} onFocus={(event) => event.currentTarget.select()} /></label><button className="button button--secondary" type="button" onClick={() => void navigator.clipboard.writeText(link)}>Copy link</button><small>Copy and send this secure invitation link to the employee. It is shown only from this creation response.</small></div> : null}
+    {link ? <div className="invitation-link"><label>Secure invitation URL<input readOnly value={link} onFocus={(event) => event.currentTarget.select()} /></label><button className="button button--secondary" type="button" onClick={() => void copyInvitationLink()}>{copyStatus === "copied" ? "Copied" : "Copy link"}</button><small aria-live="polite">{copyStatus === "failed" ? "Copy failed. Select the URL and copy it manually." : "Copy and send this secure invitation link to the employee. It is shown only from this creation response."}</small></div> : null}
   </div>;
 }
 

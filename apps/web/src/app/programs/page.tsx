@@ -254,7 +254,7 @@ export default async function ProgramsPage({
               );
             }
             return (
-              <div className="program-card-grid" aria-label="Program Registry entries">
+              <div className="program-card-grid" aria-label="Program Registry entries" data-motion-stagger="cards">
                 {programs.map((program) => (
                   <article className="program-card" key={program.id}>
                     <header>

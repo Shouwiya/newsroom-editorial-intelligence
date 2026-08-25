@@ -24,9 +24,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { isDemoBuild } from "@/lib/api";
 import {
   applyThemePreference,
-  persistBrowserThemePreference,
-  readBrowserThemePreference,
-  resolveThemePreference
+  persistBrowserThemePreference
 } from "@/lib/theme";
 import {
   TENANT_IDENTITY_UPDATED_EVENT,
@@ -38,6 +36,7 @@ import {
   pathnameHasYouTubeApiPresence,
   YouTubeAttribution
 } from "@/components/youtube-attribution";
+import { MotionController } from "@/components/motion-controller";
 
 interface NavItem {
   href: string;
@@ -97,18 +96,6 @@ const navigation: Array<{ label: string; items: NavItem[] }> = [
 
 function isCurrent(pathname: string, item: NavItem): boolean {
   return item.exact ? pathname === item.href : pathname.startsWith(item.href);
-}
-
-function resolveInitialTheme(): "dark" | "light" {
-  if (typeof document === "undefined") return "dark";
-  const preference = readBrowserThemePreference();
-  if (preference !== "system") return preference;
-  const explicit = document.documentElement.dataset.theme;
-  if (explicit === "dark" || explicit === "light") return explicit;
-  return resolveThemePreference(
-    preference,
-    window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false
-  );
 }
 
 function ShellYouTubeMark() {
@@ -196,7 +183,7 @@ export function AppShell({
   const [openPathname, setOpenPathname] = useState<string | null>(null);
   const open = openPathname === pathname;
   const [mobileNavigation, setMobileNavigation] = useState(false);
-  const [theme, setTheme] = useState<"dark" | "light">(() => resolveInitialTheme());
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [channelAvatarUrl, setChannelAvatarUrl] = useState<string | null>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const navigationRef = useRef<HTMLElement>(null);
@@ -489,6 +476,7 @@ export function AppShell({
           </aside>
 
           <main className="nei-main" id="main-content">
+            <MotionController routeKey={pathname} />
             <div className={pathname === "/" ? undefined : "page-content"}>{children}</div>
             {pathnameHasYouTubeApiPresence(pathname) ? (
               <div className="nei-youtube-attribution"><YouTubeAttribution /></div>

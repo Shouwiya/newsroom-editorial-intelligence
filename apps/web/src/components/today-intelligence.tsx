@@ -217,7 +217,7 @@ function TodayScopeControls({ dashboard }: { dashboard: TodayDashboardV2 }) {
   };
 
   return (
-    <form className="nei-filterbar" action="/" method="get" aria-label="Today scope controls">
+    <form className="nei-filterbar" action="/" method="get" aria-label="Today scope controls" data-motion-reveal="controls">
       <div className="nei-filter">
         <label htmlFor="nei-time-range">Time range</label>
         <select id="nei-time-range" name="window" defaultValue={dashboard.scope.window.key} onChange={autoSubmit}>
@@ -267,7 +267,7 @@ function TodayMetricStrip({ dashboard }: { dashboard: TodayDashboardV2 }) {
   const summary = dashboard.summary;
   const collectionValue = summary.channels_included ? `${summary.fresh_channels} / ${summary.channels_included}` : "Unavailable";
   return (
-    <div className="nei-metric-band" aria-label="Decision information">
+    <div className="nei-metric-band" aria-label="Decision information" data-motion-reveal="summary" data-motion-stagger="metrics">
       <div className="nei-metric">
         <span className="nei-metric-label">Uploads observed</span>
         <span className="nei-metric-value">{formatNumber(summary.uploads_observed)}</span>
@@ -747,7 +747,7 @@ function TodayPrimaryChart({
                 .map((point, index) => `${index === 0 ? "M" : "L"} ${xTime(point.time)} ${y(point.value)}`)
                 .join(" ");
               const key = seriesClass(item.index);
-              return <path key={item.id} className="nei-chart-line" data-series={key} d={path} />;
+              return <path key={item.id} className="nei-chart-line" data-series={key} d={path} pathLength={1} />;
             })}
 
             {series.map((item) => {
@@ -945,10 +945,10 @@ function timelineEvents(dashboard: TodayDashboardV2): TimelineEvent[] {
 function TodayActivityTimeline({ dashboard }: { dashboard: TodayDashboardV2 }) {
   const events = timelineEvents(dashboard);
   return (
-    <aside className="nei-activity-rail" aria-label="Newsroom activity timeline">
+    <aside className="nei-activity-rail" aria-label="Newsroom activity timeline" data-motion-reveal="activity">
       <div className="nei-rail-head"><b>Activity timeline</b><button className="nei-icon-button" type="button" aria-label="Activity timeline information"><Info aria-hidden="true" /></button></div>
       {events.length ? (
-        <ol className="nei-timeline">
+      <ol className="nei-timeline" data-motion-stagger="activity">
           {events.map((event) => (
             <li key={event.id}>
               <time dateTime={event.at}>{formatClock(event.at, dashboard.scope.window.timezone)}</time>
@@ -1115,7 +1115,7 @@ function TodayIntelligenceScope({ dashboard }: { dashboard: TodayDashboardV2 }) 
 
   return (
     <section className="nei-page nei-today-view" aria-labelledby="nei-today-heading">
-      <div className="nei-page-head">
+      <div className="nei-page-head" data-motion-reveal="header">
         <div>
           <span className="nei-eyebrow">Morning briefing</span>
           <h1 id="nei-today-heading">Today</h1>
@@ -1145,7 +1145,7 @@ function TodayIntelligenceScope({ dashboard }: { dashboard: TodayDashboardV2 }) 
       <TodayScopeControls dashboard={dashboard} />
       <TodayMetricStrip dashboard={dashboard} />
 
-      <section className="nei-workspace" aria-labelledby="nei-workspace-title">
+      <section className="nei-workspace" aria-labelledby="nei-workspace-title" data-motion-reveal="section">
         <div className="nei-workspace-head">
           <div className="nei-section-heading"><h2 id="nei-workspace-title">Observation workspace</h2><p>One scope governs the primary chart and direct evidence table.</p></div>
           <div className="nei-segments" aria-label="Primary chart mode">
@@ -1155,7 +1155,7 @@ function TodayIntelligenceScope({ dashboard }: { dashboard: TodayDashboardV2 }) 
         </div>
 
         <div className="nei-primary-layout">
-          <div className="nei-chart-region">
+          <div className="nei-chart-region" key={mode} data-motion-update="chart">
             <div className="nei-chart-head">
               <div className="nei-chart-title"><b>{mode === "movement" ? "Views added between stored observations" : "Raw public uploads by publication interval"}</b><span>{mode === "movement" ? `${comparison.definitions.filter((item) => comparison.activeIds.includes(item.id)).map((item) => item.name).join(", ") || "Selected entity"} · simple differences from stored public counts · no ranking` : "Selected scope · complete stored upload count by publication interval"}</span></div>
               <div className="nei-chart-tools">
@@ -1182,7 +1182,7 @@ function TodayIntelligenceScope({ dashboard }: { dashboard: TodayDashboardV2 }) 
           <TodayActivityTimeline dashboard={dashboard} />
         </div>
 
-        <div className="nei-evidence">
+        <div className="nei-evidence" data-motion-reveal="results">
           <div className="nei-table-toolbar">
             <div className="nei-table-title"><b>Recent public uploads</b><span>{dashboard.scope.window.key} · {dashboard.scope.channel_id ? "Selected channel" : "All monitored channels"} · {sourceLabel(dashboard)} · Organization timezone: {timezoneLabel(dashboard)}</span></div>
             <div className="nei-table-search"><label htmlFor="nei-video-search">Search videos</label><input id="nei-video-search" className="nei-search-input" type="search" value={evidenceQuery} onChange={(event) => setEvidenceQuery(event.target.value)} placeholder="Search title or channel" /></div>

@@ -87,16 +87,19 @@ describe("AppShell Version C shell", () => {
     }
   });
 
-  it("restores a saved theme preference when the shell remounts", () => {
+  it("restores the bootstrapped theme preference when the shell remounts", async () => {
     window.localStorage.setItem("nei-color-theme", "dark");
+    document.documentElement.dataset.theme = "dark";
     const first = render(<AppShell role="viewer"><p>Dark workspace</p></AppShell>);
     expect(first.container.querySelector("#nei-newsroom-canvas")).toHaveAttribute("data-theme", "dark");
 
     first.unmount();
     window.localStorage.setItem("nei-color-theme", "light");
+    document.documentElement.dataset.theme = "light";
     const second = render(<AppShell role="viewer"><p>Light workspace</p></AppShell>);
-    expect(second.container.querySelector("#nei-newsroom-canvas")).toHaveAttribute("data-theme", "light");
+    await waitFor(() => expect(second.container.querySelector("#nei-newsroom-canvas")).toHaveAttribute("data-theme", "light"));
     window.localStorage.removeItem("nei-color-theme");
+    delete document.documentElement.dataset.theme;
   });
 
   it("keeps the canvas synchronized with document theme changes", async () => {

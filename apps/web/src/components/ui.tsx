@@ -48,7 +48,7 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <header className="page-header">
+    <header className="page-header" data-motion-reveal="header">
       <div className="page-header__copy">
         {eyebrow ? <p className="eyebrow">{eyebrow}</p> : null}
         <h1>{title}</h1>
@@ -74,7 +74,7 @@ export function Section({
   className?: string;
 }) {
   return (
-    <section className={`section ${className}`.trim()}>
+    <section className={`section ${className}`.trim()} data-motion-reveal="section">
       <header className="section-header">
         <div>
           <h2>{title}</h2>
@@ -100,8 +100,8 @@ export function OperationalStrip({
   }>;
 }) {
   return (
-    <section className="operational-strip" aria-label={label}>
-      <dl>
+    <section className="operational-strip" aria-label={label} data-motion-reveal="summary">
+      <dl data-motion-stagger="metrics">
         {items.map((item) => (
           <div className={`operational-strip__item operational-strip__item--${item.tone ?? "neutral"}`} key={item.label}>
             <dt>{item.label}</dt>

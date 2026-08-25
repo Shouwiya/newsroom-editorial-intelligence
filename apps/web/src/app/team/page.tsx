@@ -31,7 +31,7 @@ export default async function TeamPage({ searchParams }: { searchParams?: Promis
       { label: "Your role", value: sentenceCase(me.data.role), note: canManage ? "Member management enabled" : "Read-only access" },
       { label: "Workspace boundary", value: "This organization", note: "No tenant switching" }
     ]} />
-    {canManage ? <section id="invite-member" aria-label="Invite member"><InviteMemberForm /></section> : null}
+    {canManage ? <section id="invite-member" aria-label="Invite member" data-motion-reveal="form"><InviteMemberForm /></section> : null}
     {canList ? <Section title="Members" description="Search and filter the current organization's employee roster.">
       <form className="filter-bar team-filters" method="get">
         <label className="search-field">Search team<input name="search" defaultValue={search} placeholder="Name or email" /></label>

@@ -131,7 +131,7 @@ function UploadShareDonut({
   }));
 
   return (
-    <section className="cb-share-panel" aria-labelledby="cb-upload-share-title">
+    <section className="cb-share-panel" aria-labelledby="cb-upload-share-title" data-motion-reveal="visualization">
       <header>
         <span>Selected-scope composition</span>
         <h2 id="cb-upload-share-title">Share of observed uploads</h2>
@@ -167,6 +167,7 @@ function UploadShareDonut({
                     stroke={SERIES_COLORS[index % SERIES_COLORS.length]}
                     strokeDasharray={`${entry.percentage} ${100 - entry.percentage}`}
                     strokeDashoffset={-start}
+                    data-motion-index={index}
                     role="button"
                     tabIndex={0}
                     aria-label={`${entry.channelName}: ${entry.observedUploads} observed uploads, ${percentage(entry.percentage)} of selected-scope uploads`}
@@ -242,7 +243,7 @@ function ActivityMap({
   const longWindow = first?.scope.window.key === "7d";
 
   return (
-    <section className="cb-activity-map" aria-labelledby="cb-activity-map-title">
+    <section className="cb-activity-map" aria-labelledby="cb-activity-map-title" data-motion-reveal="visualization">
       <header>
         <div>
           <span>Publication evidence</span>
@@ -279,6 +280,7 @@ function ActivityMap({
                       <g
                         key={String(video.id)}
                         className="cb-map-event"
+                        data-motion-index={(rowIndex + eventIndex) % 6}
                         role="button"
                         tabIndex={0}
                         aria-label={`${video.channel_name}, ${video.title}, published ${clock(video.published_at, timezone)}, ${video.views ?? "unavailable"} views`}
@@ -330,7 +332,7 @@ function HeadToHead({ owned, rival }: { owned: CompetitiveBoardEntry; rival: Com
     .filter(Boolean)
     .join(" ");
   return (
-    <section className="cb-head-to-head" aria-labelledby="cb-head-to-head-title">
+    <section className="cb-head-to-head" aria-labelledby="cb-head-to-head-title" data-motion-reveal="state">
       <header><span>Focused comparison</span><h2 id="cb-head-to-head-title">{owned.channel.name} <i>beside</i> {rival.channel.name}</h2><p>Two raw stored series on the same scale. No winner, rank, or score is assigned.</p></header>
       <div className="cb-h2h-body">
         <div className="cb-h2h-facts">
@@ -427,12 +429,12 @@ export function CompetitiveBoard({
 
   return (
     <div className="competitive-board-page">
-      <header className="cb-hero">
+      <header className="cb-hero" data-motion-reveal="header">
         <div><span>Public competitor intelligence</span><h1>Competitive board</h1><p>See the owned newsroom beside each monitored rival through stored uploads, public counts, and observation movement.</p></div>
         <Link href="/settings" className="button button--secondary"><Settings2 aria-hidden="true" />Manage channels<ArrowRight aria-hidden="true" /></Link>
       </header>
 
-      <form className="cb-controls" action="/competitors" method="get" aria-label="Competitive board controls">
+      <form className="cb-controls" action="/competitors" method="get" aria-label="Competitive board controls" data-motion-reveal="controls">
         <label><span>Time window</span><select name="window" defaultValue={first.scope.window.key} onChange={autoSubmit}><option value="6h">Last 6 hours</option><option value="12h">Last 12 hours</option><option value="24h">Last 24 hours</option><option value="48h">Last 48 hours</option><option value="7d">Last 7 days</option></select></label>
         <label className="is-wide"><span>Head-to-head focus</span><select name="rival" defaultValue={selectedRivalId ?? ""} onChange={autoSubmit}><option value="">All monitored rivals</option>{competitorEntries.map((entry) => <option key={String(entry.channel.id)} value={String(entry.channel.id)}>GNN beside {entry.channel.name}</option>)}</select></label>
         <label><span>Collection state</span><select name="scope_freshness" defaultValue={first.scope.freshness} onChange={autoSubmit}><option value="all">All evidence</option><option value="fresh">Fresh only</option><option value="attention">Needs attention</option></select></label>
@@ -440,10 +442,10 @@ export function CompetitiveBoard({
       </form>
 
       {ownedEntry ? (
-        <section className="cb-baseline" aria-labelledby="cb-baseline-title">
+        <section className="cb-baseline" aria-labelledby="cb-baseline-title" data-motion-reveal="summary">
           <div><span>Owned newsroom baseline</span><h2 id="cb-baseline-title">GNN baseline</h2></div>
           <ChannelIdentity entry={ownedEntry} />
-          <dl><div><dt>Views added</dt><dd>{signed(ownedEntry.dashboard.summary.views_added)}</dd></div><div><dt>Uploads observed</dt><dd>{formatNumber(ownedEntry.dashboard.summary.uploads_observed)}</dd></div><div><dt>Comparable videos</dt><dd>{formatNumber(ownedEntry.dashboard.summary.videos_with_comparable_observations)}</dd></div><div><dt>Freshness</dt><dd className={`is-${freshness(ownedEntry).tone}`}>{freshness(ownedEntry).label}</dd></div></dl>
+          <dl data-motion-stagger="metrics"><div><dt>Views added</dt><dd>{signed(ownedEntry.dashboard.summary.views_added)}</dd></div><div><dt>Uploads observed</dt><dd>{formatNumber(ownedEntry.dashboard.summary.uploads_observed)}</dd></div><div><dt>Comparable videos</dt><dd>{formatNumber(ownedEntry.dashboard.summary.videos_with_comparable_observations)}</dd></div><div><dt>Freshness</dt><dd className={`is-${freshness(ownedEntry).tone}`}>{freshness(ownedEntry).label}</dd></div></dl>
           <div><span>Stored movement</span><Sparkline dashboard={ownedEntry.dashboard} label="GNN stored view movement" /></div>
         </section>
       ) : null}
@@ -453,16 +455,16 @@ export function CompetitiveBoard({
         <UploadShareDonut entries={scopedEntries} expectedChannelIds={expectedScopeChannelIds} windowLabel={first.scope.window.label} onFocusChannel={focusRival} />
       </div>
 
-      {ownedEntry && selectedRival ? <HeadToHead owned={ownedEntry} rival={selectedRival} /> : (
-        <section className="cb-focus-invitation" aria-label="Head-to-head mode">
+      {ownedEntry && selectedRival ? <HeadToHead key={String(selectedRival.channel.id)} owned={ownedEntry} rival={selectedRival} /> : (
+        <section className="cb-focus-invitation" aria-label="Head-to-head mode" data-motion-reveal="state">
           <div><span>Head-to-head mode</span><h2>Put GNN beside one rival</h2><p>Focus the activity map, upload share, and raw movement evidence on two channels without declaring a winner.</p></div>
           <div>{competitorEntries.map((entry) => <button type="button" key={String(entry.channel.id)} onClick={() => focusRival(String(entry.channel.id))}>{entry.channel.name}<ArrowRight aria-hidden="true" /></button>)}</div>
         </section>
       )}
 
-      <section className="cb-lanes" aria-labelledby="cb-lanes-title">
+      <section className="cb-lanes" aria-labelledby="cb-lanes-title" data-motion-reveal="section">
         <header><div><span>Channel-led investigation</span><h2 id="cb-lanes-title">Competitor lanes</h2><p>Each lane keeps scale, movement, freshness, and latest activity together for one monitored rival.</p></div><strong>{visibleCompetitors.length} rival{visibleCompetitors.length === 1 ? "" : "s"} in view</strong></header>
-        <div>{visibleCompetitors.map((entry) => <CompetitorLane key={String(entry.channel.id)} entry={entry} videos={activityVideos} selected={String(entry.channel.id) === selectedRivalId} baselineAvailable={Boolean(ownedEntry)} onSelect={() => focusRival(String(entry.channel.id))} />)}</div>
+        <div data-motion-stagger="lanes">{visibleCompetitors.map((entry) => <CompetitorLane key={String(entry.channel.id)} entry={entry} videos={activityVideos} selected={String(entry.channel.id) === selectedRivalId} baselineAvailable={Boolean(ownedEntry)} onSelect={() => focusRival(String(entry.channel.id))} />)}</div>
       </section>
 
       <aside className="cb-provenance"><Database aria-hidden="true" /><div><strong>Raw-only competitive evidence</strong><p>{first.source_notice} Upload share is observed channel uploads divided by the complete selected-scope upload total. No score, rank, inferred category, or recommendation is produced.</p></div></aside>
