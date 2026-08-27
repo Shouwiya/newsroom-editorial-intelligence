@@ -31,6 +31,14 @@ function text(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
+function publicThumbnail(source: RecordValue, value: string | null): string | null {
+  const synthetic =
+    boolean(source.synthetic) === true ||
+    text(source.source) === "Synthetic Demo Data" ||
+    text(source.raw_provenance) === "Synthetic Demo Data";
+  return synthetic ? "/demo-thumbnail.svg" : value;
+}
+
 function number(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
@@ -303,10 +311,10 @@ function adaptVideo(value: unknown): VideoDetail {
     channel_name:
       text(source.channel_name) ?? text(record(source.channel).name) ?? "Monitored channel",
     youtube_url: text(source.youtube_url) ?? null,
-    thumbnail_url:
-      boolean(source.synthetic) === true
-        ? "/demo-thumbnail.svg"
-        : text(source.thumbnail_url) ?? thumbnail(source.thumbnails) ?? null,
+    thumbnail_url: publicThumbnail(
+      source,
+      text(source.thumbnail_url) ?? thumbnail(source.thumbnails) ?? null
+    ),
     published_at: text(source.published_at) ?? null,
     age_seconds:
       number(source.age_seconds) ?? (ageHours === undefined ? null : ageHours * 3600),
@@ -849,6 +857,12 @@ function adaptSystem(value: unknown): SystemStatus {
           observed_at: text(collection.observed_at),
           data_last_refreshed_at: text(collection.data_last_refreshed_at) ?? null,
           next_planned_refresh_at: text(collection.next_planned_refresh_at) ?? null,
+          automatic_refresh_enabled:
+            boolean(collection.automatic_refresh_enabled) ?? true,
+          automatic_refresh_interval_minutes:
+            number(collection.automatic_refresh_interval_minutes) ?? 15,
+          automatic_refresh_timezone:
+            text(collection.automatic_refresh_timezone) ?? "Asia/Karachi",
           state: text(collection.state) ?? "unknown",
           label: text(collection.label) ?? "Collection status unknown",
           message:
@@ -1010,7 +1024,7 @@ function adaptTodayV2(value: unknown): TodayDashboardV2 {
           title: text(row.title) ?? "Untitled video",
           channel_id: text(row.channel_id) ?? "",
           channel_name: text(row.channel_name) ?? "Unknown channel",
-          thumbnail_url: text(row.thumbnail_url) ?? null,
+          thumbnail_url: publicThumbnail(row, text(row.thumbnail_url) ?? null),
           published_at: text(row.published_at) ?? "",
           source_url: text(row.source_url) ?? "",
           source: text(row.source) ?? "Stored public observation",

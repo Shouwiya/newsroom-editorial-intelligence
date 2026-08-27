@@ -20,6 +20,9 @@ const collectionStatus = {
   overdue_channel_count: 0,
   operation_state: "waiting",
   operation_message: "No collection work is currently due.",
+  automatic_refresh_enabled: true,
+  automatic_refresh_interval_minutes: 15,
+  automatic_refresh_timezone: "Asia/Karachi",
   channels: [
     {
       channel_id: "channel-1",
@@ -116,11 +119,6 @@ describe("System Health role boundaries", () => {
       })
       .mockResolvedValueOnce({
         ok: true,
-        data: collectionStatus,
-        status: 200
-      })
-      .mockResolvedValueOnce({
-        ok: true,
         data: {
           generated_at: "2026-07-30T09:00:00Z",
           overall_status: "healthy",
@@ -131,7 +129,7 @@ describe("System Health role boundaries", () => {
           error_rate: 0,
           failed_jobs: 0,
           stale_channels: 0,
-          collection: null
+          collection: collectionStatus
         },
         status: 200
       });
@@ -144,8 +142,75 @@ describe("System Health role boundaries", () => {
     expect(
       screen.queryByRole("heading", { name: "YouTube API quota" })
     ).not.toBeInTheDocument();
-    expect(apiGetMock).toHaveBeenCalledTimes(3);
+    expect(apiGetMock).toHaveBeenCalledTimes(2);
+    expect(apiGetMock).toHaveBeenNthCalledWith(2, "/system/status");
+    expect(apiGetMock).not.toHaveBeenCalledWith("/system/collection-status");
     expect(apiGetMock).not.toHaveBeenCalledWith("/system/quota");
+  });
+
+  it("falls back to the collection endpoint when status lacks embedded collection evidence", async () => {
+    apiGetMock
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          id: "admin-1",
+          organization_id: "org-1",
+          name: "Administrator",
+          email: "admin@example.test",
+          role: "administrator",
+          is_active: true
+        },
+        status: 200
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          generated_at: "2026-07-30T09:00:00Z",
+          overall_status: "healthy",
+          services: [],
+          collection: null
+        },
+        status: 200
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: collectionStatus,
+        status: 200
+      });
+
+    render(await SystemHealthPage());
+
+    expect(screen.getByText("Latest system activity")).toBeVisible();
+    expect(apiGetMock).toHaveBeenCalledTimes(3);
+    expect(apiGetMock).toHaveBeenNthCalledWith(2, "/system/status");
+    expect(apiGetMock).toHaveBeenNthCalledWith(3, "/system/collection-status");
+  });
+
+  it("does not chain a second long request after system status fails", async () => {
+    apiGetMock
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          id: "admin-1",
+          organization_id: "org-1",
+          name: "Administrator",
+          email: "admin@example.test",
+          role: "administrator",
+          is_active: true
+        },
+        status: 200
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        error: { code: "timeout", message: "System status timed out", status: 504 },
+        status: 504
+      });
+
+    render(await SystemHealthPage());
+
+    expect(screen.getAllByText("System status timed out").length).toBeGreaterThan(0);
+    expect(apiGetMock).toHaveBeenCalledTimes(2);
+    expect(apiGetMock).not.toHaveBeenCalledWith("/system/collection-status");
   });
 
   it("shows platform-owner quota evidence and treats percent_used as a 0 to 100 value", async () => {
@@ -165,19 +230,6 @@ describe("System Health role boundaries", () => {
       .mockResolvedValueOnce({
         ok: true,
         data: {
-          ...collectionStatus,
-          manual_refresh: {
-            ...collectionStatus.manual_refresh,
-            permitted: true,
-            state: "available",
-            message: "Manual refresh is available."
-          }
-        },
-        status: 200
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        data: {
           generated_at: "2026-07-30T09:00:00Z",
           overall_status: "healthy",
           services: [],
@@ -188,6 +240,13 @@ describe("System Health role boundaries", () => {
           failed_jobs: 0,
           stale_channels: 0,
           collection: {
+            ...collectionStatus,
+            manual_refresh: {
+              ...collectionStatus.manual_refresh,
+              permitted: true,
+              state: "available",
+              message: "Manual refresh is available."
+            },
             state: "scheduled",
             scheduler_state: "healthy",
             scheduler_heartbeat_at: "2026-07-30T08:59:00Z",
@@ -261,7 +320,8 @@ describe("System Health role boundaries", () => {
     expect(screen.getByRole("progressbar", { name: "YouTube API quota used" }))
       .toHaveAttribute("value", "1");
     expect(container).toHaveTextContent("1%");
-    expect(apiGetMock).toHaveBeenNthCalledWith(3, "/system/status");
-    expect(apiGetMock).toHaveBeenNthCalledWith(4, "/system/quota");
+    expect(apiGetMock).toHaveBeenNthCalledWith(2, "/system/status");
+    expect(apiGetMock).toHaveBeenNthCalledWith(3, "/system/quota");
+    expect(apiGetMock).not.toHaveBeenCalledWith("/system/collection-status");
   });
 });

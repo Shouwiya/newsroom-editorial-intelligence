@@ -75,6 +75,36 @@ def redis_queue_depth(redis_url: str) -> int | None:
         client.close()
 
 
+def redis_queue_diagnostics(redis_url: str) -> tuple[bool | None, int | None]:
+    """Return queue readiness and depth using one bounded Redis round trip.
+
+    The system-status endpoint reports both values together, so opening two
+    clients and waiting on two independent socket timeouts only adds latency
+    without providing fresher evidence. Readiness probes continue to use
+    :func:`redis_ready` because they do not need queue depth.
+    """
+    if not redis_url.strip():
+        return None, None
+    client = Redis.from_url(
+        redis_url,
+        socket_connect_timeout=1,
+        socket_timeout=1,
+        decode_responses=True,
+    )
+    try:
+        pipeline = client.pipeline(transaction=False)
+        pipeline.ping()
+        pipeline.llen("celery")
+        ready_result, depth_result = pipeline.execute(raise_on_error=False)
+        ready = not isinstance(ready_result, Exception) and bool(ready_result)
+        depth = None if isinstance(depth_result, Exception) else int(cast(int, depth_result))
+        return ready, depth
+    except Exception:
+        return False, None
+    finally:
+        client.close()
+
+
 def compliance_status(settings: Settings) -> dict[str, Any]:
     return {
         "official_youtube_api_only": True,
@@ -448,8 +478,7 @@ def system_status(
         )
         or 0
     )
-    queue_depth = redis_queue_depth(settings.redis_url)
-    queue_ready = redis_ready(settings.redis_url)
+    queue_ready, queue_depth = redis_queue_diagnostics(settings.redis_url)
     heartbeat_degraded = any(
         heartbeat_map[name]["status"] != "healthy" for name in ("api", "worker", "scheduler")
     )

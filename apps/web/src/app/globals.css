@@ -1070,7 +1070,6 @@
 html {
   min-width: 20rem;
   background: var(--color-canvas);
-  scroll-behavior: smooth;
 }
 
 body {
@@ -5435,6 +5434,23 @@ textarea::placeholder {
     grid-column: 1 / -1;
   }
 
+  .video-filters--compact .more-video-filters {
+    width: 100%;
+    grid-column: 1 / -1;
+    justify-self: stretch;
+  }
+
+  .video-filters--compact .more-video-filters > summary {
+    width: fit-content;
+  }
+
+  .more-video-filters__panel {
+    position: static;
+    width: 100%;
+    margin-top: var(--space-2);
+    box-shadow: none;
+  }
+
   .mobile-header {
     position: sticky;
     z-index: 60;
@@ -7736,7 +7752,7 @@ summary {
 
 #nei-newsroom-canvas .nei-app {
   min-height: 100vh;
-  overflow: hidden;
+  overflow: visible;
   border: 0;
   border-radius: 0;
   background: var(--nei-canvas);
@@ -7876,11 +7892,19 @@ summary {
   height: calc(100vh - 66px);
   display: flex;
   flex-direction: column;
-  padding: 20px 11px 16px;
-  overflow-y: auto;
+  padding: 0;
+  overflow: hidden;
   border-right: 1px solid var(--nei-border);
   background: var(--nei-sidebar);
   color: var(--nei-sidebar-text);
+}
+#nei-newsroom-canvas .nei-sidebar-scroll {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 20px 11px 4px;
 }
 #nei-newsroom-canvas .nei-nav-group { margin-bottom: 18px; }
 #nei-newsroom-canvas .nei-nav-label { padding: 0 11px 7px; color: var(--nei-sidebar-muted); font-size: 11px; line-height: 15px; font-weight: 700; letter-spacing: .105em; text-transform: uppercase; }
@@ -7888,7 +7912,7 @@ summary {
 #nei-newsroom-canvas .nei-nav-item span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 15px; line-height: 21px; }
 #nei-newsroom-canvas .nei-nav-item:hover { background: var(--nei-sidebar-raised); }
 #nei-newsroom-canvas .nei-nav-item.is-active { background: color-mix(in srgb, var(--nei-brand) 10%, var(--nei-sidebar-raised)); box-shadow: inset 2px 0 var(--nei-brand); }
-#nei-newsroom-canvas .nei-sidebar-foot { margin-top: auto; padding: 14px 9px 0; border-top: 1px solid color-mix(in srgb, var(--nei-sidebar-text) 12%, transparent); }
+#nei-newsroom-canvas .nei-sidebar-foot { flex: 0 0 auto; margin: 0 11px; padding: 14px 9px 16px; border-top: 1px solid color-mix(in srgb, var(--nei-sidebar-text) 12%, transparent); }
 #nei-newsroom-canvas .nei-service-state { display: flex; align-items: center; gap: 8px; color: var(--nei-sidebar-text); font-size: 12px; }
 #nei-newsroom-canvas .nei-service-state i { width: 7px; height: 7px; border-radius: 50%; background: var(--nei-success); }
 #nei-newsroom-canvas .nei-sidebar-foot p { margin: 10px 0 0; color: var(--nei-sidebar-muted); font-size: 12px; line-height: 17px; }
@@ -10977,7 +11001,7 @@ summary {
     #nei-newsroom-canvas[data-craft="final"] .nei-org-context b { font-size: 15px; line-height: 20px; }
     #nei-newsroom-canvas[data-craft="final"] .nei-contextbar { gap: 12px; padding: 0 14px 0 10px; }
     #nei-newsroom-canvas[data-craft="final"] .nei-body { grid-template-columns: 224px minmax(0,1fr); }
-    #nei-newsroom-canvas[data-craft="final"] .nei-sidebar { min-height: 846px; padding: 20px 11px 16px; background: var(--nei-sidebar); }
+    #nei-newsroom-canvas[data-craft="final"] .nei-sidebar { min-height: 0; padding: 0; background: var(--nei-sidebar); }
     #nei-newsroom-canvas[data-craft="final"] .nei-nav-group { margin-bottom: 18px; }
     #nei-newsroom-canvas[data-craft="final"] .nei-nav-item { min-height: 43px; margin: 2px 0; padding: 0 12px; border-radius: 10px; font-size: 15px; line-height: 21px; }
     #nei-newsroom-canvas[data-craft="final"] .nei-nav-item span { font-size: 15px; line-height: 21px; }
@@ -11490,21 +11514,21 @@ summary {
 
     /* Version C: graphite/slate material system. Composition and analytical behavior are unchanged. */
     #nei-newsroom-canvas[data-color-system="graphite-slate"] {
-      --nei-brand: #e47a22;
-      --nei-brand-strong: #b8560e;
-      --nei-brand-soft: #fff1e5;
-      --nei-canvas: #f2efe9;
-      --nei-workspace: #f8f6f2;
-      --nei-surface: #ffffff;
-      --nei-surface-raised: #eceff2;
-      --nei-floating: #ffffff;
-      --nei-surface-selected: #fff3e8;
-      --nei-row-hover: #f0f3f6;
-      --nei-border: rgba(38, 48, 62, .10);
-      --nei-border-strong: rgba(38, 48, 62, .17);
-      --nei-text: #202631;
-      --nei-text-muted: #5f6978;
-      --nei-text-faint: #7c8796;
+      --nei-brand: #c75b12;
+      --nei-brand-strong: #9f4209;
+      --nei-brand-soft: #f6e4d5;
+      --nei-canvas: #e9e5de;
+      --nei-workspace: #f3f0ea;
+      --nei-surface: #fbfaf7;
+      --nei-surface-raised: #ece8e1;
+      --nei-floating: #fffdfa;
+      --nei-surface-selected: #f5e3d5;
+      --nei-row-hover: #eee9e1;
+      --nei-border: rgba(36, 40, 47, .14);
+      --nei-border-strong: rgba(36, 40, 47, .23);
+      --nei-text: #1f242b;
+      --nei-text-muted: #525b67;
+      --nei-text-faint: #68727f;
       --nei-chart-primary: #4778c7;
       --nei-chart-primary-soft: #dce8f8;
       --nei-chart-second: #2d8c7f;
@@ -11516,7 +11540,7 @@ summary {
       --nei-danger: #c54c4c;
       --nei-danger-soft: #f9e5e5;
       --nei-info: #4778c7;
-      --nei-shadow: rgba(35, 43, 55, .12);
+      --nei-shadow: rgba(35, 39, 46, .16);
       --nei-navigation-base: #141922;
       --nei-sidebar: #141922;
       --nei-sidebar-raised: #202733;
@@ -11572,7 +11596,9 @@ summary {
     }
     #nei-newsroom-canvas[data-color-system="graphite-slate"] .nei-topbar {
       border-bottom-color: var(--nei-border);
-      background: color-mix(in srgb, var(--nei-navigation-base) 97%, transparent);
+      background: var(--nei-navigation-base);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
     }
     #nei-newsroom-canvas[data-color-system="graphite-slate"] .nei-sidebar {
       border-right-color: var(--nei-border);
@@ -11779,24 +11805,30 @@ summary {
 
 
 /* Production behavior that preserves Version C while making shell columns independent. */
+#nei-newsroom-canvas[data-craft="final"] .nei-app { overflow: visible; }
 #nei-newsroom-canvas .nei-topbar { position: sticky; top: 0; z-index: 40; }
 #nei-newsroom-canvas .nei-body {
   min-height: calc(100vh - 66px);
+  min-height: calc(100dvh - 66px);
 }
 #nei-newsroom-canvas .nei-sidebar {
   position: sticky;
-  top: 66px;
+  top: 74px;
   align-self: start;
   min-height: 0;
-  height: calc(100vh - 66px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border-right: 1px solid var(--nei-border-strong);
-  box-shadow: 8px 0 22px rgba(0,0,0,.12);
+  height: calc(100vh - 82px);
+  height: calc(100dvh - 82px);
+  margin: 8px;
+  overflow: hidden;
+  border: 1px solid var(--nei-border-strong);
+  border-left: 0;
+  border-radius: 0 12px 12px 0;
+  box-shadow: 5px 0 18px rgba(0,0,0,.11);
 }
 #nei-newsroom-canvas .nei-main {
   position: relative;
   min-height: calc(100vh - 66px);
+  min-height: calc(100dvh - 66px);
 }
 #nei-newsroom-canvas .nei-thumbnail:has(.nei-thumbnail-image)::before { display: none; }
 
@@ -11874,6 +11906,11 @@ summary {
   }
   #nei-newsroom-canvas .nei-theme-toggle { flex: 0 0 auto; }
   #nei-newsroom-canvas .nei-sidebar {
+    top: 66px;
+    height: calc(100vh - 66px);
+    height: calc(100dvh - 66px);
+    margin: 0;
+    border-radius: 0 12px 12px 0;
     box-shadow: 12px 0 32px rgba(0,0,0,.34);
   }
 }
@@ -12025,6 +12062,8 @@ summary {
     left: 0;
     width: 232px;
     height: calc(100vh - 66px);
+    height: calc(100dvh - 66px);
+    margin: 0;
     transform: translateX(-105%);
   }
   #nei-newsroom-canvas.is-nav-open .nei-sidebar { transform: translateX(0); }
@@ -12197,6 +12236,12 @@ summary {
 #nei-newsroom-canvas .cb-map-event circle { stroke: var(--color-surface); stroke-width: 1.4; transition: r var(--motion-fast) ease, opacity var(--motion-fast) ease; }
 #nei-newsroom-canvas .cb-map-event:hover circle,
 #nei-newsroom-canvas .cb-map-event:focus circle { r: 6.5; stroke: var(--color-focus); stroke-width: 2; }
+#nei-newsroom-canvas .cb-map-selection {
+  fill: none;
+  stroke: var(--color-focus);
+  stroke-width: 2;
+  pointer-events: none;
+}
 #nei-newsroom-canvas .cb-event-inspector { display: grid; grid-template-columns: 92px minmax(0, 1fr) 30px; align-items: center; gap: 12px; min-height: 76px; margin-top: 7px; padding: 9px; border: 1px solid var(--cb-line); border-radius: 9px; background: var(--color-surface-subtle); }
 #nei-newsroom-canvas .cb-event-inspector img,
 #nei-newsroom-canvas .cb-event-placeholder { width: 92px; height: 52px; border-radius: 6px; object-fit: cover; background: var(--color-surface-raised); }
@@ -12393,11 +12438,6 @@ summary {
 }
 
 /* Product motion vocabulary: restrained hierarchy, state continuity, and data presence. */
-#main-content[data-motion-ready="true"] :is(.page-header, .section, .operational-strip, [data-motion-reveal]):not([data-motion-state]) {
-  opacity: 0.01;
-  transform: translateY(12px);
-}
-
 #main-content[data-motion-ready="true"] [data-motion-state="pending"] {
   opacity: 0.01;
   transform: translateY(12px);
@@ -12406,9 +12446,18 @@ summary {
 #main-content[data-motion-ready="true"] [data-motion-state="visible"] {
   opacity: 1;
   transform: translateY(0);
-  transition:
-    opacity var(--motion-reveal) var(--ease-reveal),
-    transform var(--motion-reveal) var(--ease-reveal);
+  animation: nei-motion-reveal var(--motion-reveal) var(--ease-reveal) both;
+}
+
+/* A stagger group owns the entrance of its cells; do not fade the whole group too. */
+#main-content[data-motion-ready="true"] [data-motion-state="pending"][data-motion-stagger],
+#main-content[data-motion-ready="true"] [data-motion-state="visible"][data-motion-stagger] {
+  opacity: 1;
+  transform: none;
+}
+
+#main-content[data-motion-ready="true"] [data-motion-state="visible"][data-motion-stagger] {
+  animation: none;
 }
 
 #main-content[data-motion-ready="true"] [data-motion-reveal="results"][data-motion-state="pending"] {
@@ -12416,32 +12465,34 @@ summary {
 }
 
 #main-content[data-motion-ready="true"] [data-motion-reveal="results"][data-motion-state="visible"] {
-  transition-duration: var(--motion-normal);
+  animation-name: nei-motion-reveal-results;
+  animation-duration: var(--motion-normal);
 }
 
-#main-content[data-motion-ready="true"] [data-motion-state="pending"] [data-motion-stagger] > * {
-  opacity: 0.18;
-  transform: translateY(6px);
+#main-content[data-motion-ready="true"] [data-motion-state="pending"] [data-motion-stagger] > *,
+#main-content[data-motion-ready="true"] [data-motion-state="pending"][data-motion-stagger] > * {
+  opacity: 0;
+  transform: translateY(16px);
 }
 
-#main-content[data-motion-ready="true"] [data-motion-state="visible"] [data-motion-stagger] > * {
+#main-content[data-motion-ready="true"] [data-motion-state="visible"] [data-motion-stagger] > *,
+#main-content[data-motion-ready="true"] [data-motion-state="visible"][data-motion-stagger] > * {
   opacity: 1;
   transform: translateY(0);
-  transition:
-    opacity var(--motion-normal) var(--ease-reveal),
-    transform var(--motion-normal) var(--ease-reveal);
+  animation: nei-motion-stagger 420ms var(--ease-reveal) both;
+  animation-delay: var(--motion-item-delay, 0ms);
 }
 
-#main-content [data-motion-index="1"] { transition-delay: calc(var(--motion-stagger) * 1); animation-delay: calc(var(--motion-stagger) * 1); }
-#main-content [data-motion-index="2"] { transition-delay: calc(var(--motion-stagger) * 2); animation-delay: calc(var(--motion-stagger) * 2); }
-#main-content [data-motion-index="3"] { transition-delay: calc(var(--motion-stagger) * 3); animation-delay: calc(var(--motion-stagger) * 3); }
-#main-content [data-motion-index="4"] { transition-delay: calc(var(--motion-stagger) * 4); animation-delay: calc(var(--motion-stagger) * 4); }
-#main-content [data-motion-index="5"] { transition-delay: calc(var(--motion-stagger) * 5); animation-delay: calc(var(--motion-stagger) * 5); }
-#main-content [data-motion-index="6"] { transition-delay: calc(var(--motion-stagger) * 6); animation-delay: calc(var(--motion-stagger) * 6); }
-#main-content [data-motion-index="7"] { transition-delay: calc(var(--motion-stagger) * 7); animation-delay: calc(var(--motion-stagger) * 7); }
+#main-content :is([data-motion-state="visible"] [data-motion-stagger], [data-motion-state="visible"][data-motion-stagger]) > :nth-child(2) { --motion-item-delay: calc(var(--motion-stagger) * 1); }
+#main-content :is([data-motion-state="visible"] [data-motion-stagger], [data-motion-state="visible"][data-motion-stagger]) > :nth-child(3) { --motion-item-delay: calc(var(--motion-stagger) * 2); }
+#main-content :is([data-motion-state="visible"] [data-motion-stagger], [data-motion-state="visible"][data-motion-stagger]) > :nth-child(4) { --motion-item-delay: calc(var(--motion-stagger) * 3); }
+#main-content :is([data-motion-state="visible"] [data-motion-stagger], [data-motion-state="visible"][data-motion-stagger]) > :nth-child(5) { --motion-item-delay: calc(var(--motion-stagger) * 4); }
+#main-content :is([data-motion-state="visible"] [data-motion-stagger], [data-motion-state="visible"][data-motion-stagger]) > :nth-child(6) { --motion-item-delay: calc(var(--motion-stagger) * 5); }
+#main-content :is([data-motion-state="visible"] [data-motion-stagger], [data-motion-state="visible"][data-motion-stagger]) > :nth-child(7) { --motion-item-delay: calc(var(--motion-stagger) * 6); }
+#main-content :is([data-motion-state="visible"] [data-motion-stagger], [data-motion-state="visible"][data-motion-stagger]) > :nth-child(8) { --motion-item-delay: calc(var(--motion-stagger) * 7); }
 
 #nei-newsroom-canvas :where(.button, .nei-action, .nei-table-button, .nei-icon-button, .text-link),
-#nei-newsroom-canvas :where(button, [role="button"]),
+#nei-newsroom-canvas :where(button, [role="button"]:not(.cb-map-event)),
 #nei-newsroom-canvas :where(input, select, textarea) {
   transition:
     background-color var(--motion-fast) var(--ease-standard),
@@ -12452,7 +12503,7 @@ summary {
     transform var(--motion-fast) var(--ease-standard);
 }
 
-#nei-newsroom-canvas :where(.button, .nei-action, .nei-table-button, .nei-icon-button, button:not(:disabled), [role="button"]):active {
+#nei-newsroom-canvas :where(.button, .nei-action, .nei-table-button, .nei-icon-button, button:not(:disabled), [role="button"]:not(.cb-map-event)):active {
   transform: translateY(1px);
 }
 
@@ -12499,18 +12550,6 @@ summary {
   animation: nei-motion-crossfade var(--motion-normal) var(--ease-reveal) both;
 }
 
-#nei-newsroom-canvas .nei-chart-line {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 0;
-  animation: nei-motion-line var(--motion-reveal) var(--ease-reveal) both;
-}
-
-#nei-newsroom-canvas .nei-upload-bar {
-  transform-box: fill-box;
-  transform-origin: center bottom;
-  animation: nei-motion-bar var(--motion-reveal) var(--ease-reveal) both;
-}
-
 #nei-newsroom-canvas .nei-timeline > li {
   transition:
     background-color var(--motion-fast) var(--ease-standard),
@@ -12518,19 +12557,57 @@ summary {
     transform var(--motion-normal) var(--ease-reveal);
 }
 
-#nei-newsroom-canvas .cb-share-panel[data-motion-state="visible"] .cb-donut-slice {
-  animation: cb-motion-donut var(--motion-reveal) var(--ease-reveal) both;
+#nei-newsroom-canvas .cb-donut-slice {
+  --cb-donut-delay: 0ms;
+  animation: cb-motion-donut 950ms cubic-bezier(.3, .05, .2, 1) both;
+  animation-delay: var(--cb-donut-delay);
 }
 
-#nei-newsroom-canvas .cb-activity-map[data-motion-state="pending"] .cb-map-event {
-  opacity: 0;
+#nei-newsroom-canvas .cb-donut-slice[data-motion-index="1"] { --cb-donut-delay: 80ms; }
+#nei-newsroom-canvas .cb-donut-slice[data-motion-index="2"] { --cb-donut-delay: 160ms; }
+#nei-newsroom-canvas .cb-donut-slice[data-motion-index="3"] { --cb-donut-delay: 240ms; }
+#nei-newsroom-canvas .cb-donut-slice[data-motion-index="4"] { --cb-donut-delay: 320ms; }
+#nei-newsroom-canvas .cb-donut-slice[data-motion-index="5"] { --cb-donut-delay: 400ms; }
+
+#nei-newsroom-canvas .cb-map-events-layer {
+  animation: cb-motion-diagonal-reveal 1400ms linear 120ms both;
 }
 
-#nei-newsroom-canvas .cb-activity-map[data-motion-state="visible"] .cb-map-event {
-  animation: cb-motion-event 260ms var(--ease-reveal) both;
+/* Preserve dashed series while revealing every observation path left to right. */
+#nei-newsroom-canvas .nei-chart-line {
+  --nei-line-delay: 0ms;
+  animation: nei-motion-line-sweep 1150ms cubic-bezier(.3, .05, .2, 1) both;
+  animation-delay: var(--nei-line-delay);
+}
+
+#nei-newsroom-canvas .nei-chart-line[data-series="geo"] { --nei-line-delay: 70ms; }
+#nei-newsroom-canvas .nei-chart-line[data-series="ary"] { --nei-line-delay: 140ms; }
+#nei-newsroom-canvas .nei-chart-line[data-series="samaa"] { --nei-line-delay: 210ms; }
+#nei-newsroom-canvas .nei-chart-line[data-series="dunya"] { --nei-line-delay: 280ms; }
+
+#nei-newsroom-canvas .nei-chart-point:not(.nei-chart-hover-point) {
+  animation: nei-motion-point-arrival 220ms ease-out 690ms both;
+}
+
+#nei-newsroom-canvas .nei-upload-bar {
+  --nei-bar-delay: 0ms;
   transform-box: fill-box;
-  transform-origin: center;
+  transform-origin: center bottom;
+  animation: nei-motion-bar-settle-0 980ms var(--ease-reveal) both;
+  animation-delay: var(--nei-bar-delay);
 }
+
+#nei-newsroom-canvas .nei-upload-bar[data-motion-index="1"] { --nei-bar-delay: 28ms; }
+#nei-newsroom-canvas .nei-upload-bar[data-motion-index="2"] { --nei-bar-delay: 56ms; }
+#nei-newsroom-canvas .nei-upload-bar[data-motion-index="3"] { --nei-bar-delay: 84ms; }
+#nei-newsroom-canvas .nei-upload-bar[data-motion-index="4"] { --nei-bar-delay: 112ms; }
+#nei-newsroom-canvas .nei-upload-bar[data-motion-index="5"] { --nei-bar-delay: 140ms; }
+#nei-newsroom-canvas .nei-upload-bar[data-motion-index="6"] { --nei-bar-delay: 168ms; }
+#nei-newsroom-canvas .nei-upload-bar[data-motion-index="7"] { --nei-bar-delay: 196ms; }
+#nei-newsroom-canvas .nei-upload-bar[data-motion-variant="1"] { animation-name: nei-motion-bar-settle-1; }
+#nei-newsroom-canvas .nei-upload-bar[data-motion-variant="2"] { animation-name: nei-motion-bar-settle-2; }
+#nei-newsroom-canvas .nei-upload-bar[data-motion-variant="3"] { animation-name: nei-motion-bar-settle-3; }
+#nei-newsroom-canvas .nei-upload-bar[data-motion-variant="4"] { animation-name: nei-motion-bar-settle-4; }
 
 #nei-newsroom-canvas .cb-head-to-head[data-motion-state="visible"] .cb-h2h-chart polyline,
 #nei-newsroom-canvas .cb-baseline[data-motion-state="visible"] .cb-sparkline polyline {
@@ -12575,6 +12652,26 @@ summary {
   to { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes nei-motion-reveal {
+  from { opacity: 0.01; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes nei-motion-reveal-results {
+  from { opacity: 0.01; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes nei-motion-stagger {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes nei-motion-fade {
+  from { opacity: 0.2; }
+  to { opacity: 1; }
+}
+
 @keyframes nei-motion-line {
   from { opacity: 0.2; stroke-dashoffset: 1; }
   to { opacity: 1; stroke-dashoffset: 0; }
@@ -12591,21 +12688,87 @@ summary {
 }
 
 @keyframes cb-motion-donut {
-  from { opacity: 0.2; stroke-dasharray: 0 100; }
+  from { opacity: 0; stroke-dasharray: 0 100; }
+  30% { opacity: 1; }
 }
 
-@keyframes cb-motion-event {
-  from { opacity: 0; transform: scale(0.45); }
-  to { opacity: 1; transform: scale(1); }
+@keyframes cb-motion-diagonal-reveal {
+  from { opacity: 0.08; clip-path: polygon(0 0, 0 0, 0 0); }
+  18% { opacity: 1; }
+  to { opacity: 1; clip-path: polygon(0 0, 210% 0, 0 210%); }
 }
 
-@media (max-width: 44rem) {
+@keyframes nei-motion-line-sweep {
+  from { opacity: 0.12; clip-path: inset(0 100% 0 0); }
+  to { opacity: 1; clip-path: inset(0 0 0 0); }
+}
+
+@keyframes nei-motion-point-arrival {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes nei-motion-bar-settle-0 {
+  0% { opacity: 0; transform: scaleY(0.05); }
+  30% { opacity: .72; transform: scaleY(.62); }
+  55% { transform: scaleY(.28); }
+  78% { transform: scaleY(1.12); }
+  100% { opacity: 1; transform: scaleY(1); }
+}
+
+@keyframes nei-motion-bar-settle-1 {
+  0% { opacity: 0; transform: scaleY(0.04); }
+  28% { opacity: .72; transform: scaleY(.34); }
+  52% { transform: scaleY(.88); }
+  76% { transform: scaleY(.58); }
+  100% { opacity: 1; transform: scaleY(1); }
+}
+
+@keyframes nei-motion-bar-settle-2 {
+  0% { opacity: 0; transform: scaleY(0.06); }
+  26% { opacity: .72; transform: scaleY(.78); }
+  50% { transform: scaleY(.42); }
+  74% { transform: scaleY(1.08); }
+  100% { opacity: 1; transform: scaleY(1); }
+}
+
+@keyframes nei-motion-bar-settle-3 {
+  0% { opacity: 0; transform: scaleY(0.03); }
+  32% { opacity: .72; transform: scaleY(.48); }
+  58% { transform: scaleY(1.04); }
+  80% { transform: scaleY(.72); }
+  100% { opacity: 1; transform: scaleY(1); }
+}
+
+@keyframes nei-motion-bar-settle-4 {
+  0% { opacity: 0; transform: scaleY(0.05); }
+  24% { opacity: .72; transform: scaleY(.92); }
+  48% { transform: scaleY(.36); }
+  72% { transform: scaleY(.82); }
+  100% { opacity: 1; transform: scaleY(1); }
+}
+
+@media (max-width: 48rem) {
   #main-content[data-motion-ready="true"] [data-motion-state="pending"] {
-    transform: translateY(7px);
+    opacity: .2;
+    transform: none;
   }
 
   #main-content[data-motion-ready="true"] [data-motion-state="visible"] {
-    transition-duration: 320ms;
+    animation-name: nei-motion-fade;
+    animation-duration: 200ms;
+  }
+
+  #main-content[data-motion-ready="true"] [data-motion-state] [data-motion-stagger] > *,
+  #main-content[data-motion-ready="true"] [data-motion-state][data-motion-stagger] > * {
+    transform: none;
+    animation-name: nei-motion-fade;
+    animation-delay: 0ms;
+    animation-duration: 160ms;
+  }
+
+  #nei-newsroom-canvas [data-motion-update="chart"] {
+    animation: none;
   }
 }
 
@@ -12613,10 +12776,11 @@ summary {
   #main-content [data-motion-state],
   #main-content [data-motion-stagger] > *,
   #main-content [data-motion-update],
-  #main-content .nei-chart-line,
-  #main-content .nei-upload-bar,
   #main-content .cb-donut-slice,
-  #main-content .cb-map-event,
+  #main-content .cb-map-events-layer,
+  #main-content .nei-chart-line,
+  #main-content .nei-chart-point,
+  #main-content .nei-upload-bar,
   #main-content .quota-usage-chart__bar,
   #main-content dialog,
   #main-content dialog::backdrop,

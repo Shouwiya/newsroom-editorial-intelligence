@@ -1,5 +1,6 @@
 import type { ApiCollection } from "@/lib/types";
 import { adaptApiPayload } from "@/lib/adapters";
+import { cache } from "react";
 
 export interface ApiFailure {
   code: string;
@@ -60,10 +61,7 @@ function makeUrl(path: string, query?: Record<string, QueryValue>): string {
 async function forwardedRequestHeaders(): Promise<HeadersInit> {
   if (typeof window !== "undefined") return {};
   try {
-    const [{ cookies }, { headers }] = await Promise.all([
-      import("next/headers"),
-      import("next/headers")
-    ]);
+    const { cookies, headers } = await import("next/headers");
     const [cookieStore, incomingHeaders] = await Promise.all([cookies(), headers()]);
     const forwarded: Record<string, string> = {};
     const cookieValue = cookieStore.toString();
@@ -188,11 +186,38 @@ export async function apiRequest<T>(
   }
 }
 
+function serializeQuery(query?: Record<string, QueryValue>): string {
+  return JSON.stringify(
+    Object.entries(query ?? {})
+      .filter(([, value]) => value !== null && value !== undefined && value !== "")
+      .sort(([left], [right]) => left.localeCompare(right))
+  );
+}
+
+function queryFromSerialized(value: string): Record<string, QueryValue> | undefined {
+  const entries = JSON.parse(value) as Array<[string, QueryValue]>;
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}
+
+// React's server cache is scoped to one render/request. It coalesces identical
+// layout/page reads without changing no-store behavior or sharing session data
+// between requests.
+const cachedServerGet = cache(
+  (path: string, serializedQuery: string): Promise<ApiResult<unknown>> =>
+    apiRequest<unknown>(path, {
+      method: "GET",
+      query: queryFromSerialized(serializedQuery)
+    })
+);
+
 export function apiGet<T>(
   path: string,
   query?: Record<string, QueryValue>
 ): Promise<ApiResult<T>> {
-  return apiRequest<T>(path, { method: "GET", query });
+  if (typeof window !== "undefined") {
+    return apiRequest<T>(path, { method: "GET", query });
+  }
+  return cachedServerGet(path, serializeQuery(query)) as Promise<ApiResult<T>>;
 }
 
 export function apiMutation<T>(

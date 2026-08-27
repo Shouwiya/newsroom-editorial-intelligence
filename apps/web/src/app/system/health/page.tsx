@@ -32,22 +32,32 @@ import {
 export const metadata: Metadata = { title: "System health" };
 
 export default async function SystemHealthPage() {
-  const [userResult, collectionResult] = await Promise.all([
-    apiGet<AuthenticatedUser>("/auth/me"),
-    apiGet<CollectionStatus>("/system/collection-status")
-  ]);
+  const userResult = await apiGet<AuthenticatedUser>("/auth/me");
   const isAdministrator =
     userResult.ok && ["administrator", "platform_admin"].includes(userResult.data.role);
   const isPlatformAdministrator =
     userResult.ok && userResult.data.role === "platform_admin";
 
+  let collectionResult: ApiResult<CollectionStatus>;
   let statusResult: ApiResult<SystemStatus> | null = null;
   let quotaResult: ApiResult<QuotaStatus> | null = null;
   if (isAdministrator) {
-    statusResult = await apiGet<SystemStatus>("/system/status");
-  }
-  if (isPlatformAdministrator) {
-    quotaResult = await apiGet<QuotaStatus>("/system/quota");
+    [statusResult, quotaResult] = await Promise.all([
+      apiGet<SystemStatus>("/system/status"),
+      isPlatformAdministrator
+        ? apiGet<QuotaStatus>("/system/quota")
+        : Promise.resolve(null)
+    ]);
+    const embeddedCollection = collectionResultFromSystemStatus(statusResult);
+    if (embeddedCollection) {
+      collectionResult = embeddedCollection;
+    } else {
+      // Preserve the safe collection view if an older or failed status response
+      // cannot provide the embedded collection contract.
+      collectionResult = await apiGet<CollectionStatus>("/system/collection-status");
+    }
+  } else {
+    collectionResult = await apiGet<CollectionStatus>("/system/collection-status");
   }
 
   return (
@@ -213,6 +223,38 @@ function CollectionOverview({ collection }: { collection: CollectionStatus }) {
         </details>
       ) : null}
     </div>
+  );
+}
+
+function collectionResultFromSystemStatus(
+  result: ApiResult<SystemStatus>
+): ApiResult<CollectionStatus> | null {
+  // A transport/API failure is shared instead of starting a second 12-second
+  // request after the first timeout. The lightweight collection endpoint is
+  // only a compatibility fallback for a successful older status contract.
+  if (!result.ok) return result;
+  if (!isCompleteCollectionStatus(result.data.collection)) return null;
+  return {
+    ok: true,
+    data: result.data.collection,
+    status: result.status,
+    correlationId: result.correlationId
+  };
+}
+
+function isCompleteCollectionStatus(
+  value: SystemCollectionStatus | null | undefined
+): value is CollectionStatus & SystemCollectionStatus {
+  return Boolean(
+    value &&
+      typeof value.observed_at === "string" &&
+      typeof value.state === "string" &&
+      typeof value.label === "string" &&
+      typeof value.message === "string" &&
+      typeof value.automatic_refresh_enabled === "boolean" &&
+      typeof value.automatic_refresh_interval_minutes === "number" &&
+      typeof value.automatic_refresh_timezone === "string" &&
+      value.manual_refresh
   );
 }
 

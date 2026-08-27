@@ -8,6 +8,7 @@ import type {
   ReportDetail,
   SystemStatus,
   TodayDashboard,
+  TodayDashboardV2,
   Video
 } from "@/lib/types";
 
@@ -90,7 +91,18 @@ describe("FastAPI response adapters", () => {
         ratio: 0.05
       },
       collection: {
+        observed_at: "2026-07-30T09:00:00Z",
+        automatic_refresh_enabled: false,
+        automatic_refresh_interval_minutes: 30,
+        automatic_refresh_timezone: "Asia/Karachi",
+        label: "Collection paused",
+        message: "Automatic collection is paused.",
         state: "collecting",
+        manual_refresh: {
+          permitted: true,
+          state: "available",
+          message: "Manual refresh is available."
+        },
         scheduler_state: "healthy",
         current_job: { id: "job-1", state: "running" },
         queue_length: 3,
@@ -102,7 +114,15 @@ describe("FastAPI response adapters", () => {
 
     expect(adapted.error_rate).toBe(0.05);
     expect(adapted.collection).toMatchObject({
+      observed_at: "2026-07-30T09:00:00Z",
+      automatic_refresh_enabled: false,
+      automatic_refresh_interval_minutes: 30,
+      automatic_refresh_timezone: "Asia/Karachi",
       state: "collecting",
+      manual_refresh: {
+        permitted: true,
+        state: "available"
+      },
       scheduler_state: "healthy",
       current_job: { id: "job-1", state: "running" },
       queue_length: 3,
@@ -151,6 +171,26 @@ describe("FastAPI response adapters", () => {
     });
     expect(adapted.items[0]?.latest_sampled_views).toBe(1234);
     expect(adapted.items[0]?.report_period_views).toBeNull();
+  });
+
+  it("keeps synthetic Today evidence on the local CSP-safe thumbnail", () => {
+    const adapted = adaptApiPayload("/dashboard/today-v2", {
+      data_mode: "demo",
+      generated_at: "2026-08-27T10:00:00Z",
+      scope: { window: { key: "24h" } },
+      evidence: {
+        rows: [
+          {
+            id: "demo-video",
+            title: "Synthetic evidence",
+            source: "Synthetic Demo Data",
+            thumbnail_url: "https://placehold.co/320x180"
+          }
+        ]
+      }
+    }) as TodayDashboardV2;
+
+    expect(adapted.evidence.rows[0]?.thumbnail_url).toBe("/demo-thumbnail.svg");
   });
 
   it("retains report-scoped synthetic-data warnings for print decisions", () => {

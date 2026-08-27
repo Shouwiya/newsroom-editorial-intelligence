@@ -109,23 +109,25 @@ export default async function CompetitorsPage({
   const ownedChannel = ownedChannels.find((channel) => inFreshnessScope(channel, selectedFreshness)) ?? null;
   const scopeChannels = [...(ownedChannel ? [ownedChannel] : []), ...rivalChannels];
 
-  const dashboardResults = await Promise.all(
-    scopeChannels.map(async (channel) => ({
-      channel,
-      result: await apiGet<TodayDashboardV2>("/dashboard/today-v2", {
-        window: selectedWindow,
-        channel_id: String(channel.id),
-        freshness: selectedFreshness
-      })
-    }))
-  );
+  const expectedScopeChannelIds = scopeChannels.map((channel) => String(channel.id));
+  const [dashboardResults, activity] = await Promise.all([
+    Promise.all(
+      scopeChannels.map(async (channel) => ({
+        channel,
+        result: await apiGet<TodayDashboardV2>("/dashboard/today-v2", {
+          window: selectedWindow,
+          channel_id: String(channel.id),
+          freshness: selectedFreshness
+        })
+      }))
+    ),
+    loadActivityVideos(expectedScopeChannelIds, selectedWindow)
+  ]);
   const entries: CompetitiveBoardEntry[] = dashboardResults.flatMap(({ channel, result: dashboard }) =>
     dashboard.ok ? [{ channel, dashboard: dashboard.data, owned: ownedChannelIds.has(String(channel.id)) }] : []
   );
   const ownedEntry = entries.find((entry) => entry.owned) ?? null;
   const competitorEntries = entries.filter((entry) => !entry.owned);
-  const expectedScopeChannelIds = scopeChannels.map((channel) => String(channel.id));
-  const activity = await loadActivityVideos(expectedScopeChannelIds, selectedWindow);
 
   return (
     <>

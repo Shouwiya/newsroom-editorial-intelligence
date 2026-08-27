@@ -14,7 +14,7 @@ from app.models import (
     ServiceHeartbeat,
 )
 from app.services.collection import organization_live_derivation_allowed
-from app.services.system import redis_ready
+from app.services.system import redis_queue_diagnostics, redis_ready
 
 from .conftest import AppHarness, create_organization, create_user, login
 
@@ -49,6 +49,80 @@ def test_readiness_reports_intentionally_disabled_redis(harness: AppHarness) -> 
 
 def test_redis_readiness_fails_closed_for_unavailable_queue() -> None:
     assert redis_ready("redis://127.0.0.1:1/0") is False
+
+
+def test_redis_queue_diagnostics_share_one_bounded_connection(monkeypatch) -> None:
+    calls: list[object] = []
+
+    class FakePipeline:
+        def ping(self) -> None:
+            calls.append("ping")
+
+        def llen(self, key: str) -> None:
+            calls.append(("llen", key))
+
+        def execute(self, *, raise_on_error: bool) -> list[object]:
+            calls.append(("execute", raise_on_error))
+            return [True, 7]
+
+    class FakeClient:
+        def pipeline(self, *, transaction: bool) -> FakePipeline:
+            calls.append(("pipeline", transaction))
+            return FakePipeline()
+
+        def close(self) -> None:
+            calls.append("close")
+
+    def fake_from_url(redis_url: str, **options: object) -> FakeClient:
+        calls.append(("connect", redis_url, options))
+        return FakeClient()
+
+    monkeypatch.setattr("app.services.system.Redis.from_url", fake_from_url)
+
+    assert redis_queue_diagnostics("redis://queue.example/0") == (True, 7)
+    assert [call for call in calls if isinstance(call, tuple) and call[0] == "connect"] == [
+        (
+            "connect",
+            "redis://queue.example/0",
+            {
+                "socket_connect_timeout": 1,
+                "socket_timeout": 1,
+                "decode_responses": True,
+            },
+        )
+    ]
+    assert calls[-1] == "close"
+
+
+def test_redis_queue_diagnostics_fail_closed_and_close_the_client(monkeypatch) -> None:
+    closed: list[bool] = []
+
+    class FailingPipeline:
+        def ping(self) -> None:
+            pass
+
+        def llen(self, key: str) -> None:
+            del key
+
+        def execute(self, *, raise_on_error: bool) -> list[object]:
+            assert raise_on_error is False
+            raise TimeoutError("queue diagnostics timed out")
+
+    class FailingClient:
+        def pipeline(self, *, transaction: bool) -> FailingPipeline:
+            assert transaction is False
+            return FailingPipeline()
+
+        def close(self) -> None:
+            closed.append(True)
+
+    monkeypatch.setattr(
+        "app.services.system.Redis.from_url",
+        lambda *args, **kwargs: FailingClient(),
+    )
+
+    assert redis_queue_diagnostics("redis://queue.example/0") == (False, None)
+    assert closed == [True]
 
 
 def test_readiness_accepts_a_current_database_worker_when_redis_is_unavailable(
@@ -558,6 +632,41 @@ def test_system_status_is_administrator_only_and_tenant_scoped(
     status = response.json()
     assert status["stale_channels"] == 0
     assert status["failed_jobs"] == 0
+
+
+def test_system_status_collects_redis_evidence_once(
+    harness: AppHarness,
+    monkeypatch,
+) -> None:
+    with harness.session() as session:
+        organization = create_organization(session, slug="single-redis-diagnostic")
+        create_user(
+            session,
+            organization,
+            email="single-redis-diagnostic@example.test",
+            role=Role.ADMINISTRATOR,
+        )
+        session.commit()
+
+    calls: list[str] = []
+
+    def fake_diagnostics(redis_url: str) -> tuple[bool | None, int | None]:
+        calls.append(redis_url)
+        return True, 4
+
+    harness.settings.redis_url = "redis://queue.example/0"
+    monkeypatch.setattr(
+        "app.services.system.redis_queue_diagnostics",
+        fake_diagnostics,
+    )
+    login(harness.client, "single-redis-diagnostic@example.test")
+
+    response = harness.client.get("/api/system/status")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["queue_depth"] == 4
+    assert response.json()["redis"]["status"] == "healthy"
+    assert calls == ["redis://queue.example/0"]
 
 
 def test_vendor_quota_and_costs_are_platform_administrator_only(

@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import TodayPage from "@/app/page";
 import {
   groupObservationCycleTimes,
@@ -172,6 +172,11 @@ describe("Today Intelligence workspace", () => {
     apiGetMock.mockReset();
   });
 
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
   it("renders real metrics, chart data, evidence, and factual exceptions", async () => {
     const dashboard = dashboardFixture();
     apiGetMock.mockResolvedValue({ ok: true, data: dashboard, status: 200 });
@@ -259,6 +264,67 @@ describe("Today Intelligence workspace", () => {
     expect(anchors[1]).toBeLessThan(second + 4_100);
     expect(anchors[2]).toBeGreaterThanOrEqual(third);
     expect(anchors[2]).toBeLessThanOrEqual(third + 26);
+  });
+
+  it("loads channel identity once across scope remounts", async () => {
+    const dashboard = dashboardFixture();
+    dashboard.scope.channel_id = "channel-1";
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const view = render(<TodayIntelligence dashboard={dashboard} />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/channels?limit=200");
+
+    view.rerender(
+      <TodayIntelligence
+        dashboard={{ ...dashboard, generated_at: "2026-08-13T12:05:00Z" }}
+      />
+    );
+    await Promise.resolve();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("handles intentional comparison cancellation without reporting a request failure", async () => {
+    const dashboard = dashboardFixture();
+    const comparisonSignals: AbortSignal[] = [];
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const fetchMock = vi.fn((input: string | URL | Request, init?: RequestInit) => {
+      if (String(input).includes("/channels?")) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ items: [] }), {
+            status: 200,
+            headers: { "content-type": "application/json" }
+          })
+        );
+      }
+      const signal = init?.signal;
+      if (!(signal instanceof AbortSignal)) {
+        return Promise.reject(new Error("Comparison request did not receive an abort signal"));
+      }
+      comparisonSignals.push(signal);
+      return new Promise<Response>((_resolve, reject) => {
+        signal.addEventListener(
+          "abort",
+          () => reject(signal.reason ?? new DOMException("Aborted", "AbortError")),
+          { once: true }
+        );
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const view = render(<TodayIntelligence dashboard={dashboard} />);
+    await waitFor(() => expect(comparisonSignals).toHaveLength(2));
+    view.unmount();
+    await waitFor(() => expect(comparisonSignals.every((signal) => signal.aborted)).toBe(true));
+
+    expect(consoleError).not.toHaveBeenCalled();
   });
 
   it("shows unavailable and empty chart states without inventing movement", () => {

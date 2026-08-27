@@ -3,7 +3,7 @@
 import { Activity, ArrowRight, Database, ExternalLink, Settings2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState, type ChangeEvent } from "react";
+import { useMemo, useState, type ChangeEvent } from "react";
 import { formatCompactNumber, formatNumber } from "@/lib/format";
 import {
   buildUploadShare,
@@ -152,7 +152,12 @@ function UploadShareDonut({
       ) : (
         <>
           <div className="cb-donut-wrap">
-            <svg viewBox="0 0 128 128" role="img" aria-label={`Share of ${formatNumber(share.totalObservedUploads)} observed uploads`}>
+            <svg
+              key={`${windowLabel}-${expectedChannelIds.join("-")}-${share.totalObservedUploads}`}
+              viewBox="0 0 128 128"
+              role="img"
+              aria-label={`Share of ${formatNumber(share.totalObservedUploads)} observed uploads`}
+            >
               <circle className="cb-donut-track" cx="64" cy="64" r="46" pathLength="100" />
               {arcs.map(({ entry, index, start }) => {
                 if (entry.percentage <= 0) return null;
@@ -231,9 +236,16 @@ function ActivityMap({
   const end = first ? Date.parse(first.scope.window.end) : 1;
   const timezone = first?.scope.window.timezone ?? "Asia/Karachi";
   const span = Math.max(1, end - start);
-  const scoped = videos.filter((video) => video.published_at && entries.some((entry) => String(entry.channel.id) === String(video.channel_id)));
+  const channelIds = useMemo(() => new Set(entries.map((entry) => String(entry.channel.id))), [entries]);
+  const scoped = useMemo(
+    () => videos.filter((video) => video.published_at && channelIds.has(String(video.channel_id))),
+    [channelIds, videos]
+  );
   const [inspectedId, setInspectedId] = useState<string | null>(() => String(scoped[0]?.id ?? ""));
-  const inspected = scoped.find((video) => String(video.id) === inspectedId) ?? scoped[0] ?? null;
+  const inspected = useMemo(
+    () => scoped.find((video) => String(video.id) === inspectedId) ?? scoped[0] ?? null,
+    [inspectedId, scoped]
+  );
   const width = 1040;
   const left = 132;
   const right = 24;
@@ -241,6 +253,45 @@ function ActivityMap({
   const rowHeight = 58;
   const height = top + Math.max(1, entries.length) * rowHeight + 30;
   const longWindow = first?.scope.window.key === "7d";
+  const positions = useMemo(() => entries.flatMap((entry, rowIndex) => {
+    const y = top + rowIndex * rowHeight + rowHeight / 2;
+    return scoped
+      .filter((video) => String(video.channel_id) === String(entry.channel.id))
+      .map((video, eventIndex) => {
+        const published = Date.parse(video.published_at ?? "");
+        const ratio = Math.max(0, Math.min(1, (published - start) / span));
+        return {
+          color: SERIES_COLORS[rowIndex % SERIES_COLORS.length],
+          id: String(video.id),
+          video,
+          x: left + ratio * (width - left - right),
+          y: y + ((eventIndex % 5) - 2) * 4
+        };
+      });
+  }), [entries, scoped, span, start]);
+  const selectedPosition = useMemo(
+    () => positions.find((position) => position.id === String(inspected?.id ?? "")) ?? null,
+    [inspected?.id, positions]
+  );
+  const eventNodes = useMemo(() => positions.map((position) => (
+    <g
+      key={position.id}
+      className="cb-map-event"
+      data-activity-video-id={position.id}
+      role="button"
+      tabIndex={0}
+      aria-label={`${position.video.channel_name}, ${position.video.title}, published ${clock(position.video.published_at, timezone)}, ${position.video.views ?? "unavailable"} views`}
+    >
+      <circle cx={position.x} cy={position.y} r="3.5" fill={position.color} />
+    </g>
+  )), [positions, timezone]);
+
+  function selectEvent(target: EventTarget | null) {
+    if (!(target instanceof Element)) return;
+    const event = target.closest<SVGGElement>("[data-activity-video-id]");
+    const id = event?.dataset.activityVideoId;
+    if (id) setInspectedId(id);
+  }
 
   return (
     <section className="cb-activity-map" aria-labelledby="cb-activity-map-title" data-motion-reveal="visualization">
@@ -254,7 +305,19 @@ function ActivityMap({
       </header>
       <div className="cb-map-stage">
         <div className="cb-map-scroll">
-          <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Observed uploads by channel and publication time">
+          <svg
+            viewBox={`0 0 ${width} ${height}`}
+            role="img"
+            aria-label="Observed uploads by channel and publication time"
+            onPointerOver={(event) => selectEvent(event.target)}
+            onFocus={(event) => selectEvent(event.target)}
+            onClick={(event) => selectEvent(event.target)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" && event.key !== " ") return;
+              event.preventDefault();
+              selectEvent(event.target);
+            }}
+          >
             {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
               const x = left + ratio * (width - left - right);
               return (
@@ -266,35 +329,29 @@ function ActivityMap({
             })}
             {entries.map((entry, rowIndex) => {
               const y = top + rowIndex * rowHeight + rowHeight / 2;
-              const channelVideos = scoped.filter((video) => String(video.channel_id) === String(entry.channel.id));
               return (
                 <g key={String(entry.channel.id)} className="cb-map-lane">
                   <rect x="0" y={top + rowIndex * rowHeight} width={width} height={rowHeight} />
                   <text x="8" y={y + 4}>{entry.channel.name}</text>
-                  {channelVideos.map((video, eventIndex) => {
-                    const published = Date.parse(video.published_at ?? "");
-                    const ratio = Math.max(0, Math.min(1, (published - start) / span));
-                    const x = left + ratio * (width - left - right);
-                    const jitter = ((eventIndex % 5) - 2) * 4;
-                    return (
-                      <g
-                        key={String(video.id)}
-                        className="cb-map-event"
-                        data-motion-index={(rowIndex + eventIndex) % 6}
-                        role="button"
-                        tabIndex={0}
-                        aria-label={`${video.channel_name}, ${video.title}, published ${clock(video.published_at, timezone)}, ${video.views ?? "unavailable"} views`}
-                        onMouseEnter={() => setInspectedId(String(video.id))}
-                        onFocus={() => setInspectedId(String(video.id))}
-                        onClick={() => setInspectedId(String(video.id))}
-                      >
-                        <circle cx={x} cy={y + jitter} r={String(video.id) === String(inspected?.id) ? 5.5 : 3.5} fill={SERIES_COLORS[rowIndex % SERIES_COLORS.length]} />
-                      </g>
-                    );
-                  })}
                 </g>
               );
             })}
+            <g
+              key={`events-${start}-${end}-${scoped.length}`}
+              className="cb-map-events-layer"
+            >
+              {eventNodes}
+            </g>
+            {selectedPosition ? (
+              <circle
+                className="cb-map-selection"
+                cx={selectedPosition.x}
+                cy={selectedPosition.y}
+                r="5.5"
+                fill={selectedPosition.color}
+                aria-hidden="true"
+              />
+            ) : null}
           </svg>
         </div>
         <aside className="cb-event-inspector" aria-live="polite">

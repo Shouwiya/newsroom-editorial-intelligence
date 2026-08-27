@@ -172,36 +172,39 @@ function useChannelLogos() {
 
   useEffect(() => {
     const controller = new AbortController();
+    let disposed = false;
     const base = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").replace(/\/+$/, "");
 
-    void Promise.allSettled([
-      fetch(`${base}/channels?kind=owned&limit=100`, { credentials: "include", signal: controller.signal }),
-      fetch(`${base}/channels?kind=competitor&limit=100`, { credentials: "include", signal: controller.signal })
-    ])
-      .then(async (responses) => {
-        const payloads = await Promise.all(
-          responses.map(async (result) => {
-            if (result.status !== "fulfilled" || !result.value.ok) return null;
-            return result.value.json() as Promise<unknown>;
-          })
-        );
-        return payloads.flatMap(channelRecords);
-      })
-      .then((channels) => {
-        if (!channels.length) return;
+    async function loadLogos() {
+      try {
+        const response = await fetch(`${base}/channels?limit=200`, {
+          credentials: "include",
+          signal: controller.signal
+        });
+        if (!response.ok) {
+          throw new Error(`Channel logo request failed: ${response.status}`);
+        }
+        const channels = channelRecords(await response.json() as unknown);
+        if (disposed || !channels.length) return;
         const next: Record<string, string> = {};
         channels.forEach((channel) => {
           next[channel.id] = channel.thumbnailUrl;
           next[channelLogoKey(channel.name)] = channel.thumbnailUrl;
         });
         setLogos(next);
-      })
-      .catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === "AbortError") return;
-        // Channel art is visual enrichment only; text identity remains the fallback.
-      });
+      } catch (error) {
+        if (disposed || controller.signal.aborted || isAbortError(error)) return;
+        // Channel art is optional, but an unexpected provider/API failure must remain visible.
+        console.error("Unable to load channel logos", error);
+      }
+    }
 
-    return () => controller.abort();
+    void loadLogos();
+
+    return () => {
+      disposed = true;
+      controller.abort();
+    };
   }, []);
 
   return logos;
@@ -384,32 +387,40 @@ function useComparisonSeries(dashboard: TodayDashboardV2) {
     let disposed = false;
     const base = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").replace(/\/+$/, "");
 
-    void Promise.allSettled(
+    void Promise.all(
       initialIds.map(async (channelId) => {
-        const params = new URLSearchParams({
-          window: dashboard.scope.window.key,
-          channel_id: channelId,
-          freshness: dashboard.scope.freshness
-        });
-        const response = await fetch(`${base}/dashboard/today-v2?${params.toString()}`, {
-          credentials: "include",
-          signal: controller.signal
-        });
-        if (!response.ok) throw new Error(`Today comparison series failed: ${response.status}`);
-        const data = (await response.json()) as TodayDashboardV2;
-        return [channelId, data] as const;
+        try {
+          const params = new URLSearchParams({
+            window: dashboard.scope.window.key,
+            channel_id: channelId,
+            freshness: dashboard.scope.freshness
+          });
+          const response = await fetch(`${base}/dashboard/today-v2?${params.toString()}`, {
+            credentials: "include",
+            signal: controller.signal
+          });
+          if (!response.ok) {
+            throw new Error(`Today comparison series failed: ${response.status}`);
+          }
+          const data = (await response.json()) as TodayDashboardV2;
+          return { status: "fulfilled" as const, channelId, data };
+        } catch (error) {
+          if (controller.signal.aborted || isAbortError(error)) {
+            return { status: "aborted" as const, channelId };
+          }
+          return { status: "rejected" as const, channelId, error };
+        }
       })
     ).then((results) => {
       if (disposed) return;
       const entries: Array<readonly [string, TodayDashboardV2]> = [];
       const failures: string[] = [];
 
-      results.forEach((result, index) => {
+      results.forEach((result) => {
         if (result.status === "fulfilled") {
-          entries.push(result.value);
-        } else if (!isAbortError(result.reason)) {
-          const channelId = initialIds[index];
-          if (channelId) failures.push(channelId);
+          entries.push([result.channelId, result.data] as const);
+        } else if (result.status === "rejected") {
+          failures.push(result.channelId);
         }
       });
 
@@ -417,11 +428,14 @@ function useComparisonSeries(dashboard: TodayDashboardV2) {
         setSeriesData((current) => ({ ...current, ...Object.fromEntries(entries) }));
       }
       setFailedIds(failures);
+    }).catch((error: unknown) => {
+      if (disposed || controller.signal.aborted || isAbortError(error)) return;
+      console.error("Unable to update Today comparison series", error);
     });
 
     return () => {
       disposed = true;
-      controller.abort(new DOMException("Comparison scope changed", "AbortError"));
+      controller.abort();
     };
   }, [dashboard.scope.channel_id, dashboard.scope.freshness, dashboard.scope.window.key, initialIds, signature]);
 
@@ -775,6 +789,8 @@ function TodayPrimaryChart({
               <rect
                 key={bucket.id}
                 className="nei-upload-bar"
+                data-motion-index={index % 8}
+                data-motion-variant={index % 5}
                 x={center - barWidth / 2}
                 y={top}
                 width={barWidth}
@@ -1076,17 +1092,29 @@ function TodayEvidenceTable({
 }
 
 export function TodayIntelligence({ dashboard }: { dashboard: TodayDashboardV2 }) {
-  return <TodayIntelligenceScope key={dashboardScopeKey(dashboard)} dashboard={dashboard} />;
+  const channelLogos = useChannelLogos();
+  return (
+    <TodayIntelligenceScope
+      key={dashboardScopeKey(dashboard)}
+      dashboard={dashboard}
+      channelLogos={channelLogos}
+    />
+  );
 }
 
-function TodayIntelligenceScope({ dashboard }: { dashboard: TodayDashboardV2 }) {
+function TodayIntelligenceScope({
+  dashboard,
+  channelLogos
+}: {
+  dashboard: TodayDashboardV2;
+  channelLogos: Record<string, string>;
+}) {
   const [mode, setMode] = useState<ChartMode>("movement");
   const [selectedBucketId, setSelectedBucketId] = useState<string | null>(null);
   const [evidenceQuery, setEvidenceQuery] = useState("");
   const [density, setDensity] = useState<EvidenceDensity>("comfortable");
   const [moreOpen, setMoreOpen] = useState(false);
   const comparison = useComparisonSeries(dashboard);
-  const channelLogos = useChannelLogos();
 
   useEffect(() => {
     const root = document.getElementById("nei-newsroom-canvas");
@@ -1155,7 +1183,7 @@ function TodayIntelligenceScope({ dashboard }: { dashboard: TodayDashboardV2 }) 
         </div>
 
         <div className="nei-primary-layout">
-          <div className="nei-chart-region" key={mode} data-motion-update="chart">
+          <div className="nei-chart-region" data-motion-update="chart">
             <div className="nei-chart-head">
               <div className="nei-chart-title"><b>{mode === "movement" ? "Views added between stored observations" : "Raw public uploads by publication interval"}</b><span>{mode === "movement" ? `${comparison.definitions.filter((item) => comparison.activeIds.includes(item.id)).map((item) => item.name).join(", ") || "Selected entity"} · simple differences from stored public counts · no ranking` : "Selected scope · complete stored upload count by publication interval"}</span></div>
               <div className="nei-chart-tools">

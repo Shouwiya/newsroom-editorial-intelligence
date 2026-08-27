@@ -56,4 +56,28 @@ describe("authentication proxy", () => {
 
     expect(response.status).toBe(421);
   });
+
+  it("allows development inline styles without combining unsafe-inline with a style nonce", () => {
+    vi.stubEnv("NODE_ENV", "development");
+    const request = new NextRequest("https://newsroom.example.test/login");
+
+    const response = proxy(request);
+    const policy = response.headers.get("content-security-policy") ?? "";
+
+    expect(policy).toContain("style-src 'self' 'unsafe-inline'");
+    expect(policy).not.toMatch(/style-src[^;]*nonce-/);
+    expect(policy).toMatch(/script-src[^;]*nonce-/);
+  });
+
+  it("keeps nonce-protected styles and scripts outside development", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const request = new NextRequest("https://newsroom.example.test/login");
+
+    const response = proxy(request);
+    const policy = response.headers.get("content-security-policy") ?? "";
+
+    expect(policy).toMatch(/style-src 'self' 'nonce-[^']+'/);
+    expect(policy).toMatch(/script-src 'self' 'nonce-[^']+'/);
+    expect(policy).not.toMatch(/style-src[^;]*unsafe-inline/);
+  });
 });

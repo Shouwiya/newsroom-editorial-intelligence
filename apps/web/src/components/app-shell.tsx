@@ -441,33 +441,35 @@ export function AppShell({
             role={mobileNavigation && open ? "dialog" : undefined}
             inert={mobileNavigation && !open}
           >
-            {navigation.map((group) => {
-              const visibleItems = group.items.filter(
-                (item) => !item.roles || (role ? item.roles.includes(role as UserRole) : false)
-              );
-              if (!visibleItems.length) return null;
-              return (
-                <div className="nei-nav-group" key={group.label}>
-                  <div className="nei-nav-label">{group.label}</div>
-                  {visibleItems.map((item) => {
-                    const Icon = item.icon;
-                    const current = isCurrent(pathname, item);
-                    return (
-                      <Link
-                        className={`nei-nav-item${current ? " is-active" : ""}`}
-                        href={item.href}
-                        aria-current={current ? "page" : undefined}
-                        key={item.href}
-                        onClick={closeNavigation}
-                      >
-                        <Icon aria-hidden="true" />
-                        <span>{item.label}</span>
-                      </Link>
-                    );
-                  })}
-                </div>
-              );
-            })}
+            <div className="nei-sidebar-scroll">
+              {navigation.map((group) => {
+                const visibleItems = group.items.filter(
+                  (item) => !item.roles || (role ? item.roles.includes(role as UserRole) : false)
+                );
+                if (!visibleItems.length) return null;
+                return (
+                  <div className="nei-nav-group" key={group.label}>
+                    <div className="nei-nav-label">{group.label}</div>
+                    {visibleItems.map((item) => {
+                      const Icon = item.icon;
+                      const current = isCurrent(pathname, item);
+                      return (
+                        <Link
+                          className={`nei-nav-item${current ? " is-active" : ""}`}
+                          href={item.href}
+                          aria-current={current ? "page" : undefined}
+                          key={item.href}
+                          onClick={closeNavigation}
+                        >
+                          <Icon aria-hidden="true" />
+                          <span>{item.label}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
 
             <div className="nei-sidebar-foot">
               <div className="nei-service-state"><ShellYouTubeMark /><span>YouTube public data</span></div>
@@ -476,11 +478,11 @@ export function AppShell({
           </aside>
 
           <main className="nei-main" id="main-content">
-            <MotionController routeKey={pathname} />
             <div className={pathname === "/" ? undefined : "page-content"}>{children}</div>
             {pathnameHasYouTubeApiPresence(pathname) ? (
               <div className="nei-youtube-attribution"><YouTubeAttribution /></div>
             ) : null}
+            <MotionController routeKey={pathname} />
           </main>
         </div>
       </div>

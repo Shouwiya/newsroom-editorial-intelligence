@@ -44,8 +44,45 @@ afterEach(() => {
 });
 
 describe("MotionController", () => {
-  it("reveals each observed region once and assigns bounded stagger indices", async () => {
+  it("keeps initially visible regions in a bounded motion state", () => {
+    vi.useFakeTimers();
     setReducedMotion(false);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      bottom: 100,
+      height: 100,
+      left: 0,
+      right: 100,
+      top: 0,
+      width: 100,
+      x: 0,
+      y: 0,
+      toJSON: () => ({})
+    });
+
+    fixture();
+    const header = screen.getByText("Motion header");
+
+    act(() => vi.advanceTimersByTime(120));
+    expect(document.getElementById("main-content")).toHaveAttribute("data-motion-ready", "true");
+    expect(header).toHaveAttribute("data-motion-state", "visible");
+
+    act(() => vi.advanceTimersByTime(840));
+    expect(header).not.toHaveAttribute("data-motion-state");
+  });
+
+  it("reveals each offscreen region once without mutating stagger children", async () => {
+    setReducedMotion(false);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      bottom: 2100,
+      height: 100,
+      left: 0,
+      right: 100,
+      top: 2000,
+      width: 100,
+      x: 0,
+      y: 2000,
+      toJSON: () => ({})
+    });
     let callback: IntersectionObserverCallback | undefined;
     const observe = vi.fn();
     const unobserve = vi.fn();
@@ -69,8 +106,8 @@ describe("MotionController", () => {
     const header = screen.getByText("Motion header");
     await vi.waitFor(() => expect(header).toHaveAttribute("data-motion-state", "pending"));
     expect(observe).toHaveBeenCalledWith(header);
-    expect(screen.getByText("First metric")).toHaveAttribute("data-motion-index", "0");
-    expect(screen.getByText("Second metric")).toHaveAttribute("data-motion-index", "1");
+    expect(screen.getByText("First metric")).not.toHaveAttribute("data-motion-index");
+    expect(screen.getByText("Second metric")).not.toHaveAttribute("data-motion-index");
 
     act(() => {
       callback?.(
@@ -94,14 +131,25 @@ describe("MotionController", () => {
     fixture();
 
     await vi.waitFor(() => expect(document.getElementById("main-content")).toHaveAttribute("data-motion-ready", "reduced"));
-    await vi.waitFor(() => expect(screen.getByText("Motion header")).toHaveAttribute("data-motion-state", "visible"));
-    expect(screen.getByText("First metric").closest("section")).toHaveAttribute("data-motion-state", "visible");
+    expect(screen.getByText("Motion header")).not.toHaveAttribute("data-motion-state");
+    expect(screen.getByText("First metric").closest("section")).not.toHaveAttribute("data-motion-state");
     expect(observer).not.toHaveBeenCalled();
   });
 
   it("cannot leave content permanently hidden when an observer never reports", () => {
     vi.useFakeTimers();
     setReducedMotion(false);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      bottom: 2100,
+      height: 100,
+      left: 0,
+      right: 100,
+      top: 2000,
+      width: 100,
+      x: 0,
+      y: 2000,
+      toJSON: () => ({})
+    });
 
     class SilentObserver {
       observe() {}
@@ -116,7 +164,7 @@ describe("MotionController", () => {
 
     fixture();
     const header = screen.getByText("Motion header");
-    act(() => vi.advanceTimersByTime(96));
+    act(() => vi.advanceTimersByTime(120));
     expect(header).toHaveAttribute("data-motion-state", "pending");
 
     act(() => vi.advanceTimersByTime(1400));
@@ -124,8 +172,8 @@ describe("MotionController", () => {
     expect(header).toHaveAttribute("data-motion-state", "visible");
   });
 
-  it("registers streamed route content that arrives after the shell effect", () => {
-    setReducedMotion(true);
+  it("leaves streamed route content visible without a broad mutation observer", async () => {
+    setReducedMotion(false);
     render(
       <main id="main-content">
         <MotionController routeKey="/streamed" />
@@ -137,6 +185,8 @@ describe("MotionController", () => {
     streamed.dataset.motionReveal = "section";
     screen.getByTestId("stream-target").appendChild(streamed);
 
-    return vi.waitFor(() => expect(streamed).toHaveAttribute("data-motion-state", "visible"));
+    await vi.waitFor(() => expect(document.getElementById("main-content")).toHaveAttribute("data-motion-ready", "true"));
+    expect(streamed).not.toHaveAttribute("data-motion-state", "pending");
+    await vi.waitFor(() => expect(streamed).not.toHaveAttribute("data-motion-state"));
   });
 });

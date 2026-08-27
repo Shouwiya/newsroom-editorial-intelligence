@@ -26,7 +26,9 @@ function contentSecurityPolicy(nonce: string): string {
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${development ? " 'unsafe-eval'" : ""}`,
-    `style-src 'self' 'nonce-${nonce}'${development ? " 'unsafe-inline'" : ""}`,
+    development
+      ? "style-src 'self' 'unsafe-inline'"
+      : `style-src 'self' 'nonce-${nonce}'`,
     "img-src 'self' blob: data: https://developers.google.com https://i.ytimg.com https://yt3.ggpht.com https://yt3.googleusercontent.com https://*.ggpht.com",
     "font-src 'self' data:",
     `connect-src 'self'${apiOrigin ? ` ${apiOrigin}` : ""}${development ? " http://127.0.0.1:8000 http://localhost:8000 ws://127.0.0.1:* ws://localhost:*" : ""}`,

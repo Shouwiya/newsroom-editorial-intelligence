@@ -9,13 +9,24 @@ const REVEAL_SELECTOR = [
   "[data-motion-reveal]"
 ].join(",");
 
-const STAGGER_SELECTOR = "[data-motion-stagger]";
 const FALLBACK_MS = 1400;
-const HYDRATION_SETTLE_MS = 32;
-const ACTIVATION_DELAY_MS = 64;
+const ACTIVATION_DELAY_MS = 72;
+// Keep the bounded motion state alive long enough for the final 8-item stagger
+// (420ms + 7 * 48ms) to finish before returning the page to static steady state.
+const STEADY_STATE_MS = 840;
 
-function reveal(element: HTMLElement) {
+function isInitiallyVisible(element: HTMLElement): boolean {
+  const bounds = element.getBoundingClientRect();
+  return bounds.bottom >= 0 && bounds.top <= window.innerHeight * 0.94;
+}
+
+function reveal(element: HTMLElement, cleanupTimers: Set<number>) {
   element.dataset.motionState = "visible";
+  const timer = window.setTimeout(() => {
+    delete element.dataset.motionState;
+    cleanupTimers.delete(timer);
+  }, STEADY_STATE_MS);
+  cleanupTimers.add(timer);
 }
 
 export function MotionController({ routeKey }: { routeKey: string }) {
@@ -25,64 +36,59 @@ export function MotionController({ routeKey }: { routeKey: string }) {
     const root: HTMLElement = motionRoot;
 
     const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    const registered = new Set<HTMLElement>();
     let intersectionObserver: IntersectionObserver | null = null;
-    let streamObserver: MutationObserver | null = null;
-    let registrationTimer: number | null = null;
     let activationTimer: number | null = null;
+    let activationFrame: number | null = null;
+    let settleFrame: number | null = null;
     let fallbackTimer: number | null = null;
-
-    function registerTargets() {
-      root.querySelectorAll<HTMLElement>(STAGGER_SELECTOR).forEach((group) => {
-        Array.from(group.children).slice(0, 8).forEach((child, index) => {
-          if (child instanceof HTMLElement) child.dataset.motionIndex = String(index);
-        });
-      });
-
-      root.querySelectorAll<HTMLElement>(REVEAL_SELECTOR).forEach((target) => {
-        if (registered.has(target)) return;
-        registered.add(target);
-        target.dataset.motionState = reducedMotion ? "visible" : "pending";
-        intersectionObserver?.observe(target);
-      });
-    }
-
-    function scheduleRegistration() {
-      if (registrationTimer !== null) return;
-      registrationTimer = window.setTimeout(() => {
-        registrationTimer = null;
-        registerTargets();
-      }, HYDRATION_SETTLE_MS);
-    }
+    const cleanupTimers = new Set<number>();
 
     function activate() {
-      root.dataset.motionReady = reducedMotion ? "reduced" : "true";
-      if (!reducedMotion && typeof window.IntersectionObserver === "function") {
-        intersectionObserver = new IntersectionObserver(
-          (entries) => {
-            entries.forEach((entry) => {
-              if (!entry.isIntersecting) return;
-              const target = entry.target as HTMLElement;
-              reveal(target);
-              intersectionObserver?.unobserve(target);
-            });
-          },
-          { rootMargin: "0px 0px -12%", threshold: 0.06 }
-        );
+      if (reducedMotion) {
+        root.dataset.motionReady = "reduced";
+        return;
       }
 
-      streamObserver = new MutationObserver(scheduleRegistration);
-      streamObserver.observe(root, { childList: true, subtree: true });
-      scheduleRegistration();
+      const targets = Array.from(root.querySelectorAll<HTMLElement>(REVEAL_SELECTOR));
+      if (typeof window.IntersectionObserver === "function") {
+        intersectionObserver = new IntersectionObserver((entries) => {
+          entries.forEach((entry) => {
+            if (!entry.isIntersecting) return;
+            const target = entry.target as HTMLElement;
+            intersectionObserver?.unobserve(target);
+            reveal(target, cleanupTimers);
+          });
+        }, { rootMargin: "0px 0px -12%", threshold: 0.06 });
+      }
+
+      targets.forEach((target) => {
+        if (isInitiallyVisible(target) || !intersectionObserver) {
+          target.dataset.motionState = "visible";
+          return;
+        }
+        target.dataset.motionState = "pending";
+        intersectionObserver.observe(target);
+      });
+      root.dataset.motionReady = "true";
+      targets
+        .filter((target) => target.dataset.motionState === "visible")
+        .forEach((target) => reveal(target, cleanupTimers));
+
       fallbackTimer = window.setTimeout(() => {
-        registerTargets();
-        if (!reducedMotion) registered.forEach(reveal);
-        streamObserver?.disconnect();
+        root.querySelectorAll<HTMLElement>('[data-motion-state="pending"]').forEach((target) => {
+          intersectionObserver?.unobserve(target);
+          reveal(target, cleanupTimers);
+        });
+        intersectionObserver?.disconnect();
       }, FALLBACK_MS);
     }
 
     function scheduleActivation() {
-      activationTimer = window.setTimeout(activate, ACTIVATION_DELAY_MS);
+      activationTimer = window.setTimeout(() => {
+        activationFrame = window.requestAnimationFrame(() => {
+          settleFrame = window.requestAnimationFrame(activate);
+        });
+      }, ACTIVATION_DELAY_MS);
     }
 
     if (document.readyState === "complete") {
@@ -94,9 +100,10 @@ export function MotionController({ routeKey }: { routeKey: string }) {
     return () => {
       window.removeEventListener("load", scheduleActivation);
       if (activationTimer !== null) window.clearTimeout(activationTimer);
+      if (activationFrame !== null) window.cancelAnimationFrame(activationFrame);
+      if (settleFrame !== null) window.cancelAnimationFrame(settleFrame);
       if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
-      if (registrationTimer !== null) window.clearTimeout(registrationTimer);
-      streamObserver?.disconnect();
+      cleanupTimers.forEach((timer) => window.clearTimeout(timer));
       intersectionObserver?.disconnect();
       delete root.dataset.motionReady;
     };
