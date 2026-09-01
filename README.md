@@ -72,6 +72,20 @@ shutdown command.
 
 Prerequisites: Node.js 20.9+, npm 10+, and Python 3.11.
 
+### Windows one-click launch
+
+After completing the one-time dependency setup below and configuring the root
+`.env`, double-click **`Launch Newsroom.cmd`** in the repository root. It starts
+the API, local worker/scheduler, and Next.js in hidden background processes,
+waits for both web services, and opens <http://127.0.0.1:3000> automatically.
+Launching it again reuses the running application instead of creating duplicate
+processes.
+
+Double-click **`Stop Newsroom.cmd`** to stop only the processes recorded by the
+launcher. Runtime output is retained under the ignored `logs/local-launch/`
+directory for troubleshooting. The launcher uses the existing root `.env` and
+does not run migrations, reset data, or print provider credentials.
+
 ```powershell
 Copy-Item .env.example .env
 npm.cmd install

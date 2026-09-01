@@ -478,7 +478,13 @@ export function AppShell({
           </aside>
 
           <main className="nei-main" id="main-content">
-            <div className={pathname === "/" ? undefined : "page-content"}>{children}</div>
+            <div className={
+              pathname === "/"
+                ? undefined
+                : pathname === "/competitors"
+                  ? "page-content page-content--fluid"
+                  : "page-content"
+            }>{children}</div>
             {pathnameHasYouTubeApiPresence(pathname) ? (
               <div className="nei-youtube-attribution"><YouTubeAttribution /></div>
             ) : null}

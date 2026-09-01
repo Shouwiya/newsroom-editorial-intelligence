@@ -43,8 +43,15 @@ type SeriesDefinition = {
 
 type MovementPoint = {
   bucket: TodayChartBucketV2;
+  bucketIndex: number;
+  gapBucketsBefore: number;
   time: number;
   value: number;
+};
+
+type MovementGapRange = {
+  startIndex: number;
+  endIndex: number;
 };
 
 const SERIES_CLASSES = ["gnn", "geo", "ary", "samaa", "dunya"] as const;
@@ -203,7 +210,7 @@ function useChannelLogos() {
 
     return () => {
       disposed = true;
-      controller.abort();
+      abortEffectRequest(controller, "Channel logo request disposed");
     };
   }, []);
 
@@ -341,6 +348,11 @@ function isAbortError(error: unknown): boolean {
   return typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
 }
 
+function abortEffectRequest(controller: AbortController, message: string): void {
+  if (controller.signal.aborted) return;
+  controller.abort(new DOMException(message, "AbortError"));
+}
+
 function dashboardScopeKey(dashboard: TodayDashboardV2): string {
   return `${dashboard.scope.window.key}:${dashboard.scope.channel_id ?? "all"}:${dashboard.scope.freshness}:${dashboard.generated_at}`;
 }
@@ -370,6 +382,45 @@ export function groupObservationCycleTimes(times: number[], tolerance: number): 
 
   commitCluster();
   return anchors;
+}
+
+export function splitMovementRuns<T extends { bucketIndex: number }>(points: T[]): T[][] {
+  const runs: T[][] = [];
+  for (const point of points) {
+    const current = runs[runs.length - 1];
+    const previous = current?.[current.length - 1];
+    if (!current || !previous || point.bucketIndex - previous.bucketIndex > 1) {
+      runs.push([point]);
+    } else {
+      current.push(point);
+    }
+  }
+  return runs;
+}
+
+function sharedMovementGapRanges(
+  activeSeries: SeriesDefinition[],
+  bucketCount: number
+): MovementGapRange[] {
+  const bucketSets = activeSeries.flatMap((item) => item.dashboard ? [item.dashboard.chart.buckets] : []);
+  if (!bucketSets.length) return [];
+
+  const ranges: MovementGapRange[] = [];
+  let openStart: number | null = null;
+  for (let index = 0; index < bucketCount; index += 1) {
+    const unavailableAcrossScope = bucketSets.every((seriesBuckets) => {
+      const bucket = seriesBuckets[index];
+      return !bucket || bucket.observation_pairs === 0 || bucket.view_movement === null;
+    });
+
+    if (unavailableAcrossScope && openStart === null) openStart = index;
+    if (!unavailableAcrossScope && openStart !== null) {
+      ranges.push({ startIndex: openStart, endIndex: index - 1 });
+      openStart = null;
+    }
+  }
+  if (openStart !== null) ranges.push({ startIndex: openStart, endIndex: bucketCount - 1 });
+  return ranges;
 }
 
 function useComparisonSeries(dashboard: TodayDashboardV2) {
@@ -435,7 +486,7 @@ function useComparisonSeries(dashboard: TodayDashboardV2) {
 
     return () => {
       disposed = true;
-      controller.abort();
+      abortEffectRequest(controller, "Today comparison request disposed");
     };
   }, [dashboard.scope.channel_id, dashboard.scope.freshness, dashboard.scope.window.key, initialIds, signature]);
 
@@ -580,15 +631,26 @@ function TodayPrimaryChart({
 
   for (const item of series) {
     if (!item.dashboard) continue;
-    const points = item.dashboard.chart.buckets.flatMap((bucket) => {
+    let previousComparableIndex: number | null = null;
+    const points = item.dashboard.chart.buckets.flatMap((bucket, bucketIndex) => {
       const time = Date.parse(bucket.start);
       const value = bucket.view_movement;
-      return Number.isFinite(time) && value !== null && Number.isFinite(value)
-        ? [{ bucket, time, value }]
-        : [];
+      if (!Number.isFinite(time) || value === null || !Number.isFinite(value)) return [];
+      const gapBucketsBefore = previousComparableIndex === null
+        ? bucketIndex
+        : Math.max(0, bucketIndex - previousComparableIndex - 1);
+      previousComparableIndex = bucketIndex;
+      return [{ bucket, bucketIndex, gapBucketsBefore, time, value }];
     });
     movementPointsBySeries.set(item.id, points);
   }
+
+  const activeLoadedSeries = series.filter((item) => activeIds.includes(item.id) && item.dashboard);
+  const movementGapRanges = sharedMovementGapRanges(activeLoadedSeries, buckets.length);
+  const gapBucketCount = movementGapRanges.reduce(
+    (total, range) => total + range.endIndex - range.startIndex + 1,
+    0
+  );
 
   const activeMovementPoints = series.flatMap((item) =>
     activeIds.includes(item.id) ? movementPointsBySeries.get(item.id) ?? [] : []
@@ -601,6 +663,10 @@ function TodayPrimaryChart({
   const timeEnd = timeDomain.length ? Math.max(...timeDomain) : timeStart + 1;
   const timeRange = Math.max(1, timeEnd - timeStart);
   const xTime = (time: number) => margin.left + ((time - timeStart) / timeRange) * innerWidth;
+  const movementBucketCenters = buckets.map((bucket, index) => {
+    const time = Date.parse(bucket.start);
+    return Number.isFinite(time) ? xTime(time) : x(index);
+  });
 
   const sortedPrimaryTimes = [...new Set(primaryTimes)].sort((left, right) => left - right);
   const cadenceSamples = sortedPrimaryTimes
@@ -705,7 +771,10 @@ function TodayPrimaryChart({
             .filter((item) => activeIds.includes(item.id) && item.dashboard)
             .map((item) => {
               const point = nearestMovementPoint(item.id, hoverMovementTime);
-              return `${item.name}: ${point === null ? "Unavailable" : `${formatNumber(point.value)} views added`}`;
+              const gapNotice = point?.gapBucketsBefore
+                ? ` · follows ${point.gapBucketsBefore} interval${point.gapBucketsBefore === 1 ? "" : "s"} without comparable observations`
+                : "";
+              return `${item.name}: ${point === null ? "Unavailable" : `${formatNumber(point.value)} views added since the previous stored observation${gapNotice}`}`;
             })
         ].join("\n")
     : hoveredBucket
@@ -749,6 +818,34 @@ function TodayPrimaryChart({
           })}
         </g>
 
+        {mode === "movement" ? movementGapRanges.map((gap, gapIndex) => {
+          const firstCenter = movementBucketCenters[gap.startIndex] ?? margin.left;
+          const lastCenter = movementBucketCenters[gap.endIndex] ?? firstCenter;
+          const previousCenter = movementBucketCenters[gap.startIndex - 1];
+          const nextCenter = movementBucketCenters[gap.endIndex + 1];
+          const left = previousCenter === undefined ? margin.left : (previousCenter + firstCenter) / 2;
+          const right = nextCenter === undefined ? width - margin.right : (lastCenter + nextCenter) / 2;
+          const gapWidth = Math.max(1, right - left);
+          const intervalCount = gap.endIndex - gap.startIndex + 1;
+          return (
+            <g
+              key={`gap-${gap.startIndex}-${gap.endIndex}`}
+              className="nei-chart-gap-band"
+              data-motion-index={gapIndex % 5}
+            >
+              <title>{`${intervalCount} interval${intervalCount === 1 ? "" : "s"} without comparable stored observations`}</title>
+              <rect className="nei-chart-evidence-gap" x={left} y={margin.top} width={gapWidth} height={innerHeight} />
+              <line className="nei-chart-gap-edge" x1={left} x2={left} y1={margin.top} y2={margin.top + innerHeight} />
+              <line className="nei-chart-gap-edge" x1={right} x2={right} y1={margin.top} y2={margin.top + innerHeight} />
+              {gapWidth >= 98 ? (
+                <text className="nei-chart-gap-label" x={left + gapWidth / 2} y={margin.top + 14} textAnchor="middle">
+                  No stored comparison
+                </text>
+              ) : null}
+            </g>
+          );
+        }) : null}
+
         <line className="nei-axis-line" x1={margin.left} x2={width - margin.right} y1={zeroY} y2={zeroY} />
 
         {mode === "movement" ? (
@@ -757,11 +854,25 @@ function TodayPrimaryChart({
               if (!activeIds.includes(item.id) || !item.dashboard) return null;
               const points = movementPointsBySeries.get(item.id) ?? [];
               if (!points.length) return null;
-              const path = points
-                .map((point, index) => `${index === 0 ? "M" : "L"} ${xTime(point.time)} ${y(point.value)}`)
-                .join(" ");
               const key = seriesClass(item.index);
-              return <path key={item.id} className="nei-chart-line" data-series={key} d={path} pathLength={1} />;
+              return splitMovementRuns(points).map((run, runIndex) => {
+                if (run.length < 2) return null;
+                const path = run
+                  .map((point, pointIndex) => `${pointIndex === 0 ? "M" : "L"} ${xTime(point.time)} ${y(point.value)}`)
+                  .join(" ");
+                return (
+                  <g key={`${item.id}-${runIndex}`} className="nei-chart-line-run">
+                    <path className="nei-chart-line" data-series={key} d={path} pathLength={1} />
+                    <path
+                      className="nei-chart-line-bloom"
+                      data-series={key}
+                      d={path}
+                      pathLength={1}
+                      aria-hidden="true"
+                    />
+                  </g>
+                );
+              });
             })}
 
             {series.map((item) => {
@@ -770,13 +881,33 @@ function TodayPrimaryChart({
               return (movementPointsBySeries.get(item.id) ?? []).map((point) => (
                 <circle
                   key={`${item.id}-${point.bucket.id}`}
-                  className="nei-chart-point"
+                  className={`nei-chart-point${point.gapBucketsBefore ? " is-after-gap" : ""}`}
                   data-series={key}
                   cx={xTime(point.time)}
                   cy={y(point.value)}
                   r="2.4"
                 />
               ));
+            })}
+
+            {series.map((item) => {
+              if (!activeIds.includes(item.id) || !item.dashboard) return null;
+              const points = movementPointsBySeries.get(item.id) ?? [];
+              const drawableRuns = splitMovementRuns(points).filter((run) => run.length >= 2);
+              const finalRun = drawableRuns[drawableRuns.length - 1];
+              const endpoint = finalRun?.[finalRun.length - 1];
+              if (!endpoint) return null;
+              return (
+                <circle
+                  key={`end-bloom-${item.id}`}
+                  className="nei-chart-end-bloom"
+                  data-series={seriesClass(item.index)}
+                  cx={xTime(endpoint.time)}
+                  cy={y(endpoint.value)}
+                  r="2.8"
+                  aria-hidden="true"
+                />
+              );
             })}
           </>
         ) : (
@@ -819,7 +950,7 @@ function TodayPrimaryChart({
               return (
                 <circle
                   key={`hover-${item.id}`}
-                  className="nei-chart-point nei-chart-hover-point"
+                  className={`nei-chart-point nei-chart-hover-point${point.gapBucketsBefore ? " is-after-gap" : ""}`}
                   data-series={seriesClass(item.index)}
                   cx={xTime(point.time)}
                   cy={y(point.value)}
@@ -906,16 +1037,26 @@ function TodayPrimaryChart({
 
       {hoveredX !== null && hoverText ? (
         <div
-          className={`nei-hover-tooltip ${hoveredX > width * 0.62 ? "is-left" : "is-right"}`}
+          className={`nei-hover-tooltip ${hoveredX > width * 0.5 ? "is-docked-left" : "is-docked-right"}`}
           role="tooltip"
         >
           {hoverText}
         </div>
       ) : null}
 
-      {selected ? (
-        <div className="nei-chart-selection" aria-live="polite">
-          <span className="sr-only">Selected bucket</span><span>{selected.label}</span><b>{signedMetricValue(mode === "movement" ? selected.view_movement : selected.upload_count)}</b>
+      {(mode === "movement" && gapBucketCount > 0) || selected ? (
+        <div className="nei-chart-foot">
+          {mode === "movement" && gapBucketCount > 0 ? (
+            <div className="nei-chart-gap-callout" role="status">
+              <Activity aria-hidden="true" />
+              <span><b>Stored evidence gap</b>{gapBucketCount} interval{gapBucketCount === 1 ? "" : "s"} {gapBucketCount === 1 ? "has" : "have"} no comparable observation pairs. Lines stop rather than interpolate.</span>
+            </div>
+          ) : null}
+          {selected ? (
+            <div className="nei-chart-selection" aria-live="polite">
+              <span className="sr-only">Selected bucket</span><span>{selected.label}</span><b>{signedMetricValue(mode === "movement" ? selected.view_movement : selected.upload_count)}</b>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

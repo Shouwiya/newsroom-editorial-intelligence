@@ -88,8 +88,8 @@
   --motion-fast: 120ms;
   --motion-standard: 180ms;
   --motion-normal: 240ms;
-  --motion-reveal: 420ms;
-  --motion-stagger: 48ms;
+  --motion-reveal: 520ms;
+  --motion-stagger: 64ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-reveal: cubic-bezier(0.16, 1, 0.3, 1);
 

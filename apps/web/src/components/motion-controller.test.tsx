@@ -66,7 +66,7 @@ describe("MotionController", () => {
     expect(document.getElementById("main-content")).toHaveAttribute("data-motion-ready", "true");
     expect(header).toHaveAttribute("data-motion-state", "visible");
 
-    act(() => vi.advanceTimersByTime(840));
+    act(() => vi.advanceTimersByTime(1200));
     expect(header).not.toHaveAttribute("data-motion-state");
   });
 
@@ -136,20 +136,21 @@ describe("MotionController", () => {
     expect(observer).not.toHaveBeenCalled();
   });
 
-  it("cannot leave content permanently hidden when an observer never reports", () => {
+  it("uses the scroll visibility check when an observer never reports", () => {
     vi.useFakeTimers();
     setReducedMotion(false);
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
-      bottom: 2100,
+    let top = 2000;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({
+      bottom: top + 100,
       height: 100,
       left: 0,
       right: 100,
-      top: 2000,
+      top,
       width: 100,
       x: 0,
-      y: 2000,
+      y: top,
       toJSON: () => ({})
-    });
+    }));
 
     class SilentObserver {
       observe() {}
@@ -168,6 +169,13 @@ describe("MotionController", () => {
     expect(header).toHaveAttribute("data-motion-state", "pending");
 
     act(() => vi.advanceTimersByTime(1400));
+    expect(header).toHaveAttribute("data-motion-state", "pending");
+
+    top = 100;
+    act(() => {
+      window.dispatchEvent(new Event("scroll"));
+      vi.advanceTimersByTime(32);
+    });
 
     expect(header).toHaveAttribute("data-motion-state", "visible");
   });
@@ -181,12 +189,12 @@ describe("MotionController", () => {
       </main>
     );
 
+    await vi.waitFor(() => expect(document.getElementById("main-content")).toHaveAttribute("data-motion-ready", "true"));
     const streamed = document.createElement("section");
     streamed.dataset.motionReveal = "section";
     screen.getByTestId("stream-target").appendChild(streamed);
 
-    await vi.waitFor(() => expect(document.getElementById("main-content")).toHaveAttribute("data-motion-ready", "true"));
     expect(streamed).not.toHaveAttribute("data-motion-state", "pending");
-    await vi.waitFor(() => expect(streamed).not.toHaveAttribute("data-motion-state"));
+    expect(streamed).not.toHaveAttribute("data-motion-state");
   });
 });

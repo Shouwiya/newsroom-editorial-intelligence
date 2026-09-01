@@ -71,6 +71,13 @@ def _cursor_state(cursor: str | None) -> tuple[str | None, str | None, int]:
     return None, None, INITIAL_BACKFILL_PAGES
 
 
+def cursor_boundary_video_id(cursor: str | None) -> str | None:
+    """Return the committed boundary represented by a durable playlist cursor."""
+
+    boundary, _, _ = _cursor_state(cursor)
+    return boundary
+
+
 def parse_duration_seconds(value: str | None) -> int | None:
     if not value:
         return None
@@ -374,6 +381,7 @@ class YouTubeOfficialProvider:
         refresh_channel_statistics: bool = True,
         channel_context: ChannelData | None = None,
         initial_lookback_hours: int | None = None,
+        missing_boundary_published_at: datetime | None = None,
     ) -> CollectionBatch:
         self.endpoint_usage = {}
         self.quota_consumed = 0
@@ -417,12 +425,20 @@ class YouTubeOfficialProvider:
         )
         effective_cursor = None if historical_override else cursor
         boundary_video_id, pending_high_water_id, page_limit = _cursor_state(effective_cursor)
+        boundary_published_at = missing_boundary_published_at
+        if boundary_published_at is not None:
+            boundary_published_at = (
+                boundary_published_at.replace(tzinfo=UTC)
+                if boundary_published_at.tzinfo is None
+                else boundary_published_at.astimezone(UTC)
+            )
         if initial_cutoff is not None:
             page_limit = MAX_BACKLOG_PAGES
         page_token: str | None = None
         playlist_items: list[dict[str, Any]] = []
         first_video_id: str | None = None
         boundary_found = False
+        unavailable_boundary_recovered = False
         more_pages_available = False
         pages_fetched = 0
         cutoff_reached = False
@@ -481,6 +497,29 @@ class YouTubeOfficialProvider:
                 ):
                     boundary_found = True
                     break
+                if boundary_video_id and boundary_published_at is not None and page_items:
+                    page_published_at: list[datetime] = []
+                    for page_item in page_items:
+                        raw_published_at = page_item.get("contentDetails", {}).get(
+                            "videoPublishedAt"
+                        ) or page_item.get("snippet", {}).get("publishedAt")
+                        if not isinstance(raw_published_at, str):
+                            break
+                        try:
+                            page_published_at.append(parse_youtube_datetime(raw_published_at))
+                        except ValueError:
+                            break
+                    if (
+                        len(page_published_at) == len(page_items)
+                        and max(page_published_at) <= boundary_published_at
+                    ):
+                        # A confirmed unavailable/private/deleted cursor video can no
+                        # longer appear in the public uploads playlist. A complete page
+                        # at or before its stored publication time proves that traversal
+                        # crossed the missing boundary without skipping newer uploads.
+                        boundary_found = True
+                        unavailable_boundary_recovered = True
+                        break
                 next_page_token = playlist_payload.get("nextPageToken")
                 more_pages_available = bool(isinstance(next_page_token, str) and next_page_token)
                 if not more_pages_available:
@@ -699,6 +738,11 @@ class YouTubeOfficialProvider:
                         "discovery": {
                             "pages_fetched": pages_fetched,
                             "boundary_found": boundary_found,
+                            "boundary_recovery": (
+                                "confirmed_unavailable_published_at"
+                                if unavailable_boundary_recovered
+                                else None
+                            ),
                             "bounded_page_limit": page_limit,
                             "initial_cutoff": (
                                 initial_cutoff.isoformat() if initial_cutoff is not None else None

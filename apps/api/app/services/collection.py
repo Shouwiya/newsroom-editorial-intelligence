@@ -41,7 +41,7 @@ from app.models import (
 )
 from app.providers.base import ChannelData, CollectionBatch, Provider, VideoData
 from app.providers.manual import ManualImportProvider
-from app.providers.youtube import playlist_page_budget
+from app.providers.youtube import cursor_boundary_video_id, playlist_page_budget
 from app.schemas import ManualImportRow
 from app.services.alert_cooldown import lock_alert_fingerprint
 from app.services.alert_policy import (
@@ -1060,6 +1060,21 @@ async def collect_channel(
             "cursor": channel.collector_cursor,
             "refresh_video_ids": selected_refresh_video_ids,
         }
+        boundary_video_id = cursor_boundary_video_id(channel.collector_cursor)
+        missing_boundary_published_at: datetime | None = None
+        if boundary_video_id is not None:
+            cursor_boundary = session.scalar(
+                select(Video).where(
+                    Video.channel_id == channel.id,
+                    Video.youtube_video_id == boundary_video_id,
+                )
+            )
+            if cursor_boundary is not None and cursor_boundary.availability_status in {
+                AvailabilityStatus.UNAVAILABLE,
+                AvailabilityStatus.DELETED,
+                AvailabilityStatus.PRIVATE,
+            }:
+                missing_boundary_published_at = cursor_boundary.published_at
         collect_parameters = inspect.signature(provider.collect).parameters
         accepts_collection_scope = any(
             parameter.kind == inspect.Parameter.VAR_KEYWORD
@@ -1073,6 +1088,8 @@ async def collect_channel(
             collect_arguments["channel_context"] = channel_context
         if accepts_collection_scope or "initial_lookback_hours" in collect_parameters:
             collect_arguments["initial_lookback_hours"] = initial_lookback_hours
+        if accepts_collection_scope or "missing_boundary_published_at" in collect_parameters:
+            collect_arguments["missing_boundary_published_at"] = missing_boundary_published_at
         batch = await _await_with_lock_renewal(
             provider.collect(**collect_arguments),  # type: ignore[arg-type]
             handle=lock_handle,

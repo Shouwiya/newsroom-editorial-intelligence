@@ -155,6 +155,44 @@ class MissingPublicProvider(StaticPublicProvider):
         )
 
 
+class BoundaryRecoveryProbeProvider:
+    name = "boundary_recovery_probe"
+    provenance = Provenance.YOUTUBE_PUBLIC
+
+    def __init__(self, observed_at: datetime) -> None:
+        self.observed_at = observed_at
+        self.missing_boundary_published_at: datetime | None = None
+
+    async def collect(
+        self,
+        *,
+        youtube_channel_id: str,
+        uploads_playlist_id: str | None,
+        cursor: str | None,
+        refresh_video_ids: list[str] | None = None,
+        discover_uploads: bool = True,
+        refresh_channel_statistics: bool = True,
+        channel_context: ChannelData | None = None,
+        initial_lookback_hours: int | None = None,
+        missing_boundary_published_at: datetime | None = None,
+    ) -> CollectionBatch:
+        del refresh_video_ids, initial_lookback_hours
+        self.missing_boundary_published_at = missing_boundary_published_at
+        assert channel_context is not None
+        return CollectionBatch(
+            provider_name=self.name,
+            provenance=self.provenance,
+            channel=channel_context,
+            videos=[],
+            next_cursor="video:recovered-high-water",
+            collected_at=self.observed_at,
+            uploads_discovered=discover_uploads,
+            channel_statistics_refreshed=refresh_channel_statistics,
+            endpoint_usage={},
+            quota_consumed=0,
+        )
+
+
 def test_collection_is_idempotent_for_job_video_and_snapshot(
     harness: AppHarness,
 ) -> None:
@@ -432,6 +470,55 @@ def test_official_unavailability_requires_two_consecutive_observations(
         assert video.availability_status == AvailabilityStatus.UNAVAILABLE
         assert video.source_audit["consecutive_availability_misses"] == 2
         assert video.source_audit["classification"] == "confirmed_unavailable"
+
+
+def test_collection_supplies_timestamp_only_for_confirmed_unavailable_cursor_boundary(
+    harness: AppHarness,
+) -> None:
+    observed_at = datetime(2026, 7, 29, 12, tzinfo=UTC)
+    boundary_published_at = observed_at - timedelta(days=2)
+    with harness.session() as session:
+        organization = create_organization(session, slug="missing-cursor-boundary")
+        channel = Channel(
+            organization_id=organization.id,
+            youtube_channel_id="UC_MISSING_CURSOR_BOUNDARY",
+            uploads_playlist_id="UU_MISSING_CURSOR_BOUNDARY",
+            name="Missing cursor boundary",
+            collector_cursor="pending:missing-boundary:recovered-high-water:40",
+            provenance=Provenance.YOUTUBE_PUBLIC,
+        )
+        session.add(channel)
+        session.flush()
+        session.add(
+            Video(
+                channel_id=channel.id,
+                youtube_video_id="missing-boundary",
+                title="Confirmed unavailable boundary",
+                published_at=boundary_published_at,
+                metadata_hash="missing-boundary".ljust(64, "0"),
+                source_audit={"classification": "confirmed_unavailable"},
+                availability_status=AvailabilityStatus.UNAVAILABLE,
+                provenance=Provenance.YOUTUBE_PUBLIC,
+            )
+        )
+        session.commit()
+        provider = BoundaryRecoveryProbeProvider(observed_at)
+
+        job = asyncio.run(
+            collect_channel(
+                session,
+                settings=harness.settings,
+                channel=channel,
+                provider=provider,
+                idempotency_key="recover-missing-cursor-boundary",
+                correlation_id="recover-missing-cursor-boundary-correlation",
+            )
+        )
+
+        assert job.status == JobStatus.SUCCEEDED
+        assert provider.missing_boundary_published_at is not None
+        assert provider.missing_boundary_published_at.replace(tzinfo=UTC) == boundary_published_at
+        assert channel.collector_cursor == "video:recovered-high-water"
 
 
 def test_public_refresh_scheduler_uses_video_age_tiers(

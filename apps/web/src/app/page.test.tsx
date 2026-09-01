@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import TodayPage from "@/app/page";
 import {
   groupObservationCycleTimes,
+  splitMovementRuns,
   TodayIntelligence
 } from "@/components/today-intelligence";
 import { apiGet } from "@/lib/api";
@@ -266,6 +267,45 @@ describe("Today Intelligence workspace", () => {
     expect(anchors[2]).toBeLessThanOrEqual(third + 26);
   });
 
+  it("breaks movement lines instead of interpolating across missing observation buckets", () => {
+    const runs = splitMovementRuns([
+      { bucketIndex: 0, value: 10 },
+      { bucketIndex: 1, value: 12 },
+      { bucketIndex: 4, value: 20 },
+      { bucketIndex: 5, value: 22 },
+      { bucketIndex: 9, value: 30 }
+    ]);
+
+    expect(runs.map((run) => run.map((point) => point.bucketIndex))).toEqual([
+      [0, 1],
+      [4, 5],
+      [9]
+    ]);
+  });
+
+  it("labels stored-evidence gaps without claiming the provider was unavailable", () => {
+    const dashboard = dashboardFixture();
+    dashboard.scope.channel_id = "channel-1";
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      })
+    ));
+
+    const { container } = render(<TodayIntelligence dashboard={dashboard} />);
+
+    expect(screen.getByText("Stored evidence gap")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("1 interval has no comparable observation pairs");
+    const gap = container.querySelector(".nei-chart-evidence-gap");
+    const gapNotice = screen.getByRole("status");
+    expect(gap).not.toBeNull();
+    expect(gap?.closest(".nei-chart-gap-band")).toHaveAttribute("data-motion-index", "0");
+    expect(gapNotice.closest(".nei-chart-foot")).not.toBeNull();
+    expect(gapNotice.closest("svg")).toBeNull();
+    expect(screen.queryByText(/API (?:was|is) (?:down|offline|unavailable)/i)).not.toBeInTheDocument();
+  });
+
   it("loads channel identity once across scope remounts", async () => {
     const dashboard = dashboardFixture();
     dashboard.scope.channel_id = "channel-1";
@@ -324,6 +364,14 @@ describe("Today Intelligence workspace", () => {
     view.unmount();
     await waitFor(() => expect(comparisonSignals.every((signal) => signal.aborted)).toBe(true));
 
+    expect(
+      comparisonSignals.every(
+        (signal) =>
+          signal.reason instanceof DOMException &&
+          signal.reason.name === "AbortError" &&
+          signal.reason.message === "Today comparison request disposed"
+      )
+    ).toBe(true);
     expect(consoleError).not.toHaveBeenCalled();
   });
 

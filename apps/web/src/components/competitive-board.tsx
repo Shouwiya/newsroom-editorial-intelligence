@@ -3,7 +3,7 @@
 import { Activity, ArrowRight, Database, ExternalLink, Settings2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useState, type ChangeEvent } from "react";
+import { useId, useMemo, useState, type ChangeEvent, type CSSProperties } from "react";
 import { formatCompactNumber, formatNumber } from "@/lib/format";
 import {
   buildUploadShare,
@@ -20,6 +20,8 @@ const SERIES_COLORS = [
   "var(--color-chart-quaternary)",
   "var(--color-chart-baseline)"
 ];
+
+const DONUT_SLICE_GAP = 0.6;
 
 function signed(value: number | null): string {
   if (value === null) return "Unavailable";
@@ -113,11 +115,13 @@ function Sparkline({ dashboard, label }: { dashboard: TodayDashboardV2; label: s
 function UploadShareDonut({
   entries,
   expectedChannelIds,
+  windowKey,
   windowLabel,
   onFocusChannel
 }: {
   entries: CompetitiveBoardEntry[];
   expectedChannelIds: string[];
+  windowKey: string;
   windowLabel: string;
   onFocusChannel: (channelId: string | null) => void;
 }) {
@@ -154,6 +158,7 @@ function UploadShareDonut({
           <div className="cb-donut-wrap">
             <svg
               key={`${windowLabel}-${expectedChannelIds.join("-")}-${share.totalObservedUploads}`}
+              data-window={windowKey}
               viewBox="0 0 128 128"
               role="img"
               aria-label={`Share of ${formatNumber(share.totalObservedUploads)} observed uploads`}
@@ -161,6 +166,8 @@ function UploadShareDonut({
               <circle className="cb-donut-track" cx="64" cy="64" r="46" pathLength="100" />
               {arcs.map(({ entry, index, start }) => {
                 if (entry.percentage <= 0) return null;
+                const gap = Math.min(DONUT_SLICE_GAP, entry.percentage * 0.2);
+                const visiblePercentage = Math.max(0, entry.percentage - gap);
                 return (
                   <circle
                     key={entry.channelId}
@@ -170,9 +177,11 @@ function UploadShareDonut({
                     r="46"
                     pathLength="100"
                     stroke={SERIES_COLORS[index % SERIES_COLORS.length]}
-                    strokeDasharray={`${entry.percentage} ${100 - entry.percentage}`}
-                    strokeDashoffset={-start}
+                    strokeDasharray={`${visiblePercentage} ${100 - visiblePercentage}`}
+                    strokeDashoffset={-(start + gap / 2)}
+                    strokeLinecap="butt"
                     data-motion-index={index}
+                    style={{ color: SERIES_COLORS[index % SERIES_COLORS.length] }}
                     role="button"
                     tabIndex={0}
                     aria-label={`${entry.channelName}: ${entry.observedUploads} observed uploads, ${percentage(entry.percentage)} of selected-scope uploads`}
@@ -242,6 +251,11 @@ function ActivityMap({
     [channelIds, videos]
   );
   const [inspectedId, setInspectedId] = useState<string | null>(() => String(scoped[0]?.id ?? ""));
+  const [ownedPulseEnabled, setOwnedPulseEnabled] = useState(true);
+  const bloomFilterId = useId().replaceAll(":", "");
+  const ownedBloomFilterId = useId().replaceAll(":", "");
+  const ownedBloomGradientId = useId().replaceAll(":", "");
+  const ownedBloomMaskId = useId().replaceAll(":", "");
   const inspected = useMemo(
     () => scoped.find((video) => String(video.id) === inspectedId) ?? scoped[0] ?? null,
     [inspectedId, scoped]
@@ -273,6 +287,16 @@ function ActivityMap({
     () => positions.find((position) => position.id === String(inspected?.id ?? "")) ?? null,
     [inspected?.id, positions]
   );
+  const ownedEntry = entries.find((entry) => entry.owned) ?? null;
+  const ownedPulseNodes = useMemo(() => {
+    if (!ownedEntry) return [];
+    const ownedId = String(ownedEntry.channel.id);
+    return positions
+      .filter((position) => String(position.video.channel_id) === ownedId)
+      .map((position) => (
+        <circle key={position.id} cx={position.x} cy={position.y} r="3.7" fill={position.color} />
+      ));
+  }, [ownedEntry, positions]);
   const eventNodes = useMemo(() => positions.map((position) => (
     <g
       key={position.id}
@@ -282,9 +306,30 @@ function ActivityMap({
       tabIndex={0}
       aria-label={`${position.video.channel_name}, ${position.video.title}, published ${clock(position.video.published_at, timezone)}, ${position.video.views ?? "unavailable"} views`}
     >
-      <circle cx={position.x} cy={position.y} r="3.5" fill={position.color} />
+      <circle className="cb-map-event-dot" cx={position.x} cy={position.y} r="3.5" fill={position.color} />
     </g>
   )), [positions, timezone]);
+  const bloomNodes = useMemo(() => positions.map((position) => (
+    <circle key={position.id} cx={position.x} cy={position.y} r="3.7" fill={position.color} />
+  )), [positions]);
+  const bloomStdDeviation = first?.scope.window.key === "6h"
+    ? 3.6
+    : first?.scope.window.key === "12h"
+      ? 2.8
+      : first?.scope.window.key === "24h"
+        ? 2.2
+        : first?.scope.window.key === "48h"
+          ? 1.6
+          : 1;
+  const ownedBloomStdDeviation = first?.scope.window.key === "6h"
+    ? 3.1
+    : first?.scope.window.key === "12h"
+      ? 2.7
+      : first?.scope.window.key === "24h"
+        ? 2.2
+        : first?.scope.window.key === "48h"
+          ? 1.85
+          : 1.5;
 
   function selectEvent(target: EventTarget | null) {
     if (!(target instanceof Element)) return;
@@ -301,7 +346,20 @@ function ActivityMap({
           <h2 id="cb-activity-map-title">Upload activity map</h2>
           <p>Every dot is a stored public upload in the loaded selected scope.</p>
         </div>
-        <div className="cb-map-count"><strong>{formatNumber(scoped.length)}</strong><span>events displayed</span></div>
+        <div className="cb-map-actions">
+          {ownedEntry && ownedPulseNodes.length ? (
+            <button
+              type="button"
+              className="cb-owned-motion-toggle"
+              aria-pressed={ownedPulseEnabled}
+              onClick={() => setOwnedPulseEnabled((enabled) => !enabled)}
+            >
+              <i aria-hidden="true" />
+              {ownedEntry.channel.name} bloom loop
+            </button>
+          ) : null}
+          <div className="cb-map-count"><strong>{formatNumber(scoped.length)}</strong><span>events displayed</span></div>
+        </div>
       </header>
       <div className="cb-map-stage">
         <div className="cb-map-scroll">
@@ -318,6 +376,46 @@ function ActivityMap({
               selectEvent(event.target);
             }}
           >
+            <defs>
+              <filter id={bloomFilterId} x="-10%" y="-30%" width="120%" height="160%" colorInterpolationFilters="sRGB">
+                <feGaussianBlur className="cb-map-bloom-blur" in="SourceGraphic" stdDeviation={bloomStdDeviation} result="blur" />
+                <feComponentTransfer in="blur" result="glow">
+                  <feFuncA type="linear" slope="1.8" />
+                </feComponentTransfer>
+                <feMerge>
+                  <feMergeNode in="glow" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+              <filter id={ownedBloomFilterId} x="-8%" y="-45%" width="116%" height="190%" colorInterpolationFilters="sRGB">
+                <feGaussianBlur className="cb-map-owned-bloom-blur" in="SourceGraphic" stdDeviation={ownedBloomStdDeviation} result="ownedBlur" />
+                <feComponentTransfer in="ownedBlur" result="ownedGlow">
+                  <feFuncA type="linear" slope="1.7" />
+                </feComponentTransfer>
+                <feMerge>
+                  <feMergeNode in="ownedGlow" />
+                </feMerge>
+              </filter>
+              <linearGradient id={ownedBloomGradientId} x1="0" y1="0.22" x2="1" y2="0.78">
+                <stop offset="0" stopColor="white" stopOpacity="0" />
+                <stop offset="0.18" stopColor="white" stopOpacity="0.12" />
+                <stop offset="0.38" stopColor="white" stopOpacity="0.76" />
+                <stop offset="0.5" stopColor="white" stopOpacity="1" />
+                <stop offset="0.62" stopColor="white" stopOpacity="0.76" />
+                <stop offset="0.82" stopColor="white" stopOpacity="0.12" />
+                <stop offset="1" stopColor="white" stopOpacity="0" />
+              </linearGradient>
+              <mask id={ownedBloomMaskId} x="0" y="0" width={width} height={height} maskUnits="userSpaceOnUse">
+                <rect
+                  className="cb-map-owned-mask-window"
+                  x="-320"
+                  y="0"
+                  width="320"
+                  height={height}
+                  fill={`url(#${ownedBloomGradientId})`}
+                />
+              </mask>
+            </defs>
             {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
               const x = left + ratio * (width - left - right);
               return (
@@ -339,9 +437,30 @@ function ActivityMap({
             <g
               key={`events-${start}-${end}-${scoped.length}`}
               className="cb-map-events-layer"
+              data-window={first?.scope.window.key ?? "24h"}
             >
               {eventNodes}
             </g>
+            <g
+              key={`bloom-${start}-${end}-${scoped.length}`}
+              className="cb-map-event-bloom-layer"
+              data-window={first?.scope.window.key ?? "24h"}
+              filter={`url(#${bloomFilterId})`}
+              aria-hidden="true"
+            >
+              {bloomNodes}
+            </g>
+            {ownedPulseEnabled && ownedPulseNodes.length ? (
+              <g
+                className="cb-map-owned-pulse"
+                data-window={first?.scope.window.key ?? "24h"}
+                filter={`url(#${ownedBloomFilterId})`}
+                mask={`url(#${ownedBloomMaskId})`}
+                aria-hidden="true"
+              >
+                {ownedPulseNodes}
+              </g>
+            ) : null}
             {selectedPosition ? (
               <circle
                 className="cb-map-selection"
@@ -406,6 +525,91 @@ function HeadToHead({ owned, rival }: { owned: CompetitiveBoardEntry; rival: Com
           <div>{labels.map((entry, index) => <span key={String(entry.channel.id)}><i className={`is-series-${index}`} />{entry.channel.name}</span>)}</div>
         </div>
       </div>
+    </section>
+  );
+}
+
+type LeaderboardMode = "movement" | "uploads";
+
+const LEADERBOARD_RANKS = ["First", "Second", "Third", "Fourth", "Fifth"] as const;
+
+function rankLabel(rank: number): string {
+  return LEADERBOARD_RANKS[rank - 1] ?? `Rank ${rank}`;
+}
+
+function RawLeaderboard({ entries }: { entries: CompetitiveBoardEntry[] }) {
+  const [mode, setMode] = useState<LeaderboardMode>("uploads");
+  const [showAll, setShowAll] = useState(false);
+  const ranked = useMemo(() => entries
+    .flatMap((entry) => {
+      const value = mode === "movement"
+        ? entry.dashboard.summary.views_added
+        : entry.dashboard.summary.uploads_observed;
+      return value === null ? [] : [{ entry, value }];
+    })
+    .sort((left, right) => right.value - left.value
+      || left.entry.channel.name.localeCompare(right.entry.channel.name))
+    .map((item, index) => ({ ...item, rank: index + 1 })), [entries, mode]);
+  const first = entries[0]?.dashboard;
+  const metricLabel = mode === "movement" ? "stored view movement" : "observed uploads";
+  const ownedRank = ranked.findIndex(({ entry }) => entry.owned);
+  const ownedOutsideTopFive = ownedRank >= 5 ? ranked[ownedRank] : null;
+  const displayed = showAll
+    ? ranked
+    : [...ranked.slice(0, 5), ...(ownedOutsideTopFive ? [ownedOutsideTopFive] : [])];
+
+  function selectMode(nextMode: LeaderboardMode) {
+    setMode(nextMode);
+    setShowAll(false);
+  }
+
+  return (
+    <section className="cb-leaderboard" aria-labelledby="cb-leaderboard-title" data-motion-reveal="section">
+      <header>
+        <div>
+          <span>Selected-window ordering</span>
+          <h2 id="cb-leaderboard-title">Top channels by raw evidence</h2>
+          <p>{first?.scope.window.label ?? "Selected window"} · ordered only by {metricLabel}; no composite score.</p>
+        </div>
+        <div className="cb-leaderboard-tabs" role="group" aria-label="Leaderboard metric">
+          <button type="button" aria-pressed={mode === "uploads"} onClick={() => selectMode("uploads")}>Upload quantity</button>
+          <button type="button" aria-pressed={mode === "movement"} onClick={() => selectMode("movement")}>View movement</button>
+        </div>
+      </header>
+      {displayed.length ? (
+        <ol key={`${mode}-${showAll ? "all" : "top"}`} className="cb-leaderboard-list" aria-live="polite">
+          {displayed.map(({ entry, value, rank }, index) => (
+            <li
+              key={String(entry.channel.id)}
+              className={`is-rank-${rank <= 3 ? rank : "other"}${entry.owned && rank > 5 ? " is-owned-anchor" : ""}`}
+              style={{ "--cb-rank-index": index } as CSSProperties}
+            >
+              <div className="cb-rank-marker" aria-label={`${rankLabel(rank)} place`}>
+                <b>{rank}</b>
+                <span>{rankLabel(rank)}</span>
+              </div>
+              <ChannelIdentity entry={entry} compact />
+              <div className="cb-rank-value">
+                <strong>{mode === "movement" ? signed(value) : formatNumber(value)}</strong>
+                <span>{mode === "movement" ? "views added between stored observations" : "uploads observed in this window"}</span>
+              </div>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <div className="cb-leaderboard-empty">No comparable stored values are available for this selected scope.</div>
+      )}
+      <footer>
+        <div>
+          {ownedOutsideTopFive && !showAll ? <span>{ownedOutsideTopFive.entry.channel.name} is included separately at its actual rank.</span> : null}
+          {ranked.length > 5 ? (
+            <button type="button" className="cb-leaderboard-expand" aria-expanded={showAll} onClick={() => setShowAll((expanded) => !expanded)}>
+              {showAll ? "Show Top 5" : `Show all ${ranked.length} loaded channels`}
+            </button>
+          ) : <span>{ranked.length} channel{ranked.length === 1 ? "" : "s"} in the loaded scope.</span>}
+        </div>
+        <p>Position reflects this selected raw metric only. It is not a performance, quality, or editorial recommendation.</p>
+      </footer>
     </section>
   );
 }
@@ -509,7 +713,7 @@ export function CompetitiveBoard({
 
       <div className="cb-signature-grid">
         <ActivityMap entries={scopedEntries} videos={activityVideos} total={activityTotal} complete={activityComplete} />
-        <UploadShareDonut entries={scopedEntries} expectedChannelIds={expectedScopeChannelIds} windowLabel={first.scope.window.label} onFocusChannel={focusRival} />
+        <UploadShareDonut entries={scopedEntries} expectedChannelIds={expectedScopeChannelIds} windowKey={first.scope.window.key} windowLabel={first.scope.window.label} onFocusChannel={focusRival} />
       </div>
 
       {ownedEntry && selectedRival ? <HeadToHead key={String(selectedRival.channel.id)} owned={ownedEntry} rival={selectedRival} /> : (
@@ -519,12 +723,14 @@ export function CompetitiveBoard({
         </section>
       )}
 
+      <RawLeaderboard entries={scopedEntries} />
+
       <section className="cb-lanes" aria-labelledby="cb-lanes-title" data-motion-reveal="section">
         <header><div><span>Channel-led investigation</span><h2 id="cb-lanes-title">Competitor lanes</h2><p>Each lane keeps scale, movement, freshness, and latest activity together for one monitored rival.</p></div><strong>{visibleCompetitors.length} rival{visibleCompetitors.length === 1 ? "" : "s"} in view</strong></header>
         <div data-motion-stagger="lanes">{visibleCompetitors.map((entry) => <CompetitorLane key={String(entry.channel.id)} entry={entry} videos={activityVideos} selected={String(entry.channel.id) === selectedRivalId} baselineAvailable={Boolean(ownedEntry)} onSelect={() => focusRival(String(entry.channel.id))} />)}</div>
       </section>
 
-      <aside className="cb-provenance"><Database aria-hidden="true" /><div><strong>Raw-only competitive evidence</strong><p>{first.source_notice} Upload share is observed channel uploads divided by the complete selected-scope upload total. No score, rank, inferred category, or recommendation is produced.</p></div></aside>
+      <aside className="cb-provenance"><Database aria-hidden="true" /><div><strong>Raw-only competitive evidence</strong><p>{first.source_notice} Upload share is observed channel uploads divided by the complete selected-scope upload total. The Top 3 is a reversible sort of one displayed raw metric; no composite score, inferred category, or recommendation is produced.</p></div></aside>
     </div>
   );
 }

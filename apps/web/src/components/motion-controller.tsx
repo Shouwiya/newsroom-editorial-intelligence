@@ -9,15 +9,14 @@ const REVEAL_SELECTOR = [
   "[data-motion-reveal]"
 ].join(",");
 
-const FALLBACK_MS = 1400;
 const ACTIVATION_DELAY_MS = 72;
-// Keep the bounded motion state alive long enough for the final 8-item stagger
-// (420ms + 7 * 48ms) to finish before returning the page to static steady state.
-const STEADY_STATE_MS = 840;
+// Keep the state through the final 8-item stagger (560ms + 7 * 64ms), then
+// return the page to a static steady state so entrance motion cannot rerun.
+const STEADY_STATE_MS = 1200;
 
 function isInitiallyVisible(element: HTMLElement): boolean {
   const bounds = element.getBoundingClientRect();
-  return bounds.bottom >= 0 && bounds.top <= window.innerHeight * 0.94;
+  return bounds.bottom >= 0 && bounds.top <= window.innerHeight * 0.92;
 }
 
 function reveal(element: HTMLElement, cleanupTimers: Set<number>) {
@@ -40,8 +39,25 @@ export function MotionController({ routeKey }: { routeKey: string }) {
     let activationTimer: number | null = null;
     let activationFrame: number | null = null;
     let settleFrame: number | null = null;
-    let fallbackTimer: number | null = null;
+    let visibilityFrame: number | null = null;
     const cleanupTimers = new Set<number>();
+    let targets: HTMLElement[] = [];
+
+    function revealVisiblePending() {
+      root.querySelectorAll<HTMLElement>('[data-motion-state="pending"]').forEach((target) => {
+        if (!isInitiallyVisible(target)) return;
+        intersectionObserver?.unobserve(target);
+        reveal(target, cleanupTimers);
+      });
+    }
+
+    function scheduleVisibilityCheck() {
+      if (visibilityFrame !== null) return;
+      visibilityFrame = window.requestAnimationFrame(() => {
+        visibilityFrame = null;
+        revealVisiblePending();
+      });
+    }
 
     function activate() {
       if (reducedMotion) {
@@ -49,7 +65,7 @@ export function MotionController({ routeKey }: { routeKey: string }) {
         return;
       }
 
-      const targets = Array.from(root.querySelectorAll<HTMLElement>(REVEAL_SELECTOR));
+      targets = Array.from(root.querySelectorAll<HTMLElement>(REVEAL_SELECTOR));
       if (typeof window.IntersectionObserver === "function") {
         intersectionObserver = new IntersectionObserver((entries) => {
           entries.forEach((entry) => {
@@ -58,29 +74,19 @@ export function MotionController({ routeKey }: { routeKey: string }) {
             intersectionObserver?.unobserve(target);
             reveal(target, cleanupTimers);
           });
-        }, { rootMargin: "0px 0px -12%", threshold: 0.06 });
+        }, { rootMargin: "0px 0px -8%", threshold: 0.08 });
       }
 
+      // Establish the hidden state only after the route settles. Visible regions
+      // animate on the next frame; below-the-fold regions wait for the viewport.
       targets.forEach((target) => {
-        if (isInitiallyVisible(target) || !intersectionObserver) {
-          target.dataset.motionState = "visible";
-          return;
-        }
         target.dataset.motionState = "pending";
-        intersectionObserver.observe(target);
+        intersectionObserver?.observe(target);
       });
       root.dataset.motionReady = "true";
-      targets
-        .filter((target) => target.dataset.motionState === "visible")
-        .forEach((target) => reveal(target, cleanupTimers));
-
-      fallbackTimer = window.setTimeout(() => {
-        root.querySelectorAll<HTMLElement>('[data-motion-state="pending"]').forEach((target) => {
-          intersectionObserver?.unobserve(target);
-          reveal(target, cleanupTimers);
-        });
-        intersectionObserver?.disconnect();
-      }, FALLBACK_MS);
+      activationFrame = window.requestAnimationFrame(revealVisiblePending);
+      window.addEventListener("scroll", scheduleVisibilityCheck, { passive: true });
+      window.addEventListener("resize", scheduleVisibilityCheck, { passive: true });
     }
 
     function scheduleActivation() {
@@ -99,12 +105,15 @@ export function MotionController({ routeKey }: { routeKey: string }) {
 
     return () => {
       window.removeEventListener("load", scheduleActivation);
+      window.removeEventListener("scroll", scheduleVisibilityCheck);
+      window.removeEventListener("resize", scheduleVisibilityCheck);
       if (activationTimer !== null) window.clearTimeout(activationTimer);
       if (activationFrame !== null) window.cancelAnimationFrame(activationFrame);
       if (settleFrame !== null) window.cancelAnimationFrame(settleFrame);
-      if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
+      if (visibilityFrame !== null) window.cancelAnimationFrame(visibilityFrame);
       cleanupTimers.forEach((timer) => window.clearTimeout(timer));
       intersectionObserver?.disconnect();
+      targets.forEach((target) => delete target.dataset.motionState);
       delete root.dataset.motionReady;
     };
   }, [routeKey]);

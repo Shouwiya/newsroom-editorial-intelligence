@@ -87,4 +87,5 @@ class Provider(Protocol):
         refresh_channel_statistics: bool = True,
         channel_context: ChannelData | None = None,
         initial_lookback_hours: int | None = None,
+        missing_boundary_published_at: datetime | None = None,
     ) -> CollectionBatch: ...
