@@ -98,6 +98,7 @@ describe("product workspace summaries", () => {
       })
       .mockResolvedValueOnce({ ok: true, data: competitorDashboard("gnn", "GNN", 55), status: 200 })
       .mockResolvedValueOnce({ ok: true, data: competitorDashboard("a", "Alpha", 40), status: 200 })
+      .mockResolvedValueOnce({ ok: true, data: competitorDashboard("b", "Beta", 30), status: 200 })
       .mockResolvedValueOnce({ ok: true, data: { total: 3, items: [], next_cursor: null }, status: 200 });
 
     render(await CompetitorsPage({ searchParams: Promise.resolve({ rival: "a" }) }));
@@ -106,17 +107,11 @@ describe("product workspace summaries", () => {
     expect(screen.getByRole("heading", { name: "GNN baseline" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Upload activity map" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Share of observed uploads" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: /GNN beside Alpha/ })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Top channels by raw evidence" })).toBeVisible();
-    expect(screen.getByLabelText("First place")).toHaveTextContent("1First");
-    expect(screen.getByLabelText("Second place")).toHaveTextContent("2Second");
-    const uploadLeaderboardTab = screen.getByRole("button", { name: "Upload quantity" });
-    const movementLeaderboardTab = screen.getByRole("button", { name: "View movement" });
-    expect(uploadLeaderboardTab).toHaveAttribute("aria-pressed", "true");
-    expect(movementLeaderboardTab).toHaveAttribute("aria-pressed", "false");
-    fireEvent.click(movementLeaderboardTab);
-    expect(movementLeaderboardTab).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText(/Position reflects this selected raw metric only/)).toBeVisible();
+    expect(screen.queryByRole("heading", { name: /GNN beside Alpha/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Top channels by raw evidence" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Raw evidence remains available" })).toBeVisible();
+    expect(screen.getByText(/Head-to-head view comparisons and ranked leaderboards stay locked/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Focus (?:beside|rival)/ })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Competitor lanes" })).toBeVisible();
     expect(screen.queryByText("Competitor observation workspace")).not.toBeInTheDocument();
     expect(screen.getByText("Monitored channel ledger")).toBeVisible();
@@ -161,6 +156,7 @@ describe("product workspace summaries", () => {
         ownedEntry={ownedEntry}
         competitorEntries={competitorEntries}
         selectedRivalId={null}
+        advancedComparisonsEnabled
         activityVideos={[ownedUpload]}
         activityTotal={1}
         activityComplete

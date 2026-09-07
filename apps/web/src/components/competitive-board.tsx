@@ -123,7 +123,7 @@ function UploadShareDonut({
   expectedChannelIds: string[];
   windowKey: string;
   windowLabel: string;
-  onFocusChannel: (channelId: string | null) => void;
+  onFocusChannel?: (channelId: string | null) => void;
 }) {
   const share = buildUploadShare(entries, expectedChannelIds);
   const [active, setActive] = useState<UploadShareDatum | null>(null);
@@ -184,12 +184,13 @@ function UploadShareDonut({
                     style={{ color: SERIES_COLORS[index % SERIES_COLORS.length] }}
                     role="button"
                     tabIndex={0}
+                    aria-disabled={!onFocusChannel}
                     aria-label={`${entry.channelName}: ${entry.observedUploads} observed uploads, ${percentage(entry.percentage)} of selected-scope uploads`}
                     onMouseEnter={() => setActive(entry)}
                     onFocus={() => setActive(entry)}
-                    onClick={() => onFocusChannel(entry.owned ? null : entry.channelId)}
+                    onClick={() => onFocusChannel?.(entry.owned ? null : entry.channelId)}
                     onKeyDown={(event) => {
-                      if (event.key === "Enter" || event.key === " ") {
+                      if (onFocusChannel && (event.key === "Enter" || event.key === " ")) {
                         event.preventDefault();
                         onFocusChannel(entry.owned ? null : entry.channelId);
                       }
@@ -213,7 +214,7 @@ function UploadShareDonut({
           <ul className="cb-share-legend">
             {share.entries.map((entry, index) => (
               <li key={entry.channelId}>
-                <button type="button" onMouseEnter={() => setActive(entry)} onFocus={() => setActive(entry)} onClick={() => onFocusChannel(entry.owned ? null : entry.channelId)}>
+                <button type="button" aria-disabled={!onFocusChannel} onMouseEnter={() => setActive(entry)} onFocus={() => setActive(entry)} onClick={() => onFocusChannel?.(entry.owned ? null : entry.channelId)}>
                   <i className={`is-series-${index % SERIES_COLORS.length}`} aria-hidden="true" />
                   <span>{entry.channelName}</span>
                   <b>{entry.observedUploads}</b>
@@ -625,7 +626,7 @@ function CompetitorLane({
   videos: Video[];
   selected: boolean;
   baselineAvailable: boolean;
-  onSelect: () => void;
+  onSelect?: () => void;
 }) {
   const state = freshness(entry);
   const recent = videos.filter((video) => String(video.channel_id) === String(entry.channel.id)).slice(0, 2);
@@ -633,7 +634,7 @@ function CompetitorLane({
     <article className={`cb-competitor-lane${selected ? " is-selected" : ""}`}>
       <div className="cb-lane-channel">
         <ChannelIdentity entry={entry} />
-        <button type="button" onClick={onSelect}>{selected ? (baselineAvailable ? "Focused with baseline" : "Focused rival") : (baselineAvailable ? "Focus beside GNN" : "Focus rival")}<ArrowRight aria-hidden="true" /></button>
+        {onSelect ? <button type="button" onClick={onSelect}>{selected ? (baselineAvailable ? "Focused with baseline" : "Focused rival") : (baselineAvailable ? "Focus beside GNN" : "Focus rival")}<ArrowRight aria-hidden="true" /></button> : null}
       </div>
       <dl className="cb-lane-metrics">
         <div><dt>Views added</dt><dd>{signed(entry.dashboard.summary.views_added)}</dd><span>stored differences</span></div>
@@ -655,6 +656,7 @@ export function CompetitiveBoard({
   ownedEntry,
   competitorEntries,
   selectedRivalId,
+  advancedComparisonsEnabled,
   activityVideos,
   activityTotal,
   activityComplete,
@@ -663,6 +665,7 @@ export function CompetitiveBoard({
   ownedEntry: CompetitiveBoardEntry | null;
   competitorEntries: CompetitiveBoardEntry[];
   selectedRivalId: string | null;
+  advancedComparisonsEnabled: boolean;
   activityVideos: Video[];
   activityTotal: number;
   activityComplete: boolean;
@@ -697,7 +700,11 @@ export function CompetitiveBoard({
 
       <form className="cb-controls" action="/competitors" method="get" aria-label="Competitive board controls" data-motion-reveal="controls">
         <label><span>Time window</span><select name="window" defaultValue={first.scope.window.key} onChange={autoSubmit}><option value="6h">Last 6 hours</option><option value="12h">Last 12 hours</option><option value="24h">Last 24 hours</option><option value="48h">Last 48 hours</option><option value="7d">Last 7 days</option></select></label>
-        <label className="is-wide"><span>Head-to-head focus</span><select name="rival" defaultValue={selectedRivalId ?? ""} onChange={autoSubmit}><option value="">All monitored rivals</option>{competitorEntries.map((entry) => <option key={String(entry.channel.id)} value={String(entry.channel.id)}>GNN beside {entry.channel.name}</option>)}</select></label>
+        {advancedComparisonsEnabled ? (
+          <label className="is-wide"><span>Head-to-head focus</span><select name="rival" defaultValue={selectedRivalId ?? ""} onChange={autoSubmit}><option value="">All monitored rivals</option>{competitorEntries.map((entry) => <option key={String(entry.channel.id)} value={String(entry.channel.id)}>GNN beside {entry.channel.name}</option>)}</select></label>
+        ) : (
+          <div className="is-wide cb-controls-scope"><Database aria-hidden="true" /><span><b>All monitored rivals</b><small>Ranked and head-to-head comparisons require external approval</small></span></div>
+        )}
         <label><span>Collection state</span><select name="scope_freshness" defaultValue={first.scope.freshness} onChange={autoSubmit}><option value="all">All evidence</option><option value="fresh">Fresh only</option><option value="attention">Needs attention</option></select></label>
         <div><Activity aria-hidden="true" /><span><b>{first.scope.window.label}</b><small>{first.data_mode === "demo" ? "Synthetic demo data" : "YouTube public data"} · {first.scope.window.timezone}</small></span></div>
       </form>
@@ -713,24 +720,32 @@ export function CompetitiveBoard({
 
       <div className="cb-signature-grid">
         <ActivityMap entries={scopedEntries} videos={activityVideos} total={activityTotal} complete={activityComplete} />
-        <UploadShareDonut entries={scopedEntries} expectedChannelIds={expectedScopeChannelIds} windowKey={first.scope.window.key} windowLabel={first.scope.window.label} onFocusChannel={focusRival} />
+        <UploadShareDonut entries={scopedEntries} expectedChannelIds={expectedScopeChannelIds} windowKey={first.scope.window.key} windowLabel={first.scope.window.label} onFocusChannel={advancedComparisonsEnabled ? focusRival : undefined} />
       </div>
 
-      {ownedEntry && selectedRival ? <HeadToHead key={String(selectedRival.channel.id)} owned={ownedEntry} rival={selectedRival} /> : (
-        <section className="cb-focus-invitation" aria-label="Head-to-head mode" data-motion-reveal="state">
-          <div><span>Head-to-head mode</span><h2>Put GNN beside one rival</h2><p>Focus the activity map, upload share, and raw movement evidence on two channels without declaring a winner.</p></div>
-          <div>{competitorEntries.map((entry) => <button type="button" key={String(entry.channel.id)} onClick={() => focusRival(String(entry.channel.id))}>{entry.channel.name}<ArrowRight aria-hidden="true" /></button>)}</div>
+      {advancedComparisonsEnabled ? (
+        <>
+          {ownedEntry && selectedRival ? <HeadToHead key={String(selectedRival.channel.id)} owned={ownedEntry} rival={selectedRival} /> : (
+            <section className="cb-focus-invitation" aria-label="Head-to-head mode" data-motion-reveal="state">
+              <div><span>Head-to-head mode</span><h2>Put GNN beside one rival</h2><p>Focus the activity map, upload share, and raw movement evidence on two channels without declaring a winner.</p></div>
+              <div>{competitorEntries.map((entry) => <button type="button" key={String(entry.channel.id)} onClick={() => focusRival(String(entry.channel.id))}>{entry.channel.name}<ArrowRight aria-hidden="true" /></button>)}</div>
+            </section>
+          )}
+          <RawLeaderboard entries={scopedEntries} />
+        </>
+      ) : (
+        <section className="cb-focus-invitation" aria-label="Advanced competitive comparisons" data-motion-reveal="state">
+          <div><span>Advanced comparisons</span><h2>Raw evidence remains available</h2><p>Head-to-head view comparisons and ranked leaderboards stay locked until the required external YouTube approval is recorded.</p></div>
+          <Link href="/settings/compliance" className="button button--secondary">Review policy status<ArrowRight aria-hidden="true" /></Link>
         </section>
       )}
 
-      <RawLeaderboard entries={scopedEntries} />
-
       <section className="cb-lanes" aria-labelledby="cb-lanes-title" data-motion-reveal="section">
         <header><div><span>Channel-led investigation</span><h2 id="cb-lanes-title">Competitor lanes</h2><p>Each lane keeps scale, movement, freshness, and latest activity together for one monitored rival.</p></div><strong>{visibleCompetitors.length} rival{visibleCompetitors.length === 1 ? "" : "s"} in view</strong></header>
-        <div data-motion-stagger="lanes">{visibleCompetitors.map((entry) => <CompetitorLane key={String(entry.channel.id)} entry={entry} videos={activityVideos} selected={String(entry.channel.id) === selectedRivalId} baselineAvailable={Boolean(ownedEntry)} onSelect={() => focusRival(String(entry.channel.id))} />)}</div>
+        <div data-motion-stagger="lanes">{visibleCompetitors.map((entry) => <CompetitorLane key={String(entry.channel.id)} entry={entry} videos={activityVideos} selected={String(entry.channel.id) === selectedRivalId} baselineAvailable={Boolean(ownedEntry)} onSelect={advancedComparisonsEnabled ? () => focusRival(String(entry.channel.id)) : undefined} />)}</div>
       </section>
 
-      <aside className="cb-provenance"><Database aria-hidden="true" /><div><strong>Raw-only competitive evidence</strong><p>{first.source_notice} Upload share is observed channel uploads divided by the complete selected-scope upload total. The Top 3 is a reversible sort of one displayed raw metric; no composite score, inferred category, or recommendation is produced.</p></div></aside>
+      <aside className="cb-provenance"><Database aria-hidden="true" /><div><strong>Raw-only competitive evidence</strong><p>{first.source_notice} Upload share is observed channel uploads divided by the complete selected-scope upload total.{advancedComparisonsEnabled ? " The Top 3 is a reversible sort of one displayed raw metric; no composite score, inferred category, or recommendation is produced." : " Ranked and head-to-head comparison modes remain disabled pending external approval."}</p></div></aside>
     </div>
   );
 }

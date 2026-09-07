@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -570,6 +571,317 @@ def test_organization_customization_validation_is_atomic(
         assert organization is not None
         assert organization.name == "O" * 160
         assert organization.branding == {"name": "B" * 80, "preserved": True}
+
+
+def test_default_appearance_is_audited_and_tenant_scoped(
+    harness: AppHarness,
+) -> None:
+    with harness.session() as session:
+        first = create_organization(session, slug="appearance-first")
+        first.branding = {
+            "name": "First",
+            "default_appearance": "dark",
+            "preserved": "keep-me",
+        }
+        second = create_organization(session, slug="appearance-second")
+        second.branding = {
+            "name": "Second",
+            "default_appearance": "dark",
+            "preserved": "second-value",
+        }
+        create_user(
+            session,
+            first,
+            email="appearance-first-admin@example.test",
+            role=Role.ADMINISTRATOR,
+        )
+        create_user(
+            session,
+            second,
+            email="appearance-second-admin@example.test",
+            role=Role.ADMINISTRATOR,
+        )
+        first_id = first.id
+        second_id = second.id
+        session.commit()
+
+    first_csrf = login(harness.client, "appearance-first-admin@example.test")
+    updated = harness.client.patch(
+        "/api/settings",
+        json={"default_appearance": "light"},
+        headers={"X-CSRF-Token": first_csrf},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["fields"] == ["default_appearance"]
+    assert harness.client.get("/api/settings").json()["default_appearance"] == "light"
+
+    with harness.session() as session:
+        stored_first = session.get(Organization, first_id)
+        stored_second = session.get(Organization, second_id)
+        assert stored_first is not None
+        assert stored_second is not None
+        assert stored_first.branding == {
+            "name": "First",
+            "default_appearance": "light",
+            "preserved": "keep-me",
+        }
+        assert stored_second.branding == {
+            "name": "Second",
+            "default_appearance": "dark",
+            "preserved": "second-value",
+        }
+        audit = (
+            session.query(AuditLog)
+            .filter(
+                AuditLog.organization_id == first_id,
+                AuditLog.action == "settings.update",
+            )
+            .one()
+        )
+        assert audit.object_type == "organization"
+        assert audit.object_id == first_id
+        assert audit.details == {"fields": ["default_appearance"]}
+
+    second_csrf = login(harness.client, "appearance-second-admin@example.test")
+    second_settings = harness.client.get("/api/settings")
+    assert second_settings.status_code == 200, second_settings.text
+    assert second_settings.json()["default_appearance"] == "dark"
+
+    tenant_override = harness.client.patch(
+        "/api/settings",
+        json={"organization_id": first_id, "default_appearance": "dark"},
+        headers={"X-CSRF-Token": second_csrf},
+    )
+    assert tenant_override.status_code == 422
+
+    with harness.session() as session:
+        stored_first = session.get(Organization, first_id)
+        stored_second = session.get(Organization, second_id)
+        assert stored_first is not None
+        assert stored_second is not None
+        assert stored_first.branding["default_appearance"] == "light"
+        assert stored_second.branding["default_appearance"] == "dark"
+
+
+def test_default_appearance_requires_an_administrator_and_valid_value(
+    harness: AppHarness,
+) -> None:
+    with harness.session() as session:
+        organization = create_organization(session, slug="appearance-rbac")
+        organization.branding = {"name": "Appearance", "preserved": True}
+        create_user(
+            session,
+            organization,
+            email="appearance-viewer@example.test",
+            role=Role.VIEWER,
+        )
+        create_user(
+            session,
+            organization,
+            email="appearance-admin@example.test",
+            role=Role.ADMINISTRATOR,
+        )
+        organization_id = organization.id
+        session.commit()
+
+    viewer_csrf = login(harness.client, "appearance-viewer@example.test")
+    denied = harness.client.patch(
+        "/api/settings",
+        json={"default_appearance": "light"},
+        headers={"X-CSRF-Token": viewer_csrf},
+    )
+    assert denied.status_code == 403
+
+    admin_csrf = login(harness.client, "appearance-admin@example.test")
+    invalid = harness.client.patch(
+        "/api/settings",
+        json={"default_appearance": "system"},
+        headers={"X-CSRF-Token": admin_csrf},
+    )
+    assert invalid.status_code == 422
+    missing_csrf = harness.client.patch(
+        "/api/settings",
+        json={"default_appearance": "light"},
+    )
+    assert missing_csrf.status_code == 403
+
+    with harness.session() as session:
+        organization = session.get(Organization, organization_id)
+        assert organization is not None
+        assert organization.branding == {"name": "Appearance", "preserved": True}
+        assert (
+            session.query(AuditLog)
+            .filter(
+                AuditLog.organization_id == organization_id,
+                AuditLog.action == "settings.update",
+            )
+            .count()
+            == 0
+        )
+
+
+def test_default_appearance_falls_back_to_dark_for_unconfigured_or_invalid_branding(
+    harness: AppHarness,
+) -> None:
+    with harness.session() as session:
+        organization = create_organization(session, slug="appearance-fallback")
+        organization.branding = {"default_appearance": "unsupported"}
+        create_user(
+            session,
+            organization,
+            email="appearance-fallback@example.test",
+            role=Role.VIEWER,
+        )
+        session.commit()
+
+    login(harness.client, "appearance-fallback@example.test")
+    response = harness.client.get("/api/settings")
+    assert response.status_code == 200, response.text
+    assert response.json()["default_appearance"] == "dark"
+
+
+def test_visual_branding_is_validated_audited_and_tenant_scoped(
+    harness: AppHarness,
+) -> None:
+    logo_bytes = b"\x89PNG\r\n\x1a\n" + b"tenant-logo"
+    logo = "data:image/png;base64," + base64.b64encode(logo_bytes).decode("ascii")
+    with harness.session() as session:
+        first = create_organization(session, slug="visual-brand-first")
+        first.branding = {"name": "First", "preserved": "keep-me"}
+        second = create_organization(session, slug="visual-brand-second")
+        second.branding = {"name": "Second", "preserved": "second-value"}
+        create_user(
+            session,
+            first,
+            email="visual-brand-first@example.test",
+            role=Role.ADMINISTRATOR,
+        )
+        create_user(
+            session,
+            second,
+            email="visual-brand-second@example.test",
+            role=Role.ADMINISTRATOR,
+        )
+        first_id = first.id
+        second_id = second.id
+        session.commit()
+
+    first_csrf = login(harness.client, "visual-brand-first@example.test")
+    updated = harness.client.patch(
+        "/api/settings",
+        json={"branding_accent": "  #1267a5  ", "branding_logo_data_url": logo},
+        headers={"X-CSRF-Token": first_csrf},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["fields"] == ["branding_accent", "branding_logo_data_url"]
+    first_settings = harness.client.get("/api/settings").json()
+    assert first_settings["branding_accent"] == "#1267A5"
+    assert first_settings["branding_logo_data_url"] == logo
+
+    with harness.session() as session:
+        stored_first = session.get(Organization, first_id)
+        stored_second = session.get(Organization, second_id)
+        assert stored_first is not None
+        assert stored_second is not None
+        assert stored_first.branding == {
+            "name": "First",
+            "accent_color": "#1267A5",
+            "logo_data_url": logo,
+            "preserved": "keep-me",
+        }
+        assert stored_second.branding == {"name": "Second", "preserved": "second-value"}
+        audit = (
+            session.query(AuditLog)
+            .filter(
+                AuditLog.organization_id == first_id,
+                AuditLog.action == "settings.update",
+            )
+            .one()
+        )
+        assert audit.details == {"fields": ["branding_accent", "branding_logo_data_url"]}
+
+    login(harness.client, "visual-brand-second@example.test")
+    second_settings = harness.client.get("/api/settings").json()
+    assert second_settings["branding_accent"] is None
+    assert second_settings["branding_logo_data_url"] is None
+    assert logo not in str(second_settings)
+
+
+def test_visual_branding_rejects_unsafe_images_atomically_and_can_remove_a_logo(
+    harness: AppHarness,
+) -> None:
+    existing_logo = "data:image/png;base64," + base64.b64encode(
+        b"\x89PNG\r\n\x1a\nexisting"
+    ).decode("ascii")
+    with harness.session() as session:
+        organization = create_organization(session, slug="visual-brand-validation")
+        organization.branding = {
+            "name": "Validation",
+            "accent_color": "#334455",
+            "logo_data_url": existing_logo,
+            "preserved": True,
+        }
+        create_user(
+            session,
+            organization,
+            email="visual-brand-validation@example.test",
+            role=Role.ADMINISTRATOR,
+        )
+        organization_id = organization.id
+        session.commit()
+
+    csrf = login(harness.client, "visual-brand-validation@example.test")
+    invalid_payloads = [
+        {"branding_accent": "orange", "branding_name": "Must not persist"},
+        {
+            "branding_logo_data_url": "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=",
+            "branding_name": "Must not persist",
+        },
+        {
+            "branding_logo_data_url": "data:image/png;base64,not-base64",
+            "branding_name": "Must not persist",
+        },
+        {
+            "branding_logo_data_url": "data:image/png;base64,"
+            + base64.b64encode(b"not-a-png").decode("ascii"),
+            "branding_name": "Must not persist",
+        },
+    ]
+    for payload in invalid_payloads:
+        response = harness.client.patch(
+            "/api/settings",
+            json=payload,
+            headers={"X-CSRF-Token": csrf},
+        )
+        assert response.status_code == 422
+
+    with harness.session() as session:
+        organization = session.get(Organization, organization_id)
+        assert organization is not None
+        assert organization.branding == {
+            "name": "Validation",
+            "accent_color": "#334455",
+            "logo_data_url": existing_logo,
+            "preserved": True,
+        }
+
+    removed = harness.client.patch(
+        "/api/settings",
+        json={"remove_branding_logo": True},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert removed.status_code == 200, removed.text
+    assert removed.json()["fields"] == ["branding_logo_data_url"]
+    assert harness.client.get("/api/settings").json()["branding_logo_data_url"] is None
+
+    with harness.session() as session:
+        organization = session.get(Organization, organization_id)
+        assert organization is not None
+        assert organization.branding == {
+            "name": "Validation",
+            "accent_color": "#334455",
+            "preserved": True,
+        }
 
 
 def test_system_status_is_administrator_only_and_tenant_scoped(

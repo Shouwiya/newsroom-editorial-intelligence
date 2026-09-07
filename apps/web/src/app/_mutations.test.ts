@@ -584,6 +584,57 @@ describe("settings mutations", () => {
     expect(revalidatePathMock).not.toHaveBeenCalled();
   });
 
+  it("sends the validated tenant appearance through the existing settings mutation", async () => {
+    const form = new FormData();
+    form.set("organization_name", "Dunya News Workspace");
+    form.set("branding_name", "Dunya News");
+    form.set("timezone", "Asia/Karachi");
+    form.set("report_frequency", "daily");
+    form.set("default_appearance", "light");
+    form.set("branding_accent", "#1267a5");
+
+    await expect(updateSettings(idle, form)).resolves.toMatchObject({
+      status: "success",
+      tenantIdentity: {
+        organizationName: "Dunya News Workspace",
+        brandingName: "Dunya News",
+        accentColor: "#1267A5",
+        defaultAppearance: "light"
+      }
+    });
+    expect(apiMutationMock).toHaveBeenCalledWith(
+      "/settings",
+      "PATCH",
+      expect.objectContaining({
+        default_appearance: "light",
+        branding_accent: "#1267A5"
+      })
+    );
+  });
+
+  it("rejects invalid tenant appearance values before calling the API", async () => {
+    const invalidTheme = new FormData();
+    invalidTheme.set("organization_name", "Newsroom");
+    invalidTheme.set("branding_name", "Desk");
+    invalidTheme.set("report_frequency", "daily");
+    invalidTheme.set("default_appearance", "sepia");
+    await expect(updateSettings(idle, invalidTheme)).resolves.toMatchObject({
+      status: "error",
+      message: "Select a valid default appearance."
+    });
+
+    const invalidAccent = new FormData();
+    invalidAccent.set("organization_name", "Newsroom");
+    invalidAccent.set("branding_name", "Desk");
+    invalidAccent.set("report_frequency", "daily");
+    invalidAccent.set("branding_accent", "orange");
+    await expect(updateSettings(idle, invalidAccent)).resolves.toMatchObject({
+      status: "error",
+      message: "Choose a valid six-digit brand accent color."
+    });
+    expect(apiMutationMock).not.toHaveBeenCalled();
+  });
+
   it("saves the automatic quarter-hour refresh toggle", async () => {
     const enabled = new FormData();
     enabled.set("organization_name", "Gourmet Newsroom");

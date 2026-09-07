@@ -251,7 +251,10 @@ describe("administrative settings forms", () => {
         action={mutationAction}
         settings={{
           organization_name: "Gourmet News Network",
-          branding_name: "GNN"
+          branding_name: "GNN",
+          default_appearance: "light",
+          branding_accent: "#1267A5",
+          branding_logo_data_url: "data:image/png;base64,iVBORw0KGgo="
         }}
       />
     );
@@ -273,6 +276,19 @@ describe("administrative settings forms", () => {
     expect(brandingName).toHaveAttribute("name", "branding_name");
     expect(brandingName).toHaveAttribute("maxlength", "80");
     expect(brandingName).toHaveValue("GNN");
+
+    expect(screen.getByRole("combobox", { name: "Default appearance" })).toHaveValue("light");
+    const accent = screen.getByLabelText("Brand accent");
+    expect(accent).toHaveAttribute("name", "branding_accent");
+    expect(accent).toHaveValue("#1267a5");
+    const icon = screen.getByLabelText("Organization icon");
+    expect(icon).toHaveAttribute("type", "file");
+    expect(icon).toHaveAttribute("accept", "image/png,image/jpeg,image/webp");
+    expect(screen.getByRole("checkbox", { name: /Remove the uploaded organization icon/i })).toHaveAttribute(
+      "name",
+      "remove_branding_logo"
+    );
+    expect(screen.getByText(/competitor channel icons continue to come/i)).toBeInTheDocument();
   });
 
   it("submits only supported scheduled report frequencies", () => {

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LoginForm } from "@/components/login-form";
+import { YouTubeAttribution } from "@/components/youtube-attribution";
 import { safeReturnPath } from "@/lib/navigation";
 
 export const metadata: Metadata = { title: "Sign in" };
@@ -46,6 +47,7 @@ export default async function LoginPage({
         <p className="login-prototype-note">
           Independent prototype. Not sponsored, owned, or commissioned by any configured newsroom, Google, or YouTube.
         </p>
+        <YouTubeAttribution />
       </section>
     </main>
   );

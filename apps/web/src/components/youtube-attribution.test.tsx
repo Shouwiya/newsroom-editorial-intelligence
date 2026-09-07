@@ -15,7 +15,7 @@ describe("YouTube source attribution", () => {
     );
     expect(screen.getByRole("img", { name: "Developed with YouTube" })).toHaveAttribute(
       "src",
-      "https://developers.google.com/static/youtube/images/developed-with-youtube-sentence-case-light.png"
+      "https://developers.google.com/static/youtube/images/developed-with-youtube-sentence-case-dark.png"
     );
     expect(screen.getByText(/not supplied by YouTube/)).toBeVisible();
   });
@@ -31,11 +31,19 @@ describe("YouTube source attribution", () => {
       "/programs",
       "/settings",
       "/onboarding",
-      "/system/health"
+      "/system/health",
+      "/system/cost",
+      "/data-quality",
+      "/settings/compliance",
+      "/reviews",
+      "/topics",
+      "/alerts",
+      "/recommendations",
+      "/actions"
     ]) {
       expect(pathnameHasYouTubeApiPresence(path), path).toBe(true);
     }
-    for (const path of ["/login", "/privacy", "/terms", "/data-deletion", "/settings/compliance"]) {
+    for (const path of ["/login", "/privacy", "/terms", "/data-deletion", "/team"]) {
       expect(pathnameHasYouTubeApiPresence(path), path).toBe(false);
     }
   });

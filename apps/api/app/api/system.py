@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hmac
+import re
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 from urllib.parse import urlencode
@@ -338,6 +339,10 @@ def get_app_settings(
     user: CurrentUser,
 ) -> dict[str, Any]:
     organization = db.get(Organization, user.organization_id)
+    branding = organization.branding if organization else {}
+    stored_default_appearance = branding.get("default_appearance")
+    stored_accent = branding.get("accent_color")
+    stored_logo = branding.get("logo_data_url")
     stored = db.scalars(
         select(AppSetting).where(
             AppSetting.organization_id == user.organization_id,
@@ -375,8 +380,22 @@ def get_app_settings(
         "owned_channel_connected": oauth_connection["usable"],
         "ml_provider": values.get("ml_provider", "deterministic_local"),
         "email_configured": settings.smtp_configured,
-        "branding_name": (
-            organization.branding.get("name") if organization else "Newsroom workspace"
+        "branding_name": (branding.get("name") if organization else "Newsroom workspace"),
+        "default_appearance": (
+            stored_default_appearance if stored_default_appearance in {"light", "dark"} else "dark"
+        ),
+        "branding_accent": (
+            stored_accent
+            if isinstance(stored_accent, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", stored_accent)
+            else None
+        ),
+        "branding_logo_data_url": (
+            stored_logo
+            if isinstance(stored_logo, str)
+            and stored_logo.lower().startswith(
+                ("data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,")
+            )
+            else None
         ),
         "user_role": user.role.value,
         "credential_status": {
@@ -427,6 +446,10 @@ def update_settings(
     administrator: Annotated[User, Depends(require_minimum_role(Role.ADMINISTRATOR))],
 ) -> dict[str, Any]:
     changes = payload.model_dump(exclude_none=True)
+    response_fields = set(changes)
+    response_fields.discard("remove_branding_logo")
+    if payload.remove_branding_logo:
+        response_fields.add("branding_logo_data_url")
     nested_compliance = changes.pop("compliance", {})
     accepted: bool | None = None
     if isinstance(nested_compliance, dict):
@@ -444,6 +467,23 @@ def update_settings(
     if "branding_name" in changes:
         branding = dict(organization.branding)
         branding["name"] = str(changes.pop("branding_name"))
+        organization.branding = branding
+    if "default_appearance" in changes:
+        branding = dict(organization.branding)
+        branding["default_appearance"] = str(changes.pop("default_appearance"))
+        organization.branding = branding
+    if "branding_accent" in changes:
+        branding = dict(organization.branding)
+        branding["accent_color"] = str(changes.pop("branding_accent"))
+        organization.branding = branding
+    if "branding_logo_data_url" in changes:
+        branding = dict(organization.branding)
+        branding["logo_data_url"] = str(changes.pop("branding_logo_data_url"))
+        organization.branding = branding
+    remove_branding_logo = changes.pop("remove_branding_logo", False)
+    if remove_branding_logo:
+        branding = dict(organization.branding)
+        branding.pop("logo_data_url", None)
         organization.branding = branding
     if "reporting_time" in changes:
         hour, minute = str(changes.pop("reporting_time")).split(":", 1)
@@ -498,10 +538,10 @@ def update_settings(
         action="settings.update",
         object_type="organization",
         object_id=administrator.organization_id,
-        details={"fields": sorted(payload.model_dump(exclude_none=True))},
+        details={"fields": sorted(response_fields)},
     )
     db.commit()
-    return {"status": "updated", "fields": sorted(payload.model_dump(exclude_none=True))}
+    return {"status": "updated", "fields": sorted(response_fields)}
 
 
 @models_router.get("")

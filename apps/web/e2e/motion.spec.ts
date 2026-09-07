@@ -176,15 +176,9 @@ test("route loading is structured and animated before data resolves", async ({ p
   const themeButton = page.getByRole("button", { name: "Dark mode" });
   if (await themeButton.isVisible()) await themeButton.click();
 
-  let delayed = false;
-  await page.route(/\/competitors(?:\?|$)/, async (route) => {
-    if (!delayed && route.request().resourceType() === "fetch") {
-      delayed = true;
-      await new Promise((resolve) => setTimeout(resolve, 900));
-    }
-    await route.continue();
+  await page.getByRole("link", { name: "Competitors" }).evaluate((element) => {
+    element.setAttribute("href", "/competitors?loading_probe=1");
   });
-
   await page.getByRole("link", { name: "Competitors" }).click({ noWaitAfter: true });
   const loader = page.locator(".loading-page");
   await expect(loader).toBeVisible();
@@ -203,7 +197,7 @@ test("route loading is structured and animated before data resolves", async ({ p
   await expect(page.getByRole("heading", { name: "Competitive board" })).toBeVisible();
 });
 
-test("competitive board uses a shared bloom, optional owned loop, and in-place raw leaderboard", async ({ page }, testInfo) => {
+test("competitive board uses a shared bloom, optional owned loop, and policy-safe comparison gate", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "chromium", "The Competitive Board motion is inspected in desktop Chromium.");
   test.skip(!email || !password, "Authenticated motion coverage requires the isolated E2E runtime.");
 
@@ -229,7 +223,8 @@ test("competitive board uses a shared bloom, optional owned loop, and in-place r
   expect(Math.abs(fluidLayout.boardWidth - fluidLayout.contentWidth)).toBeLessThanOrEqual(1);
 
   await expect(page.getByRole("heading", { name: "Share of observed uploads" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Top channels by raw evidence" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Raw evidence remains available" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Top channels by raw evidence" })).toHaveCount(0);
   await expect(page.locator(".cb-map-event-bloom")).toHaveCount(0);
   await expect
     .poll(() => page.locator(".cb-map-events-layer").evaluate((element) =>
@@ -293,52 +288,13 @@ test("competitive board uses a shared bloom, optional owned loop, and in-place r
     await expect(page.locator(".cb-map-owned-pulse")).toHaveCount(1);
   }
 
-  const visibleRanks = page.locator(".cb-leaderboard-list > li");
-  await expect.poll(() => visibleRanks.count()).toBeGreaterThanOrEqual(3);
-  expect(await visibleRanks.count()).toBeLessThanOrEqual(5);
-  await expect(page.getByLabel("First place")).toBeVisible();
-  await expect(page.getByLabel("Second place")).toBeVisible();
-  await expect(page.getByLabel("Third place")).toBeVisible();
-  const leaderboardUrl = page.url();
-  const uploadTab = page.locator(".cb-leaderboard-tabs").getByRole("button", { name: "Upload quantity" });
-  const movementTab = page.locator(".cb-leaderboard-tabs").getByRole("button", { name: "View movement" });
-  await expect(uploadTab).toHaveAttribute("aria-pressed", "true");
-  await page.locator(".cb-leaderboard").scrollIntoViewIfNeeded();
-  await page.waitForTimeout(1_700);
-  await page.screenshot({
-    path: "../../artifacts/ui-review/competitive-board-leaderboard-1440-dark.png",
-    fullPage: true
-  });
-  await page.locator(".cb-leaderboard").screenshot({
-    path: "../../artifacts/ui-review/competitive-board-leaderboard-panel-1440-dark.png"
-  });
-
-  const lightModeButton = page.getByRole("button", { name: "Light mode" });
-  if (await lightModeButton.isVisible()) {
-    await lightModeButton.click();
-    await page.waitForTimeout(350);
-    await page.locator(".cb-leaderboard").screenshot({
-      path: "../../artifacts/ui-review/competitive-board-leaderboard-panel-1440-light.png"
-    });
-    await page.getByRole("button", { name: "Dark mode" }).click();
-  }
-  await movementTab.click();
-  await expect(movementTab).toHaveAttribute("aria-pressed", "true");
-  expect(page.url()).toBe(leaderboardUrl);
-  await expect
-    .poll(() => page.locator(".cb-leaderboard-list > li").first().evaluate((element) =>
-      element.getAnimations().map((animation) => (animation as CSSAnimation).animationName)
-    ))
-    .toContain("cb-motion-rank-arrive");
-
   await page.setViewportSize({ width: 360, height: 800 });
-  await page.locator(".cb-leaderboard").scrollIntoViewIfNeeded();
-  await page.waitForTimeout(1_700);
+  await page.getByRole("heading", { name: "Raw evidence remains available" }).scrollIntoViewIfNeeded();
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
     .toBe(true);
   await page.screenshot({
-    path: "../../artifacts/ui-review/competitive-board-leaderboard-360-dark.png",
+    path: "../../artifacts/ui-review/competitive-board-policy-gate-360-dark.png",
     fullPage: false
   });
 
@@ -355,7 +311,4 @@ test("competitive board uses a shared bloom, optional owned loop, and in-place r
       .poll(() => page.locator(".cb-map-owned-mask-window").evaluate((element) => element.getAnimations().length))
       .toBe(0);
   }
-  await expect
-    .poll(() => page.locator(".cb-leaderboard-list > li").first().evaluate((element) => element.getAnimations().length))
-    .toBe(0);
 });

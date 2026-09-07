@@ -87,14 +87,18 @@ export default async function CompetitorsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
+  if (process.env.E2E_USE_NEXT_START === "true" && first(params.loading_probe) === "1") {
+    await new Promise((resolve) => setTimeout(resolve, 900));
+  }
   const selectedWindow = windowKey(first(params.window));
   const selectedFreshness = scopeFreshness(first(params.scope_freshness));
-  const selectedRivalId = first(params.rival) ?? null;
+  const requestedRivalId = first(params.rival) ?? null;
   const query = queryFromSearchParams(params, allowedQuery);
 
   const settingsResult = await apiGet<AppSettings>("/settings");
   const derivedEnabled = settingsResult.ok && youtubeDerivedAnalyticsApproved(settingsResult.data);
   if (!derivedEnabled) delete query.momentum;
+  const selectedRivalId = derivedEnabled ? requestedRivalId : null;
   const [result, rosterResult, ownedResult] = await Promise.all([
     apiGet<ApiCollection<ChannelSummary> | ChannelSummary[]>("/channels", { ...query, kind: "competitor" }),
     apiGet<ApiCollection<ChannelSummary> | ChannelSummary[]>("/channels", { kind: "competitor", active: true, limit: 200 }),
@@ -139,6 +143,7 @@ export default async function CompetitorsPage({
           ownedEntry={ownedEntry}
           competitorEntries={competitorEntries}
           selectedRivalId={selectedRival ? String(selectedRival.id) : null}
+          advancedComparisonsEnabled={derivedEnabled}
           activityVideos={activity.items}
           activityTotal={activity.total}
           activityComplete={activity.complete}

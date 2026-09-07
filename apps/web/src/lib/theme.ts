@@ -9,6 +9,12 @@ export function normalizeThemePreference(value: unknown): ThemePreference {
     : "system";
 }
 
+export function normalizeStoredThemePreference(value: unknown): ThemePreference | null {
+  return value === "light" || value === "dark" || value === "system"
+    ? value
+    : null;
+}
+
 export function resolveThemePreference(
   preference: ThemePreference,
   prefersDark: boolean
@@ -21,9 +27,19 @@ export function resolveThemePreference(
 
 export function readThemePreference(storage: Pick<Storage, "getItem">): ThemePreference {
   try {
-    return normalizeThemePreference(storage.getItem(THEME_STORAGE_KEY));
+    return normalizeStoredThemePreference(storage.getItem(THEME_STORAGE_KEY)) ?? "system";
   } catch {
     return "system";
+  }
+}
+
+export function readStoredThemePreference(
+  storage: Pick<Storage, "getItem">
+): ThemePreference | null {
+  try {
+    return normalizeStoredThemePreference(storage.getItem(THEME_STORAGE_KEY));
+  } catch {
+    return null;
   }
 }
 
@@ -55,6 +71,19 @@ export function readBrowserThemePreference(
   }
 }
 
+export function readStoredBrowserThemePreference(
+  storageOwner?: BrowserStorageOwner
+): ThemePreference | null {
+  const owner =
+    storageOwner ?? (typeof window === "undefined" ? undefined : window);
+  if (!owner) return null;
+  try {
+    return readStoredThemePreference(owner.localStorage);
+  } catch {
+    return null;
+  }
+}
+
 export function persistBrowserThemePreference(
   preference: ThemePreference,
   storageOwner?: BrowserStorageOwner
@@ -80,14 +109,15 @@ export function applyThemePreference(
   return resolved;
 }
 
-/**
- * Runs before hydration so a persisted explicit theme never flashes the
- * system theme. Keep this dependency-free: it is injected into the document
- * head with the request CSP nonce.
- */
-export const THEME_BOOTSTRAP_SCRIPT = `
+/** Runs before hydration so neither a personal override nor the tenant default flashes. */
+export function createThemeBootstrapScript(
+  organizationDefault: ResolvedTheme = "dark"
+): string {
+  const safeDefault = organizationDefault === "light" ? "light" : "dark";
+  return `
 (function () {
-  var preference = "system";
+  var organizationDefault = "${safeDefault}";
+  var preference = null;
   try {
     var stored = window.localStorage.getItem("${THEME_STORAGE_KEY}");
     if (stored === "light" || stored === "dark" || stored === "system") {
@@ -98,8 +128,15 @@ export const THEME_BOOTSTRAP_SCRIPT = `
   try {
     prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
   } catch (_) {}
-  var resolved = preference === "system" ? (prefersDark ? "dark" : "light") : preference;
+  var resolved = preference === null
+    ? organizationDefault
+    : preference === "system"
+      ? (prefersDark ? "dark" : "light")
+      : preference;
   var root = document.documentElement;
-  root.dataset.themePreference = preference;
+  root.dataset.themePreference = preference === null ? "organization" : preference;
   root.dataset.theme = resolved;
 })();`;
+}
+
+export const THEME_BOOTSTRAP_SCRIPT = createThemeBootstrapScript("dark");

@@ -80,6 +80,20 @@ export default async function SettingsPage() {
                           "Not configured"
                       },
                       {
+                        label: "Default appearance",
+                        value: settings.default_appearance === "light" ? "Light" : "Dark"
+                      },
+                      {
+                        label: "Brand accent",
+                        value: settings.branding_accent ?? "Product default"
+                      },
+                      {
+                        label: "Organization icon",
+                        value: settings.branding_logo_data_url
+                          ? "Custom icon configured"
+                          : "Owned-channel image or generated initials"
+                      },
+                      {
                         label: "Timezone",
                         value: settings.timezone ?? "Asia/Karachi"
                       },

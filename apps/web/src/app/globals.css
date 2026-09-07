@@ -1530,7 +1530,8 @@ button.icon-button {
 }
 
 .page-content {
-  width: min(100%, var(--content-max));
+  width: 100%;
+  max-width: none;
   min-height: calc(100vh - 3.75rem);
   margin: 0 auto;
   padding: var(--space-6) var(--space-6) var(--space-8);
@@ -5832,6 +5833,123 @@ textarea::placeholder {
   }
 }
 
+/* Tenant branding stays restrained: one accessible accent and one organization mark. */
+#nei-newsroom-canvas .nei-org-logo:has(.nei-org-logo-image) {
+  overflow: hidden;
+  padding: 0;
+  background: color-mix(in srgb, var(--nei-surface) 92%, transparent);
+}
+
+#nei-newsroom-canvas .nei-org-logo-image {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+
+.branding-settings-grid {
+  display: grid;
+  grid-template-columns: minmax(15rem, .8fr) repeat(2, minmax(13rem, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.branding-settings-grid > label {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+}
+
+.branding-settings-grid input[type="color"] {
+  width: 100%;
+  min-height: var(--control-height);
+  padding: 4px;
+  cursor: pointer;
+}
+
+.branding-settings-grid input[type="file"] {
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+}
+
+.branding-preview {
+  display: flex;
+  min-width: 0;
+  min-height: 92px;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--branding-preview-accent) 42%, var(--color-border));
+  border-left: 4px solid var(--branding-preview-accent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--branding-preview-accent) 7%, var(--color-surface));
+}
+
+.branding-preview > span:last-child {
+  min-width: 0;
+}
+
+.branding-preview strong,
+.branding-preview small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branding-preview small {
+  margin-top: 3px;
+  color: var(--color-text-muted);
+}
+
+.branding-preview__mark {
+  width: 58px;
+  height: 58px;
+  display: grid;
+  flex: 0 0 58px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--branding-preview-accent) 55%, var(--color-border));
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--branding-preview-accent) 12%, var(--color-surface-raised));
+  color: var(--branding-preview-accent);
+  font-size: 13px;
+  font-weight: 850;
+  letter-spacing: .06em;
+}
+
+.branding-preview__mark img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+
+@media (max-width: 64rem) {
+  .branding-settings-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .branding-preview {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 44rem) {
+  .branding-settings-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .branding-preview {
+    grid-column: auto;
+  }
+}
+
 .spin {
   animation: spin 800ms linear infinite;
 }
@@ -6959,8 +7077,9 @@ summary {
 
 .youtube-attribution__brand img {
   display: block;
-  width: auto;
-  height: 1.5rem;
+  width: 9rem;
+  max-width: 100%;
+  height: auto;
 }
 
 .youtube-attribution p {
@@ -8377,6 +8496,24 @@ summary {
 #nei-newsroom-canvas .nei-service-state i { width: 7px; height: 7px; border-radius: 50%; background: var(--nei-success); }
 #nei-newsroom-canvas .nei-sidebar-foot p { margin: 10px 0 0; color: var(--nei-sidebar-muted); font-size: 12px; line-height: 17px; }
 #nei-newsroom-canvas .nei-sidebar-foot p svg { width: 13px; height: 13px; vertical-align: -2px; }
+#nei-newsroom-canvas .nei-legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  margin-top: 10px;
+  font-size: 11px;
+  line-height: 16px;
+}
+#nei-newsroom-canvas .nei-legal-links a {
+  color: var(--nei-sidebar-muted);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 48%, transparent);
+  text-underline-offset: 2px;
+}
+#nei-newsroom-canvas .nei-legal-links a:hover,
+#nei-newsroom-canvas .nei-legal-links a:focus-visible {
+  color: var(--nei-sidebar-text);
+}
 
 #nei-newsroom-canvas .nei-main {
   min-width: 0;
@@ -9548,7 +9685,7 @@ summary {
       font-variant-numeric: tabular-nums;
     }
 
-    html:has(#nei-newsroom-canvas), body:has(#nei-newsroom-canvas) { margin: 0; min-width: 0; background: #05070a; }
+    html:has(#nei-newsroom-canvas), body:has(#nei-newsroom-canvas) { margin: 0; min-width: 0; background: var(--nei-canvas, var(--color-canvas)); }
     #nei-newsroom-canvas [hidden] { display: none !important; }
 
     #nei-newsroom-canvas .nei-timeline div {
@@ -13659,4 +13796,52 @@ summary {
   #main-content .cb-map-owned-pulse {
     opacity: 0 !important;
   }
+}
+
+/* Final cascade: tenant tokens override the shared light/dark product palette only. */
+#nei-newsroom-canvas[data-tenant-accent="custom"] {
+  --nei-brand: var(--tenant-accent-light);
+  --nei-brand-strong: var(--tenant-accent-light-hover);
+  --nei-brand-soft: color-mix(in srgb, var(--tenant-accent-light) 12%, transparent);
+  --color-tenant-accent: var(--tenant-accent-light);
+  --color-tenant-accent-hover: var(--tenant-accent-light-hover);
+  --color-tenant-accent-soft: var(--nei-brand-soft);
+  --color-accent: var(--nei-brand);
+  --color-accent-hover: var(--nei-brand-strong);
+  --color-accent-soft: var(--nei-brand-soft);
+  --color-on-accent: var(--tenant-on-accent-light);
+}
+
+#nei-newsroom-canvas[data-tenant-accent="custom"] .nei-action.is-primary {
+  color: var(--color-on-accent);
+}
+
+#nei-newsroom-canvas[data-tenant-accent="custom"] .nei-product-mark {
+  color: var(--color-on-accent);
+}
+
+#nei-newsroom-canvas[data-tenant-accent="custom"] .nei-org-context {
+  border-left-color: var(--tenant-accent-shell);
+}
+
+#nei-newsroom-canvas[data-tenant-accent="custom"] .nei-org-logo {
+  border-color: color-mix(in srgb, var(--tenant-accent-shell) 62%, var(--nei-border));
+  color: var(--tenant-accent-shell);
+}
+
+#nei-newsroom-canvas[data-tenant-accent="custom"] .nei-nav-item.is-active {
+  box-shadow: inset 3px 0 var(--tenant-accent-shell);
+}
+
+#nei-newsroom-canvas[data-tenant-accent="custom"][data-theme="dark"] {
+  --nei-brand: var(--tenant-accent-dark);
+  --nei-brand-strong: var(--tenant-accent-dark-hover);
+  --nei-brand-soft: color-mix(in srgb, var(--tenant-accent-dark) 12%, transparent);
+  --color-tenant-accent: var(--tenant-accent-dark);
+  --color-tenant-accent-hover: var(--tenant-accent-dark-hover);
+  --color-tenant-accent-soft: var(--nei-brand-soft);
+  --color-accent: var(--nei-brand);
+  --color-accent-hover: var(--nei-brand-strong);
+  --color-accent-soft: var(--nei-brand-soft);
+  --color-on-accent: var(--tenant-on-accent-dark);
 }

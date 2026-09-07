@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import binascii
 from datetime import date, datetime, time, timedelta
 from typing import Annotated, Any, Generic, Literal, TypeVar
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -1013,6 +1015,13 @@ class ComplianceSettingsUpdate(StrictModel):
 
 class SettingsUpdate(StrictModel):
     organization_name: str | None = Field(default=None, min_length=1, max_length=160)
+    default_appearance: Literal["light", "dark"] | None = None
+    branding_accent: str | None = Field(
+        default=None,
+        pattern=r"^#[0-9A-Fa-f]{6}$",
+    )
+    branding_logo_data_url: str | None = Field(default=None, max_length=350_000)
+    remove_branding_logo: bool | None = None
     automatic_channel_refresh_enabled: bool | None = None
     timezone: str | None = Field(default=None, min_length=2, max_length=64)
     daily_report_hour: int | None = Field(default=None, ge=0, le=23)
@@ -1039,6 +1048,47 @@ class SettingsUpdate(StrictModel):
         if not normalized:
             raise ValueError("organization identity fields must not be blank")
         return normalized
+
+    @field_validator("branding_accent", mode="before")
+    @classmethod
+    def normalize_branding_accent(cls, value: Any) -> Any:
+        if value is None or not isinstance(value, str):
+            return value
+        return value.strip().upper()
+
+    @field_validator("branding_logo_data_url")
+    @classmethod
+    def validate_branding_logo_data_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        prefix, separator, payload = value.partition(",")
+        supported_prefixes = {
+            "data:image/png;base64": "image/png",
+            "data:image/jpeg;base64": "image/jpeg",
+            "data:image/webp;base64": "image/webp",
+        }
+        media_type = supported_prefixes.get(prefix.lower())
+        if not separator or media_type is None or not payload:
+            raise ValueError("organization logo must be a PNG, JPEG, or WebP data URL")
+        try:
+            decoded = base64.b64decode(payload, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise ValueError("organization logo contains invalid base64 data") from exc
+        if not decoded or len(decoded) > 256 * 1024:
+            raise ValueError("organization logo must be no larger than 256 KiB")
+        valid_signature = (
+            (media_type == "image/png" and decoded.startswith(b"\x89PNG\r\n\x1a\n"))
+            or (media_type == "image/jpeg" and decoded.startswith(b"\xff\xd8\xff"))
+            or (
+                media_type == "image/webp"
+                and decoded.startswith(b"RIFF")
+                and decoded[8:12] == b"WEBP"
+            )
+        )
+        if not valid_signature:
+            raise ValueError("organization logo content does not match its declared image type")
+        canonical_payload = base64.b64encode(decoded).decode("ascii")
+        return f"data:{media_type};base64,{canonical_payload}"
 
     @field_validator("timezone")
     @classmethod

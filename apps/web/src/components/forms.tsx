@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Link2, LoaderCircle, Send, X } from "lucide-react";
-import { useActionState, useEffect, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { useRouter } from "next/navigation";
 import type { MutationState } from "@/app/_mutations";
@@ -543,8 +543,18 @@ export function SettingsForm({
 }) {
   const [state, formAction] = useActionState(action, initialMutationState);
   const router = useRouter();
+  const [accentPreview, setAccentPreview] = useState(
+    settings.branding_accent ?? "#F28C34"
+  );
+  const [logoPreview, setLogoPreview] = useState<string | null>(
+    settings.branding_logo_data_url ?? null
+  );
+  const [removeLogo, setRemoveLogo] = useState(false);
   const updatedOrganizationName = state.tenantIdentity?.organizationName;
   const updatedBrandingName = state.tenantIdentity?.brandingName;
+  const updatedAccentColor = state.tenantIdentity?.accentColor;
+  const updatedLogoDataUrl = state.tenantIdentity?.logoDataUrl;
+  const updatedDefaultAppearance = state.tenantIdentity?.defaultAppearance;
   useEffect(() => {
     if (
       state.status !== "success" ||
@@ -554,11 +564,22 @@ export function SettingsForm({
     window.dispatchEvent(new CustomEvent(TENANT_IDENTITY_UPDATED_EVENT, {
       detail: {
         organizationName: updatedOrganizationName,
-        brandingName: updatedBrandingName
+        brandingName: updatedBrandingName,
+        accentColor: updatedAccentColor,
+        logoDataUrl: updatedLogoDataUrl,
+        defaultAppearance: updatedDefaultAppearance
       }
     }));
     router.refresh();
-  }, [router, state.status, updatedBrandingName, updatedOrganizationName]);
+  }, [
+    router,
+    state.status,
+    updatedAccentColor,
+    updatedBrandingName,
+    updatedDefaultAppearance,
+    updatedLogoDataUrl,
+    updatedOrganizationName
+  ]);
   const configuredReportFrequency = settings.report_frequency ?? "daily";
   const reportFrequency = [
     "daily",
@@ -630,6 +651,88 @@ export function SettingsForm({
             </select>
           </label>
         </div>
+      </fieldset>
+      <fieldset>
+        <legend>Brand appearance</legend>
+        <div className="branding-settings-grid">
+          <div className="branding-preview" style={{ "--branding-preview-accent": accentPreview } as CSSProperties}>
+            <span className="branding-preview__mark" aria-hidden="true">
+              {logoPreview ? (
+                <img src={logoPreview} alt="" width={56} height={56} />
+              ) : (
+                (settings.branding_name ?? settings.organization_name ?? "NEI")
+                  .replace(/[^A-Za-z0-9]/gu, "")
+                  .slice(0, 3)
+                  .toUpperCase() || "NEI"
+              )}
+            </span>
+            <span>
+              <strong>{settings.branding_name ?? settings.organization_name ?? "Newsroom"}</strong>
+              <small>Persistent shell preview</small>
+            </span>
+          </div>
+          <label>
+            <span>Default appearance</span>
+            <select
+              aria-label="Default appearance"
+              name="default_appearance"
+              defaultValue={settings.default_appearance === "light" ? "light" : "dark"}
+            >
+              <option value="dark">Dark</option>
+              <option value="light">Light</option>
+            </select>
+            <small>Used when a browser has no saved personal theme choice.</small>
+          </label>
+          <label>
+            <span>Brand accent</span>
+            <input
+              aria-label="Brand accent"
+              name="branding_accent"
+              type="color"
+              value={accentPreview}
+              onChange={(event) => setAccentPreview(event.target.value.toUpperCase())}
+            />
+            <small>Applied to navigation, actions, focus states, tenant identity, and owned-newsroom emphasis. Rival evidence colors stay stable.</small>
+          </label>
+          <label className="field-wide">
+            <span>Organization icon</span>
+            <input
+              aria-label="Organization icon"
+              name="branding_logo"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (!file || file.size > 256 * 1024) return;
+                const reader = new FileReader();
+                reader.addEventListener("load", () => {
+                  if (typeof reader.result === "string") setLogoPreview(reader.result);
+                }, { once: true });
+                reader.readAsDataURL(file);
+                setRemoveLogo(false);
+              }}
+            />
+            <small>PNG, JPEG, or WebP; square artwork works best; maximum 256 KiB.</small>
+          </label>
+          {settings.branding_logo_data_url ? (
+            <label className="check-field field-wide">
+              <input
+                type="checkbox"
+                name="remove_branding_logo"
+                value="true"
+                checked={removeLogo}
+                onChange={(event) => {
+                  setRemoveLogo(event.target.checked);
+                  setLogoPreview(event.target.checked ? null : settings.branding_logo_data_url ?? null);
+                }}
+              />
+              <span>Remove the uploaded organization icon</span>
+            </label>
+          ) : null}
+        </div>
+        <Notice tone="neutral" title="Source-authentic channel identity">
+          Owned and competitor channel icons continue to come from each channel&apos;s public YouTube metadata. The organization icon brands this workspace without relabeling source evidence.
+        </Notice>
       </fieldset>
       <fieldset>
         <legend>Automatic channel collection</legend>

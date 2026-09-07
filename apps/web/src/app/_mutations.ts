@@ -12,6 +12,9 @@ export interface MutationState {
   tenantIdentity?: {
     organizationName: string;
     brandingName: string;
+    accentColor?: string | null;
+    logoDataUrl?: string | null;
+    defaultAppearance?: "light" | "dark";
   };
   invitationToken?: string;
 }
@@ -438,11 +441,41 @@ export async function updateSettings(
     return { status: "error", message: "Select a valid report frequency." };
   }
   const [hour, minute] = reportingTime?.split(":").map(Number) ?? [];
+  const defaultAppearance = requiredString(formData, "default_appearance");
+  if (defaultAppearance && !["light", "dark"].includes(defaultAppearance)) {
+    return { status: "error", message: "Select a valid default appearance." };
+  }
+  const brandingAccent = requiredString(formData, "branding_accent")?.toUpperCase();
+  if (brandingAccent && !/^#[0-9A-F]{6}$/u.test(brandingAccent)) {
+    return { status: "error", message: "Choose a valid six-digit brand accent color." };
+  }
+  const logoEntry = formData.get("branding_logo");
+  const removeBrandingLogo = requiredString(formData, "remove_branding_logo") === "true";
+  let brandingLogoDataUrl: string | undefined;
+  if (typeof logoEntry !== "string" && logoEntry && logoEntry.size > 0) {
+    if (removeBrandingLogo) {
+      return { status: "error", message: "Choose a new organization icon or remove the current one, not both." };
+    }
+    if (!["image/png", "image/jpeg", "image/webp"].includes(logoEntry.type)) {
+      return { status: "error", message: "Organization icons must be PNG, JPEG, or WebP images." };
+    }
+    if (logoEntry.size > 256 * 1024) {
+      return { status: "error", message: "Organization icons must be 256 KiB or smaller." };
+    }
+    const encoded = Buffer.from(await logoEntry.arrayBuffer()).toString("base64");
+    brandingLogoDataUrl = `data:${logoEntry.type};base64,${encoded}`;
+  }
   const automaticRefreshControl =
     requiredString(formData, "automatic_channel_refresh_control") === "present";
   const body = {
     organization_name: organizationName,
     branding_name: brandingName,
+    ...(defaultAppearance
+      ? { default_appearance: defaultAppearance }
+      : {}),
+    ...(brandingAccent ? { branding_accent: brandingAccent } : {}),
+    ...(brandingLogoDataUrl ? { branding_logo_data_url: brandingLogoDataUrl } : {}),
+    ...(removeBrandingLogo ? { remove_branding_logo: true } : {}),
     timezone: requiredString(formData, "timezone"),
     alert_sensitivity: requiredString(formData, "alert_sensitivity"),
     report_frequency: reportFrequency,
@@ -460,7 +493,16 @@ export async function updateSettings(
   return {
     status: "success",
     message: "Settings saved.",
-    tenantIdentity: { organizationName, brandingName }
+    tenantIdentity: {
+      organizationName,
+      brandingName,
+      ...(brandingAccent ? { accentColor: brandingAccent } : {}),
+      ...(brandingLogoDataUrl ? { logoDataUrl: brandingLogoDataUrl } : {}),
+      ...(removeBrandingLogo ? { logoDataUrl: null } : {}),
+      ...(defaultAppearance === "light" || defaultAppearance === "dark"
+        ? { defaultAppearance }
+        : {})
+    }
   };
 }
 

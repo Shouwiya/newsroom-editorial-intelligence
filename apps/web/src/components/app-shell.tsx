@@ -20,13 +20,17 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { isDemoBuild } from "@/lib/api";
 import {
   applyThemePreference,
-  persistBrowserThemePreference
+  persistBrowserThemePreference,
+  readStoredBrowserThemePreference
 } from "@/lib/theme";
 import {
+  normalizeTenantAccent,
+  normalizeTenantLogoDataUrl,
+  tenantAccentPalette,
   TENANT_IDENTITY_UPDATED_EVENT,
   tenantBrandIdentity,
   type TenantIdentityUpdatedDetail
@@ -157,34 +161,56 @@ function channelAvatarFromPayload(payload: unknown, preferredName: string): stri
 export function AppShell({
   children,
   role,
+  tenantId,
   organizationName,
   brandingName,
+  brandingAccent,
+  brandingLogoDataUrl,
+  defaultAppearance = "dark",
   timezone,
   derivedAnalyticsEnabled = false
 }: {
   children: ReactNode;
   role?: UserRole | (string & {});
+  tenantId?: string | number | null;
   organizationName?: string | null;
   brandingName?: string | null;
+  brandingAccent?: string | null;
+  brandingLogoDataUrl?: string | null;
+  defaultAppearance?: "light" | "dark";
   timezone?: string | null;
   derivedAnalyticsEnabled?: boolean;
 }) {
   const pathname = usePathname();
   const [tenantOverride, setTenantOverride] = useState<({
+    sourceTenantId?: string | number | null;
     sourceOrganizationName?: string | null;
     sourceBrandingName?: string | null;
+    sourceBrandingAccent?: string | null;
+    sourceBrandingLogoDataUrl?: string | null;
+    sourceDefaultAppearance?: "light" | "dark";
   } & TenantIdentityUpdatedDetail) | null>(null);
   const tenantInput = tenantOverride &&
+    tenantOverride.sourceTenantId === tenantId &&
     tenantOverride.sourceOrganizationName === organizationName &&
-    tenantOverride.sourceBrandingName === brandingName
+    tenantOverride.sourceBrandingName === brandingName &&
+    tenantOverride.sourceBrandingAccent === brandingAccent &&
+    tenantOverride.sourceBrandingLogoDataUrl === brandingLogoDataUrl &&
+    tenantOverride.sourceDefaultAppearance === defaultAppearance
     ? tenantOverride
-    : { organizationName, brandingName };
+    : {
+        organizationName,
+        brandingName,
+        accentColor: brandingAccent,
+        logoDataUrl: brandingLogoDataUrl,
+        defaultAppearance
+      };
   const tenant = tenantBrandIdentity(tenantInput);
   const [openPathname, setOpenPathname] = useState<string | null>(null);
   const open = openPathname === pathname;
   const [mobileNavigation, setMobileNavigation] = useState(false);
-  const [theme, setTheme] = useState<"dark" | "light">("dark");
-  const [channelAvatarUrl, setChannelAvatarUrl] = useState<string | null>(null);
+  const [theme, setTheme] = useState<"dark" | "light">(defaultAppearance);
+  const [channelAvatar, setChannelAvatar] = useState<{ key: string; url: string } | null>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const navigationRef = useRef<HTMLElement>(null);
 
@@ -193,10 +219,17 @@ export function AppShell({
       const detail = (event as CustomEvent<TenantIdentityUpdatedDetail>).detail;
       if (!detail?.organizationName || !detail.brandingName) return;
       setTenantOverride({
+        sourceTenantId: tenantId,
         sourceOrganizationName: organizationName,
         sourceBrandingName: brandingName,
+        sourceBrandingAccent: brandingAccent,
+        sourceBrandingLogoDataUrl: brandingLogoDataUrl,
+        sourceDefaultAppearance: defaultAppearance,
         organizationName: detail.organizationName,
-        brandingName: detail.brandingName
+        brandingName: detail.brandingName,
+        accentColor: detail.accentColor === undefined ? brandingAccent : detail.accentColor,
+        logoDataUrl: detail.logoDataUrl === undefined ? brandingLogoDataUrl : detail.logoDataUrl,
+        defaultAppearance: detail.defaultAppearance ?? defaultAppearance
       });
     }
     window.addEventListener(TENANT_IDENTITY_UPDATED_EVENT, updateTenantIdentity);
@@ -204,7 +237,7 @@ export function AppShell({
       TENANT_IDENTITY_UPDATED_EVENT,
       updateTenantIdentity
     );
-  }, [brandingName, organizationName]);
+  }, [brandingAccent, brandingLogoDataUrl, brandingName, defaultAppearance, organizationName, tenantId]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -217,6 +250,13 @@ export function AppShell({
     observer.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
     return () => observer.disconnect();
   }, []);
+
+  useEffect(() => {
+    if (readStoredBrowserThemePreference() !== null) return;
+    const tenantDefault = tenantInput.defaultAppearance === "light" ? "light" : "dark";
+    applyThemePreference(document.documentElement, tenantDefault, tenantDefault === "dark");
+    document.documentElement.dataset.themePreference = "organization";
+  }, [tenantInput.defaultAppearance]);
 
   useEffect(() => {
     const query = window.matchMedia?.("(max-width: 56.25rem)");
@@ -276,20 +316,23 @@ export function AppShell({
     const controller = new AbortController();
     const base = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").replace(/\/+$/, "");
     const preferredName = `${tenantInput.brandingName ?? ""} ${tenantInput.organizationName ?? ""}`.trim() || "GNN";
+    const tenantKey = tenantId === null || tenantId === undefined
+      ? `${tenantInput.organizationName ?? ""}\u0000${tenantInput.brandingName ?? ""}`
+      : String(tenantId);
 
     void fetch(`${base}/channels?kind=owned&limit=25`, { credentials: "include", signal: controller.signal })
       .then(async (response) => response.ok ? response.json() as Promise<unknown> : null)
       .then((payload) => {
         const logo = channelAvatarFromPayload(payload, preferredName);
-        if (logo) setChannelAvatarUrl(logo);
+        if (logo) setChannelAvatar({ key: tenantKey, url: logo });
       })
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === "AbortError") return;
         // Keep initials when no owned-channel image is available.
       });
 
-    return () => controller.abort();
-  }, [tenantInput.brandingName, tenantInput.organizationName]);
+    return () => controller.abort(new DOMException("Owned channel logo request disposed", "AbortError"));
+  }, [tenantId, tenantInput.brandingName, tenantInput.organizationName]);
 
   const publicPath = [
     "/login",
@@ -319,6 +362,25 @@ export function AppShell({
   const topbarName = tenant.organizationName;
   const accountName = tenant.displayName;
   const orgMark = (tenantInput.brandingName || accountName || topbarName || "GNN").replace(/[^A-Za-z0-9]/g, "").slice(0, 3).toUpperCase() || "GNN";
+  const accentColor = normalizeTenantAccent(tenantInput.accentColor);
+  const accentPalette = tenantAccentPalette(accentColor);
+  const configuredLogoUrl = normalizeTenantLogoDataUrl(tenantInput.logoDataUrl);
+  const tenantAvatarKey = tenantId === null || tenantId === undefined
+    ? `${tenantInput.organizationName ?? ""}\u0000${tenantInput.brandingName ?? ""}`
+    : String(tenantId);
+  const channelAvatarUrl = channelAvatar?.key === tenantAvatarKey ? channelAvatar.url : null;
+  const identityLogoUrl = configuredLogoUrl ?? channelAvatarUrl;
+  const brandingStyle = accentPalette
+    ? ({
+        "--tenant-accent-light": accentPalette.light,
+        "--tenant-accent-light-hover": accentPalette.lightHover,
+        "--tenant-on-accent-light": accentPalette.lightOnAccent,
+        "--tenant-accent-dark": accentPalette.dark,
+        "--tenant-accent-dark-hover": accentPalette.darkHover,
+        "--tenant-on-accent-dark": accentPalette.darkOnAccent,
+        "--tenant-accent-shell": accentPalette.dark
+      } as CSSProperties)
+    : undefined;
 
   function toggleTheme() {
     const next = theme === "dark" ? "light" : "dark";
@@ -342,6 +404,8 @@ export function AppShell({
       data-prototype="version-c"
       data-derived-analytics={derivedAnalyticsEnabled ? "enabled" : "locked"}
       data-timezone={timezone ?? undefined}
+      data-tenant-accent={accentPalette ? "custom" : "default"}
+      style={brandingStyle}
     >
       <div className="nei-app">
         <header className="nei-topbar">
@@ -367,7 +431,17 @@ export function AppShell({
             </button>
 
             <div className="nei-org-context">
-              <div className="nei-org-logo" role="img" aria-label={`${topbarName} organization mark`}>{orgMark}</div>
+              <div className="nei-org-logo" role="img" aria-label={`${topbarName} organization mark`}>
+                {configuredLogoUrl ? (
+                  <img
+                    className="nei-org-logo-image"
+                    src={configuredLogoUrl}
+                    alt=""
+                    width={38}
+                    height={28}
+                  />
+                ) : orgMark}
+              </div>
               <div>
                 <span className="nei-eyebrow">Organization</span>
                 <b>{topbarName}</b>
@@ -401,10 +475,10 @@ export function AppShell({
               aria-label={`Open ${accountName} account and organization settings`}
               title={accountName}
             >
-              {channelAvatarUrl ? (
+              {identityLogoUrl ? (
                 <img
                   className="nei-avatar-image"
-                  src={channelAvatarUrl}
+                  src={identityLogoUrl}
                   alt=""
                   width={28}
                   height={28}
@@ -474,6 +548,11 @@ export function AppShell({
             <div className="nei-sidebar-foot">
               <div className="nei-service-state"><ShellYouTubeMark /><span>YouTube public data</span></div>
               <p><LockKeyhole aria-hidden="true" /> Advanced Intelligence remains locked until external approval.</p>
+              <nav className="nei-legal-links" aria-label="Legal and data controls">
+                <Link href="/privacy" onClick={closeNavigation}>Privacy</Link>
+                <Link href="/terms" onClick={closeNavigation}>Terms</Link>
+                <Link href="/data-deletion" onClick={closeNavigation}>Data deletion</Link>
+              </nav>
             </div>
           </aside>
 

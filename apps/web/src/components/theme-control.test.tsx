@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThemeControl } from "@/components/theme-control";
 import {
   applyThemePreference,
+  createThemeBootstrapScript,
   normalizeThemePreference,
   persistBrowserThemePreference,
   readBrowserThemePreference,
+  readStoredThemePreference,
   resolveThemePreference,
   THEME_STORAGE_KEY
 } from "@/lib/theme";
@@ -86,6 +88,18 @@ describe("theme preference utilities", () => {
 
     expect(readBrowserThemePreference(blockedStorage)).toBe("system");
     expect(() => persistBrowserThemePreference("dark", blockedStorage)).not.toThrow();
+  });
+
+  it("uses the organization default only when the browser has no personal choice", () => {
+    expect(readStoredThemePreference(window.localStorage)).toBeNull();
+    new Function(createThemeBootstrapScript("light"))();
+    expect(document.documentElement).toHaveAttribute("data-theme", "light");
+    expect(document.documentElement).toHaveAttribute("data-theme-preference", "organization");
+
+    window.localStorage.setItem(THEME_STORAGE_KEY, "dark");
+    new Function(createThemeBootstrapScript("light"))();
+    expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+    expect(document.documentElement).toHaveAttribute("data-theme-preference", "dark");
   });
 });
 

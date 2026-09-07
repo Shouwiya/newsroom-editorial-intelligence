@@ -1170,6 +1170,9 @@ export interface AppSettings {
   ml_provider?: string | null;
   email_configured?: boolean;
   branding_name?: string | null;
+  default_appearance?: "light" | "dark" | null;
+  branding_accent?: string | null;
+  branding_logo_data_url?: string | null;
   user_role?: string | null;
   credential_status?: {
     youtube_api_key?: boolean;

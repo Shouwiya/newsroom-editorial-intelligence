@@ -28,6 +28,9 @@ function useMobileViewport() {
 
 afterEach(() => {
   pathnameState.value = "/";
+  window.localStorage.clear();
+  delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.themePreference;
   vi.restoreAllMocks();
   if (originalMatchMedia) {
     Object.defineProperty(window, "matchMedia", {
@@ -85,6 +88,9 @@ describe("AppShell Version C shell", () => {
     ]) {
       expect(screen.getByRole("link", { name })).toBeVisible();
     }
+    expect(screen.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
+    expect(screen.getByRole("link", { name: "Terms" })).toHaveAttribute("href", "/terms");
+    expect(screen.getByRole("link", { name: "Data deletion" })).toHaveAttribute("href", "/data-deletion");
   });
 
   it("restores the bootstrapped theme preference when the shell remounts", async () => {
@@ -135,6 +141,32 @@ describe("AppShell Version C shell", () => {
     expect(screen.getByRole("link", { name: "Open GNN account and organization settings" })).toBeVisible();
   });
 
+  it("uses the tenant appearance default and renders a safe custom mark and accent", async () => {
+    const logo = "data:image/png;base64,iVBORw0KGgo=";
+    const { container } = render(
+      <AppShell
+        role="administrator"
+        organizationName="Dunya Workspace"
+        brandingName="Dunya News"
+        brandingAccent="#1267A5"
+        brandingLogoDataUrl={logo}
+        defaultAppearance="light"
+      >
+        <p>Branded workspace</p>
+      </AppShell>
+    );
+
+    const canvas = container.querySelector<HTMLElement>("#nei-newsroom-canvas");
+    await waitFor(() => expect(canvas).toHaveAttribute("data-theme", "light"));
+    expect(canvas).toHaveAttribute("data-tenant-accent", "custom");
+    expect(canvas?.style.getPropertyValue("--tenant-accent-light")).toMatch(/^#[0-9A-F]{6}$/u);
+    expect(canvas?.style.getPropertyValue("--tenant-accent-shell")).toMatch(/^#[0-9A-F]{6}$/u);
+    expect(screen.getByRole("img", { name: "Dunya Workspace organization mark" })).toContainElement(
+      container.querySelector(".nei-org-logo-image")
+    );
+    expect(container.querySelector(".nei-org-logo-image")).toHaveAttribute("src", logo);
+  });
+
   it("updates the persistent shell after a successful tenant settings mutation", () => {
     const { rerender } = render(
       <AppShell
@@ -180,6 +212,64 @@ describe("AppShell Version C shell", () => {
       })
     ).toBeVisible();
     expect(screen.queryByText("Updated Workspace")).not.toBeInTheDocument();
+  });
+
+  it("keys transient identity and owned-channel artwork by immutable tenant id", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        items: [{ name: "Shared News", thumbnail_url: "https://images.test/tenant-a.png" }]
+      }), { status: 200, headers: { "content-type": "application/json" } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        items: [{ name: "Shared News", thumbnail_url: "https://images.test/tenant-b.png" }]
+      }), { status: 200, headers: { "content-type": "application/json" } }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        items: [{ name: "Shared News", thumbnail_url: "https://images.test/tenant-b.png" }]
+      }), { status: 200, headers: { "content-type": "application/json" } }));
+
+    const { rerender } = render(
+      <AppShell
+        role="administrator"
+        tenantId="tenant-a"
+        organizationName="Shared Workspace"
+        brandingName="Shared News"
+      >
+        <p>Tenant A</p>
+      </AppShell>
+    );
+    await waitFor(() => expect(document.querySelector(".nei-avatar-image")).toHaveAttribute(
+      "src",
+      "https://images.test/tenant-a.png"
+    ));
+
+    fireEvent(
+      window,
+      new CustomEvent(TENANT_IDENTITY_UPDATED_EVENT, {
+        detail: {
+          organizationName: "Tenant A Updated Workspace",
+          brandingName: "Tenant A Updated"
+        }
+      })
+    );
+    expect(screen.getByText("Tenant A Updated Workspace")).toBeVisible();
+
+    rerender(
+      <AppShell
+        role="administrator"
+        tenantId="tenant-b"
+        organizationName="Shared Workspace"
+        brandingName="Shared News"
+      >
+        <p>Tenant B</p>
+      </AppShell>
+    );
+
+    expect(screen.getByText("Shared Workspace")).toBeVisible();
+    expect(screen.queryByText("Tenant A Updated Workspace")).not.toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector(".nei-avatar-image")).toHaveAttribute(
+      "src",
+      "https://images.test/tenant-b.png"
+    ));
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it("keeps derived-only legacy navigation out of the Version C rail", () => {

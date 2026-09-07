@@ -43,10 +43,9 @@ test.describe("isolated synthetic operational flow", () => {
     await expect(firstMapEvent).toBeVisible();
     await firstMapEvent.hover();
     await expect(page.locator(".cb-event-inspector strong")).toBeVisible();
-    await page.getByRole("combobox", { name: "Head-to-head focus" }).selectOption({ index: 1 });
-    await expect(page).toHaveURL(/(?:\?|&)rival=[^&]+/);
-    await expect(page.getByRole("heading", { name: "Put GNN beside one rival" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Focused rival" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Raw evidence remains available" })).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Head-to-head focus" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Top channels by raw evidence" })).toHaveCount(0);
     await expect(
       page.getByRole("region", { name: "Monitored channel metadata" }).getByRole("table")
     ).toBeVisible();

@@ -1,5 +1,5 @@
 const OFFICIAL_DEVELOPED_WITH_YOUTUBE_LOGO =
-  "https://developers.google.com/static/youtube/images/developed-with-youtube-sentence-case-light.png";
+  "https://developers.google.com/static/youtube/images/developed-with-youtube-sentence-case-dark.png";
 
 const attributedPathPrefixes = [
   "/competitors",
@@ -7,7 +7,15 @@ const attributedPathPrefixes = [
   "/reports",
   "/programs",
   "/onboarding",
-  "/system/health"
+  "/system/health",
+  "/system/cost",
+  "/data-quality",
+  "/settings/compliance",
+  "/reviews",
+  "/topics",
+  "/alerts",
+  "/recommendations",
+  "/actions"
 ] as const;
 
 export function pathnameHasYouTubeApiPresence(pathname: string): boolean {
