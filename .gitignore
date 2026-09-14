@@ -15,6 +15,7 @@
 node_modules/
 .next/
 .next-stress/
+.next-ai-beta/
 out/
 coverage/
 *.tsbuildinfo

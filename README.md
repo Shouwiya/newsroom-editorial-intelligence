@@ -33,6 +33,29 @@ content-aware caches, stale-index checks and validation-calibrated evidence-gati
 
 ### Launch on Windows
 
+**Website version:** after the setup below, double-click **Launch AI Website Beta.cmd**.
+Open `http://127.0.0.3:4421/ai` and sign in with `admin@demo.gnn.local` /
+`DemoPassword!123` (local synthetic beta credentials only). The same website shell includes
+Today, Competitors, Video Explorer and Reports plus **AI Lab · Synthetic** in the sidebar.
+This reuses the application code rather than maintaining a divergent copy.
+
+The beta API listens on loopback port 4420; its website uses host 127.0.0.3 and port 4421,
+separate browser cookies, `.next-ai-beta` output, and `data/ai-website-beta` storage. It creates
+100 fictional videos/transcripts and simulated view observations, including deliberate gaps.
+Dashboard publication times are relative to first creation; transcript scenario dates remain
+fictional. No collector is launched, so fixtures do not pretend to be continuously refreshed.
+Existing fixtures persist across launches; no live database is seeded or migrated.
+
+The AI endpoint is mounted only by the separate beta application factory. It requires login,
+CSRF and the beta organization's session, rejects tenant selectors, and serializes model work
+to avoid overlapping expensive inference. It does not apply the old evaluation policy to this
+new corpus. Search results are unverified candidates, not generated answers or live news.
+
+Use **Stop AI Website Beta.cmd** to stop only its tracked processes; data is retained.
+Logs: `data/ai-website-beta/api.error.log` and `web.error.log`. First startup may take several
+minutes for model downloads/index building. Only expose this security-unreviewed beta locally.
+The original `Launch AI Beta.cmd` remains the terminal-only demo described below.
+
 One-time setup from the repository root (Python 3.11/3.12):
 
 ```powershell

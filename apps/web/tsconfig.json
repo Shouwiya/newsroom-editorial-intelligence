@@ -44,7 +44,9 @@
     ".next/e2e-dev/types/**/*.ts",
     ".next/e2e-dev/dev/types/**/*.ts",
     ".next-stress/types/**/*.ts",
-    ".next-stress/dev/types/**/*.ts"
+    ".next-stress/dev/types/**/*.ts",
+    ".next-ai-beta/types/**/*.ts",
+    ".next-ai-beta/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

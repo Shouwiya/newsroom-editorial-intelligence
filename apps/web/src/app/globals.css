@@ -13933,3 +13933,15 @@ summary {
   .video-gallery-card:hover { transform: none; }
   .video-gallery-card:hover .video-gallery-card__image::after { animation: none; }
 }
+.ai-beta-search { min-width: 0; }
+.ai-beta-form { display: grid; gap: 12px; margin-block: 18px; }
+.ai-beta-form textarea { width: 100%; max-width: 100%; box-sizing: border-box; font: inherit; padding: 12px; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 8px; }
+.ai-beta-form button { justify-self: start; }
+.ai-beta-results { display: grid; gap: 16px; overflow-wrap: anywhere; }
+.ai-beta-passage { white-space: pre-wrap; line-height: 1.7; }
+.ai-beta-results article.section { padding: 20px; margin: 0; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface); }
+.ai-beta-results article h3 { font-size: 18px; margin: 10px 0; }
+.ai-beta-results article p, .ai-beta-results article summary { font-size: 14px; line-height: 1.7; }
+.ai-beta-results article details { margin-top: 14px; }
+.ai-beta-search .ai-beta-passage, .ai-beta-search textarea { color: var(--color-text); }
+.ai-beta-search .ai-beta-form button { color: #171b21; font-weight: 650; }

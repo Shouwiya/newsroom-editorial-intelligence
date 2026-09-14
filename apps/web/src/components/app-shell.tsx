@@ -53,7 +53,12 @@ interface NavItem {
 const navigation: Array<{ label: string; items: NavItem[] }> = [
   {
     label: "Overview",
-    items: [{ href: "/", label: "Today", icon: LayoutDashboard, exact: true }]
+    items: [
+      { href: "/", label: "Today", icon: LayoutDashboard, exact: true },
+      ...(process.env.NEXT_PUBLIC_AI_BETA === "true"
+        ? [{ href: "/ai", label: "AI Lab · Synthetic", icon: FileText }]
+        : [])
+    ]
   },
   {
     label: "Content",
@@ -549,7 +554,7 @@ export function AppShell({
             </div>
 
             <div className="nei-sidebar-foot">
-              <div className="nei-service-state"><ShellYouTubeMark /><span>YouTube public data</span></div>
+              <div className="nei-service-state"><ShellYouTubeMark /><span>{process.env.NEXT_PUBLIC_AI_BETA === "true" ? "Synthetic beta data" : "YouTube public data"}</span></div>
               <p><LockKeyhole aria-hidden="true" /> Advanced Intelligence remains locked until external approval.</p>
               <nav className="nei-legal-links" aria-label="Legal and data controls">
                 <Link href="/privacy" onClick={closeNavigation}>Privacy</Link>
