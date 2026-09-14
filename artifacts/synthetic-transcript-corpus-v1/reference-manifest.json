@@ -1,0 +1,2902 @@
+[
+  {
+    "story_id": "story-00",
+    "topic": "fuel vouchers",
+    "place": "Mereford",
+    "scenario_approved_total": 900,
+    "draft_total": 1200,
+    "unit": "households",
+    "contains_approved_total": false,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for fuel vouchers in Mereford?",
+        "answer": "1 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the fuel vouchers contract in Mereford?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "352ce6d8-1a52-4221-b91e-690a5354a854",
+    "transcript_id": "d26b2dbc-e681-4ad0-9ebe-669d46498523",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Harbour Bulletin",
+    "synthetic": true,
+    "content_hash": "932b0f1825097ba4d761b07e50c63e11198b9ceddf433f372bbc6ef34fa5f549"
+  },
+  {
+    "story_id": "story-01",
+    "topic": "electric bus trial",
+    "place": "Larkhaven",
+    "scenario_approved_total": 12,
+    "draft_total": 18,
+    "unit": "buses",
+    "contains_approved_total": false,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for electric bus trial in Larkhaven?",
+        "answer": "2 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the electric bus trial contract in Larkhaven?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "1e9c17b2-f2d6-4ecb-a61f-cba5f50844cf",
+    "transcript_id": "3f6d9e3e-7e9d-4150-917e-2720e002157c",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Harbour Bulletin",
+    "synthetic": true,
+    "content_hash": "363ae197491c3117ecb0568881b896e2375dd31e62d10d78bc67fcc313613ecb"
+  },
+  {
+    "story_id": "story-02",
+    "topic": "flood shelters",
+    "place": "Cedar Vale",
+    "scenario_approved_total": 11,
+    "draft_total": 14,
+    "unit": "shelters",
+    "contains_approved_total": false,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for flood shelters in Cedar Vale?",
+        "answer": "3 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the flood shelters contract in Cedar Vale?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "ececb400-3f26-4726-ab90-97a8555e3d7f",
+    "transcript_id": "70f8c8c8-0c6d-4d11-814c-822abdebd1cd",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Harbour Bulletin",
+    "synthetic": true,
+    "content_hash": "42013c8f428bf2e7e6c832b74e8c3ed174191884137c9ec6d54d7b9f593adfde"
+  },
+  {
+    "story_id": "story-03",
+    "topic": "school meal pilot",
+    "place": "Brindle",
+    "scenario_approved_total": 28,
+    "draft_total": 40,
+    "unit": "schools",
+    "contains_approved_total": false,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for school meal pilot in Brindle?",
+        "answer": "4 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the school meal pilot contract in Brindle?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "0aad15a7-a8bb-4f57-a739-4fac67a85d00",
+    "transcript_id": "841eb599-1722-47e2-a13e-254597bf4794",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Harbour Bulletin",
+    "synthetic": true,
+    "content_hash": "aea760431c5ddfbfc7ac616e06394185af3b87ffafba14d844a40607d2150ad4"
+  },
+  {
+    "story_id": "story-04",
+    "topic": "clinic evening hours",
+    "place": "Juniper Bay",
+    "scenario_approved_total": 6,
+    "draft_total": 9,
+    "unit": "clinics",
+    "contains_approved_total": false,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for clinic evening hours in Juniper Bay?",
+        "answer": "5 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the clinic evening hours contract in Juniper Bay?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "6b86437a-bfc9-4956-9017-28c0de5a0040",
+    "transcript_id": "51805ce1-510b-4957-86df-067d564a2e23",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Harbour Bulletin",
+    "synthetic": true,
+    "content_hash": "80ca9b54bf3401b1bce75560c6eb364d21c37eb2eae42f374d240dba20dcbc58"
+  },
+  {
+    "story_id": "story-05",
+    "topic": "canal repairs",
+    "place": "Stonewick",
+    "scenario_approved_total": 16,
+    "draft_total": 22,
+    "unit": "canal sections",
+    "contains_approved_total": false,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for canal repairs in Stonewick?",
+        "answer": "6 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the canal repairs contract in Stonewick?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "835f38d4-bb7e-47ee-9db7-d07c8cfd64ff",
+    "transcript_id": "b2f6f2f7-8d98-49fc-a677-03d8336644f8",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Harbour Bulletin",
+    "synthetic": true,
+    "content_hash": "6f62f07c9b8cf65a7625b91268904a8ed7ed5bff0b816ed63913c7b58db6fb1c"
+  },
+  {
+    "story_id": "story-06",
+    "topic": "library broadband",
+    "place": "Elm Reach",
+    "scenario_approved_total": 10,
+    "draft_total": 16,
+    "unit": "libraries",
+    "contains_approved_total": false,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for library broadband in Elm Reach?",
+        "answer": "7 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the library broadband contract in Elm Reach?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "e7f7c295-3e45-4fe3-847b-f16b9ea165a0",
+    "transcript_id": "aee71c61-c507-4a80-bd89-88f8e6df2fad",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Harbour Bulletin",
+    "synthetic": true,
+    "content_hash": "ea9dac9db407c8d5f5035f1bedcacc1ea1343a1649a6f913542327e74460b5be"
+  },
+  {
+    "story_id": "story-07",
+    "topic": "market relocation",
+    "place": "Maple Quay",
+    "scenario_approved_total": 240,
+    "draft_total": 300,
+    "unit": "stalls",
+    "contains_approved_total": false,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for market relocation in Maple Quay?",
+        "answer": "8 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the market relocation contract in Maple Quay?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "bf4805af-133b-43fa-878a-60d53bf64a3d",
+    "transcript_id": "93b09a39-b825-4a81-a54b-0a93a5d9908d",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Harbour Bulletin",
+    "synthetic": true,
+    "content_hash": "0ce8dfb0364edb8827ed1fd9f3221132352e1969a9ff0bb4e87d2dce779f5767"
+  },
+  {
+    "story_id": "story-08",
+    "topic": "rail crossing upgrades",
+    "place": "Wrenfield",
+    "scenario_approved_total": 8,
+    "draft_total": 13,
+    "unit": "crossings",
+    "contains_approved_total": false,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for rail crossing upgrades in Wrenfield?",
+        "answer": "9 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the rail crossing upgrades contract in Wrenfield?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "d58c4e1f-d68d-4efa-9edd-7497009960d4",
+    "transcript_id": "82525b3e-7629-49e0-ba26-4b9cf07c9265",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Harbour Bulletin",
+    "synthetic": true,
+    "content_hash": "3deabd4836a1cd121ea55eeacfb55c3804b3eb9f1db3884ef8e967cab6f5e8d9"
+  },
+  {
+    "story_id": "story-09",
+    "topic": "heat relief stations",
+    "place": "Amber Hollow",
+    "scenario_approved_total": 24,
+    "draft_total": 32,
+    "unit": "stations",
+    "contains_approved_total": false,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for heat relief stations in Amber Hollow?",
+        "answer": "10 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the heat relief stations contract in Amber Hollow?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "41c44602-7adf-4cc5-844b-30a3be58d604",
+    "transcript_id": "9a14f6c7-3544-454d-a6f4-7d0913144b8e",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Harbour Bulletin",
+    "synthetic": true,
+    "content_hash": "77efba91ab0d885744513068834ee3f592b51ba5f1505c80f9dd01b208430ca8"
+  },
+  {
+    "story_id": "story-10",
+    "topic": "water meter trial",
+    "place": "Orchard End",
+    "scenario_approved_total": 600,
+    "draft_total": 800,
+    "unit": "meters",
+    "contains_approved_total": false,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for water meter trial in Orchard End?",
+        "answer": "11 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the water meter trial contract in Orchard End?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "1cb72578-d39c-4604-816d-d1290166d83d",
+    "transcript_id": "9d60734e-3c08-4767-8c02-a7c3d5d7cff2",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Harbour Bulletin",
+    "synthetic": true,
+    "content_hash": "2695b0f07ed6d4010519419b0bff0ae17e8f3ecb505c2ebe53675eb46347c795"
+  },
+  {
+    "story_id": "story-11",
+    "topic": "apprenticeship places",
+    "place": "Birchpoint",
+    "scenario_approved_total": 100,
+    "draft_total": 150,
+    "unit": "places",
+    "contains_approved_total": false,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for apprenticeship places in Birchpoint?",
+        "answer": "12 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the apprenticeship places contract in Birchpoint?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "e3f469d6-2bc9-4c7a-9290-51630e29e13e",
+    "transcript_id": "a063e80c-491f-4a87-a954-bd1ad28ede28",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Harbour Bulletin",
+    "synthetic": true,
+    "content_hash": "4ba5f2ebba4e5db04a2390dbab28eba9e9af01710c39f5d5d22f50d0ff1cbed2"
+  },
+  {
+    "story_id": "story-12",
+    "topic": "food safety inspections",
+    "place": "Alder Gate",
+    "scenario_approved_total": 19,
+    "draft_total": 25,
+    "unit": "markets",
+    "contains_approved_total": false,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for food safety inspections in Alder Gate?",
+        "answer": "13 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the food safety inspections contract in Alder Gate?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "5f839b32-f7da-477b-a042-e4c6237f9cac",
+    "transcript_id": "3f680b6b-4b15-4598-aaf7-ed60678c35fa",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Harbour Bulletin",
+    "synthetic": true,
+    "content_hash": "b8690c7c2173bdbde35d61827fda68d464ba59f16de1d225684e85d2b7ad2e14"
+  },
+  {
+    "story_id": "story-13",
+    "topic": "waste sorting pilot",
+    "place": "Pine Crossing",
+    "scenario_approved_total": 45,
+    "draft_total": 60,
+    "unit": "streets",
+    "contains_approved_total": false,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for waste sorting pilot in Pine Crossing?",
+        "answer": "14 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the waste sorting pilot contract in Pine Crossing?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "02cf79e1-d414-4cda-ace9-2b6c673cb5c7",
+    "transcript_id": "80052c5a-58eb-41ca-b0cd-41f22f8b8325",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Harbour Bulletin",
+    "synthetic": true,
+    "content_hash": "951ae944198d8f80b868d7ce2f6779fb95c824709dba2041150a299e794bdce2"
+  },
+  {
+    "story_id": "story-14",
+    "topic": "sports ground repairs",
+    "place": "Reedminster",
+    "scenario_approved_total": 7,
+    "draft_total": 12,
+    "unit": "grounds",
+    "contains_approved_total": false,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for sports ground repairs in Reedminster?",
+        "answer": "15 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the sports ground repairs contract in Reedminster?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "3815e850-f137-40a6-a776-7f794ebd8326",
+    "transcript_id": "5d6f585e-37bc-4c23-bb76-226e81593116",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Harbour Bulletin",
+    "synthetic": true,
+    "content_hash": "41ee7e8484403e57ce683ebc29a3d52b678e071a68cad272a284b32bb8572483"
+  },
+  {
+    "story_id": "story-15",
+    "topic": "river ferry service",
+    "place": "Willow Port",
+    "scenario_approved_total": 14,
+    "draft_total": 20,
+    "unit": "sailings",
+    "contains_approved_total": false,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for river ferry service in Willow Port?",
+        "answer": "16 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the river ferry service contract in Willow Port?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "aac96c04-45a4-43e8-b8eb-052a22778361",
+    "transcript_id": "850c3f21-d782-4464-8ff2-e6893d227c10",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Harbour Bulletin",
+    "synthetic": true,
+    "content_hash": "bffac0af3decf34a9d070f39ea5916122be2663e995dec66f1f470da8a76b237"
+  },
+  {
+    "story_id": "story-16",
+    "topic": "rental advice desks",
+    "place": "Foxmere",
+    "scenario_approved_total": 9,
+    "draft_total": 15,
+    "unit": "desks",
+    "contains_approved_total": false,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for rental advice desks in Foxmere?",
+        "answer": "17 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the rental advice desks contract in Foxmere?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "b81b83dc-2b42-4cc3-928f-08ddcbf6d38a",
+    "transcript_id": "65729bc8-72dc-4b5b-9ed9-e823591487b4",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Harbour Bulletin",
+    "synthetic": true,
+    "content_hash": "6d9aad81480fd1ce9a025a5140841a9771dac02b03fb086069436225975c3afe"
+  },
+  {
+    "story_id": "story-17",
+    "topic": "tree planting programme",
+    "place": "Hawthorn",
+    "scenario_approved_total": 3600,
+    "draft_total": 5000,
+    "unit": "trees",
+    "contains_approved_total": false,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for tree planting programme in Hawthorn?",
+        "answer": "18 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the tree planting programme contract in Hawthorn?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "f2b712ab-3657-45be-bfa5-4e1dfa182122",
+    "transcript_id": "adaaec99-6d77-4fc2-b9df-291af5f2cd77",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Harbour Bulletin",
+    "synthetic": true,
+    "content_hash": "72380609d9b6660d598995333672c567b331692b3cf4a854ebdc39dacbcfe088"
+  },
+  {
+    "story_id": "story-18",
+    "topic": "mobile health visits",
+    "place": "Clover Ridge",
+    "scenario_approved_total": 26,
+    "draft_total": 35,
+    "unit": "villages",
+    "contains_approved_total": false,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for mobile health visits in Clover Ridge?",
+        "answer": "19 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the mobile health visits contract in Clover Ridge?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "55e5db54-6ca3-43d4-9468-9d48a794c904",
+    "transcript_id": "21157b08-85bd-4393-b15e-57b4f33e8579",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Harbour Bulletin",
+    "synthetic": true,
+    "content_hash": "5b85e95d55c19129bcd34ca8399173a6b438b40cea134fb76aff108a723378c7"
+  },
+  {
+    "story_id": "story-19",
+    "topic": "exam transport support",
+    "place": "Finchborough",
+    "scenario_approved_total": 21,
+    "draft_total": 27,
+    "unit": "routes",
+    "contains_approved_total": false,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for exam transport support in Finchborough?",
+        "answer": "20 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the exam transport support contract in Finchborough?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "338d6ed4-fb3f-4446-8203-f47570a50a91",
+    "transcript_id": "9ec59c19-17fc-43ef-877a-de473784675a",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Harbour Bulletin",
+    "synthetic": true,
+    "content_hash": "6242074418da951a17fd3a76ba5280ac03b9d3e584d9cb1531c13786fe9c6382"
+  },
+  {
+    "story_id": "story-00",
+    "topic": "fuel vouchers",
+    "place": "Mereford",
+    "scenario_approved_total": 900,
+    "draft_total": 1200,
+    "unit": "households",
+    "contains_approved_total": true,
+    "correction_segment": 2,
+    "questions": [
+      {
+        "question": "What application deadline is stated for fuel vouchers in Mereford?",
+        "answer": "1 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the fuel vouchers contract in Mereford?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "1f9c375b-c338-4061-8b5f-b7aa7053487d",
+    "transcript_id": "f379d531-d18a-4f50-b165-b168fc0f37ea",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Civic Ledger",
+    "synthetic": true,
+    "content_hash": "492ccdb7bd4c67402b922c5daab76299d000669f2d401e11c1a9e9576e5083e1"
+  },
+  {
+    "story_id": "story-01",
+    "topic": "electric bus trial",
+    "place": "Larkhaven",
+    "scenario_approved_total": 12,
+    "draft_total": 18,
+    "unit": "buses",
+    "contains_approved_total": true,
+    "correction_segment": 2,
+    "questions": [
+      {
+        "question": "What application deadline is stated for electric bus trial in Larkhaven?",
+        "answer": "2 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the electric bus trial contract in Larkhaven?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "6261baee-9eb9-432c-9747-13fdf0b211e1",
+    "transcript_id": "4b5059b6-5c70-45a6-a620-2683b197d95f",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Civic Ledger",
+    "synthetic": true,
+    "content_hash": "d06185b32a5f0ee41cfd6f6fada85babc6b7c78270b85529995c7cef7427d3c5"
+  },
+  {
+    "story_id": "story-02",
+    "topic": "flood shelters",
+    "place": "Cedar Vale",
+    "scenario_approved_total": 11,
+    "draft_total": 14,
+    "unit": "shelters",
+    "contains_approved_total": true,
+    "correction_segment": 2,
+    "questions": [
+      {
+        "question": "What application deadline is stated for flood shelters in Cedar Vale?",
+        "answer": "3 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the flood shelters contract in Cedar Vale?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "1becf72a-cf37-47fe-a23f-6bf4c1e571b3",
+    "transcript_id": "6374e245-46df-450b-b11a-e11797c5ac4b",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Civic Ledger",
+    "synthetic": true,
+    "content_hash": "f02d5a6261772b77ca4d770bb97a4585f477a7c9ec02e46825fc3eef0dae5fa6"
+  },
+  {
+    "story_id": "story-03",
+    "topic": "school meal pilot",
+    "place": "Brindle",
+    "scenario_approved_total": 28,
+    "draft_total": 40,
+    "unit": "schools",
+    "contains_approved_total": true,
+    "correction_segment": 2,
+    "questions": [
+      {
+        "question": "What application deadline is stated for school meal pilot in Brindle?",
+        "answer": "4 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the school meal pilot contract in Brindle?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "32ea41cf-86c8-483a-9840-eecdda9a89c5",
+    "transcript_id": "16b8a531-c347-44a3-a8a3-7ccb94248fd6",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Civic Ledger",
+    "synthetic": true,
+    "content_hash": "a42ccdeeee06611280e1a6e57af0aeb7ac3b0e6163257681936c8ecbfb68b9f2"
+  },
+  {
+    "story_id": "story-04",
+    "topic": "clinic evening hours",
+    "place": "Juniper Bay",
+    "scenario_approved_total": 6,
+    "draft_total": 9,
+    "unit": "clinics",
+    "contains_approved_total": true,
+    "correction_segment": 2,
+    "questions": [
+      {
+        "question": "What application deadline is stated for clinic evening hours in Juniper Bay?",
+        "answer": "5 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the clinic evening hours contract in Juniper Bay?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "a4841346-d3fa-4258-9cba-e77d6823c04f",
+    "transcript_id": "911bb4fa-5379-43c0-8e0b-4ca553943f90",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Civic Ledger",
+    "synthetic": true,
+    "content_hash": "512876bab265b1f6f0bf8b6827bceb20146863a639ef72ddc2bdab558bee394f"
+  },
+  {
+    "story_id": "story-05",
+    "topic": "canal repairs",
+    "place": "Stonewick",
+    "scenario_approved_total": 16,
+    "draft_total": 22,
+    "unit": "canal sections",
+    "contains_approved_total": true,
+    "correction_segment": 2,
+    "questions": [
+      {
+        "question": "What application deadline is stated for canal repairs in Stonewick?",
+        "answer": "6 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the canal repairs contract in Stonewick?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "11f7ed5c-c406-4850-bcec-c6e65dc6f217",
+    "transcript_id": "126d2250-7d83-441e-9657-ba2d72942f47",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Civic Ledger",
+    "synthetic": true,
+    "content_hash": "f63b7962edcdfcca87696980246df8e4869b841b6cde132e1de23f2bc98d7292"
+  },
+  {
+    "story_id": "story-06",
+    "topic": "library broadband",
+    "place": "Elm Reach",
+    "scenario_approved_total": 10,
+    "draft_total": 16,
+    "unit": "libraries",
+    "contains_approved_total": true,
+    "correction_segment": 2,
+    "questions": [
+      {
+        "question": "What application deadline is stated for library broadband in Elm Reach?",
+        "answer": "7 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the library broadband contract in Elm Reach?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "505d0d84-7d2a-4ed4-9ec3-dc7b4fe58f48",
+    "transcript_id": "5db5cde0-34b0-44b9-9c5e-e19b9700fee8",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Civic Ledger",
+    "synthetic": true,
+    "content_hash": "4b3256fcc44559656ba4533c82b27351c355cd2b47dcfc2dc9758df956b44a3b"
+  },
+  {
+    "story_id": "story-07",
+    "topic": "market relocation",
+    "place": "Maple Quay",
+    "scenario_approved_total": 240,
+    "draft_total": 300,
+    "unit": "stalls",
+    "contains_approved_total": true,
+    "correction_segment": 2,
+    "questions": [
+      {
+        "question": "What application deadline is stated for market relocation in Maple Quay?",
+        "answer": "8 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the market relocation contract in Maple Quay?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "1367a584-d29f-455f-88e5-4d2319279ef3",
+    "transcript_id": "0cce3362-e080-41c7-8962-9d1d6f0399fb",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Civic Ledger",
+    "synthetic": true,
+    "content_hash": "f2282e98b3156d365b4f51e7501609cedfe38af904c8ef01e3a25f8ba916d97f"
+  },
+  {
+    "story_id": "story-08",
+    "topic": "rail crossing upgrades",
+    "place": "Wrenfield",
+    "scenario_approved_total": 8,
+    "draft_total": 13,
+    "unit": "crossings",
+    "contains_approved_total": true,
+    "correction_segment": 2,
+    "questions": [
+      {
+        "question": "What application deadline is stated for rail crossing upgrades in Wrenfield?",
+        "answer": "9 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the rail crossing upgrades contract in Wrenfield?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "e884e572-21a0-44bc-8a0f-7d144dd5a112",
+    "transcript_id": "2c1b9ddb-8e60-4220-b150-7c797394d485",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Civic Ledger",
+    "synthetic": true,
+    "content_hash": "79ad921e192ff93820b534b923f4ea18869a895c017e0abac9f87623eb78c68d"
+  },
+  {
+    "story_id": "story-09",
+    "topic": "heat relief stations",
+    "place": "Amber Hollow",
+    "scenario_approved_total": 24,
+    "draft_total": 32,
+    "unit": "stations",
+    "contains_approved_total": true,
+    "correction_segment": 2,
+    "questions": [
+      {
+        "question": "What application deadline is stated for heat relief stations in Amber Hollow?",
+        "answer": "10 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the heat relief stations contract in Amber Hollow?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "6f287069-3b3f-463c-899e-d2fc8f2975c2",
+    "transcript_id": "ce32dcb8-feee-42fa-a1b8-f4b66a420a5c",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Civic Ledger",
+    "synthetic": true,
+    "content_hash": "a02fada1b6542f930995d534a03b4eae03ffff2df256b9fa654248db7d4074e5"
+  },
+  {
+    "story_id": "story-10",
+    "topic": "water meter trial",
+    "place": "Orchard End",
+    "scenario_approved_total": 600,
+    "draft_total": 800,
+    "unit": "meters",
+    "contains_approved_total": true,
+    "correction_segment": 2,
+    "questions": [
+      {
+        "question": "What application deadline is stated for water meter trial in Orchard End?",
+        "answer": "11 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the water meter trial contract in Orchard End?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "4c39e91b-188a-4cdc-b4fe-343aca2adfb6",
+    "transcript_id": "00bf6b3c-304a-4aa4-bfdd-a3101890c93c",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Civic Ledger",
+    "synthetic": true,
+    "content_hash": "179431699c97c98dd87039add95d143537d88772a9b9224174d560aafad044de"
+  },
+  {
+    "story_id": "story-11",
+    "topic": "apprenticeship places",
+    "place": "Birchpoint",
+    "scenario_approved_total": 100,
+    "draft_total": 150,
+    "unit": "places",
+    "contains_approved_total": true,
+    "correction_segment": 2,
+    "questions": [
+      {
+        "question": "What application deadline is stated for apprenticeship places in Birchpoint?",
+        "answer": "12 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the apprenticeship places contract in Birchpoint?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "19064e33-ccbe-4996-8e96-3fdb5483b5ef",
+    "transcript_id": "3b16e9e6-60a6-49f2-bac8-b759b8b38cae",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Civic Ledger",
+    "synthetic": true,
+    "content_hash": "ad78c2ed35a48556ada3962c1ad05f8e96f741c8df2e42d4f38f8689b352d3bb"
+  },
+  {
+    "story_id": "story-12",
+    "topic": "food safety inspections",
+    "place": "Alder Gate",
+    "scenario_approved_total": 19,
+    "draft_total": 25,
+    "unit": "markets",
+    "contains_approved_total": true,
+    "correction_segment": 2,
+    "questions": [
+      {
+        "question": "What application deadline is stated for food safety inspections in Alder Gate?",
+        "answer": "13 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the food safety inspections contract in Alder Gate?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "15757b79-1cd4-4731-807e-43aef932e2ba",
+    "transcript_id": "27749514-9c2f-4b9f-8322-a23d047d4ba1",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Civic Ledger",
+    "synthetic": true,
+    "content_hash": "f4e2174991f0aeb5d99a7681cd62fc539410684af849a3d3e76b46f6ecaae59c"
+  },
+  {
+    "story_id": "story-13",
+    "topic": "waste sorting pilot",
+    "place": "Pine Crossing",
+    "scenario_approved_total": 45,
+    "draft_total": 60,
+    "unit": "streets",
+    "contains_approved_total": true,
+    "correction_segment": 2,
+    "questions": [
+      {
+        "question": "What application deadline is stated for waste sorting pilot in Pine Crossing?",
+        "answer": "14 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the waste sorting pilot contract in Pine Crossing?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "a2a56759-a53a-484e-ac98-22724b7a4f83",
+    "transcript_id": "f353cb49-50e6-4117-b8fc-c482dc32e692",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Civic Ledger",
+    "synthetic": true,
+    "content_hash": "48b6b75cdb7330467aacdf0fddc8f1c1e997cbb515f741aecf57b0d557a10f50"
+  },
+  {
+    "story_id": "story-14",
+    "topic": "sports ground repairs",
+    "place": "Reedminster",
+    "scenario_approved_total": 7,
+    "draft_total": 12,
+    "unit": "grounds",
+    "contains_approved_total": true,
+    "correction_segment": 2,
+    "questions": [
+      {
+        "question": "What application deadline is stated for sports ground repairs in Reedminster?",
+        "answer": "15 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the sports ground repairs contract in Reedminster?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "50bf75c5-9bb9-407f-acf7-3be8cd3bd5d4",
+    "transcript_id": "703e2523-0419-4fcd-af62-cdfe55291e0c",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Civic Ledger",
+    "synthetic": true,
+    "content_hash": "9e6e9d352f948298122968245eaa8d847bf110d81327b69f6480cd88f4210611"
+  },
+  {
+    "story_id": "story-15",
+    "topic": "river ferry service",
+    "place": "Willow Port",
+    "scenario_approved_total": 14,
+    "draft_total": 20,
+    "unit": "sailings",
+    "contains_approved_total": true,
+    "correction_segment": 2,
+    "questions": [
+      {
+        "question": "What application deadline is stated for river ferry service in Willow Port?",
+        "answer": "16 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the river ferry service contract in Willow Port?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "99717d24-ac0d-4829-9643-ed558820dffd",
+    "transcript_id": "6b3e2f9f-8d85-4047-9ab5-742081ddd727",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Civic Ledger",
+    "synthetic": true,
+    "content_hash": "1824eba1e7012d894fce84ff2a3e10a13bc79663a85fbd491cd62f0c322d807a"
+  },
+  {
+    "story_id": "story-16",
+    "topic": "rental advice desks",
+    "place": "Foxmere",
+    "scenario_approved_total": 9,
+    "draft_total": 15,
+    "unit": "desks",
+    "contains_approved_total": true,
+    "correction_segment": 2,
+    "questions": [
+      {
+        "question": "What application deadline is stated for rental advice desks in Foxmere?",
+        "answer": "17 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the rental advice desks contract in Foxmere?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "77418fdf-f2fe-4cb5-b4d9-6fee203484de",
+    "transcript_id": "4f3bd06f-0e26-4d3b-9f88-187e5da51b76",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Civic Ledger",
+    "synthetic": true,
+    "content_hash": "f8dbc87f797b8ce89f5911cb721cc1d3e4c314ae03f5b0b126f0ae6c713cc768"
+  },
+  {
+    "story_id": "story-17",
+    "topic": "tree planting programme",
+    "place": "Hawthorn",
+    "scenario_approved_total": 3600,
+    "draft_total": 5000,
+    "unit": "trees",
+    "contains_approved_total": true,
+    "correction_segment": 2,
+    "questions": [
+      {
+        "question": "What application deadline is stated for tree planting programme in Hawthorn?",
+        "answer": "18 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the tree planting programme contract in Hawthorn?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "ccc02031-2281-4489-8b9d-9e594daf6304",
+    "transcript_id": "0bcbf02e-5193-493b-952f-a1abad7816b4",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Civic Ledger",
+    "synthetic": true,
+    "content_hash": "ec070256d4f3a7f58f6615b65f0d8f2b3b045abc447ff9128ed898fe32b3f88e"
+  },
+  {
+    "story_id": "story-18",
+    "topic": "mobile health visits",
+    "place": "Clover Ridge",
+    "scenario_approved_total": 26,
+    "draft_total": 35,
+    "unit": "villages",
+    "contains_approved_total": true,
+    "correction_segment": 2,
+    "questions": [
+      {
+        "question": "What application deadline is stated for mobile health visits in Clover Ridge?",
+        "answer": "19 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the mobile health visits contract in Clover Ridge?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "6900e02e-fc53-4670-903d-7a7306009a31",
+    "transcript_id": "fe2a8128-55f1-4b43-93e8-4d3ad0273d35",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Civic Ledger",
+    "synthetic": true,
+    "content_hash": "b393a40f090a9341360db4b14c82ea0977a89e619cad6e071393f33bd39d3e99"
+  },
+  {
+    "story_id": "story-19",
+    "topic": "exam transport support",
+    "place": "Finchborough",
+    "scenario_approved_total": 21,
+    "draft_total": 27,
+    "unit": "routes",
+    "contains_approved_total": true,
+    "correction_segment": 2,
+    "questions": [
+      {
+        "question": "What application deadline is stated for exam transport support in Finchborough?",
+        "answer": "20 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the exam transport support contract in Finchborough?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "ced9d3fa-edef-4143-9831-8873b4ee0fc8",
+    "transcript_id": "92465510-8843-41c6-85dd-a7e53a8c2086",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Civic Ledger",
+    "synthetic": true,
+    "content_hash": "35d6f6fbdfb1d1d02e91165b166aea0c20143204cb7c96bdaeb75a90c20e5253"
+  },
+  {
+    "story_id": "story-00",
+    "topic": "fuel vouchers",
+    "place": "Mereford",
+    "scenario_approved_total": 900,
+    "draft_total": 1200,
+    "unit": "households",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for fuel vouchers in Mereford?",
+        "answer": "1 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the fuel vouchers contract in Mereford?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "9586f97b-27fc-4fce-a88a-40ac08e561d2",
+    "transcript_id": "b8a8566b-ceb6-4e3a-b52f-712c7338c742",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Neighbourhood Desk",
+    "synthetic": true,
+    "content_hash": "7489fa6969413ef2f5226be7a7ca6ad601fecd5e659bf368988ea63a0ac8942e"
+  },
+  {
+    "story_id": "story-01",
+    "topic": "electric bus trial",
+    "place": "Larkhaven",
+    "scenario_approved_total": 12,
+    "draft_total": 18,
+    "unit": "buses",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for electric bus trial in Larkhaven?",
+        "answer": "2 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the electric bus trial contract in Larkhaven?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "1a5b300c-0478-4111-8114-dd2c06d75b6b",
+    "transcript_id": "be66baaf-4f6a-4e57-8636-355433256312",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Neighbourhood Desk",
+    "synthetic": true,
+    "content_hash": "1080e8f383bafe8d293e4dfcf9a136f3f43be2a394b53e9136bfb3bc53576196"
+  },
+  {
+    "story_id": "story-02",
+    "topic": "flood shelters",
+    "place": "Cedar Vale",
+    "scenario_approved_total": 11,
+    "draft_total": 14,
+    "unit": "shelters",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for flood shelters in Cedar Vale?",
+        "answer": "3 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the flood shelters contract in Cedar Vale?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "b711aebe-2962-4f4d-8746-e963ee58dbda",
+    "transcript_id": "135aeebc-0607-40c1-a8f7-cd45714504d2",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Neighbourhood Desk",
+    "synthetic": true,
+    "content_hash": "88298e8e5d49d65d71595b3ceb143eaf66d33c60c48fdf3481db2bc64463aaf9"
+  },
+  {
+    "story_id": "story-03",
+    "topic": "school meal pilot",
+    "place": "Brindle",
+    "scenario_approved_total": 28,
+    "draft_total": 40,
+    "unit": "schools",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for school meal pilot in Brindle?",
+        "answer": "4 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the school meal pilot contract in Brindle?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "78abccd4-5a9e-4d70-a142-b987416f333b",
+    "transcript_id": "e940ee82-4f73-4bbe-9029-63743f0c5b5a",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Neighbourhood Desk",
+    "synthetic": true,
+    "content_hash": "9ed6773d90f2aa09c2f07e9f0bf44ff07b7b855b146a4a3b119753cb1839ac12"
+  },
+  {
+    "story_id": "story-04",
+    "topic": "clinic evening hours",
+    "place": "Juniper Bay",
+    "scenario_approved_total": 6,
+    "draft_total": 9,
+    "unit": "clinics",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for clinic evening hours in Juniper Bay?",
+        "answer": "5 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the clinic evening hours contract in Juniper Bay?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "5556b5fd-370c-4038-8b18-d60137f0f09d",
+    "transcript_id": "1ae360ab-1261-4aca-9729-ca6e0872ecde",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Neighbourhood Desk",
+    "synthetic": true,
+    "content_hash": "ea57021e4b22fd67188dc1ce2093ca94e65b410124be25e320e057671fd1de1c"
+  },
+  {
+    "story_id": "story-05",
+    "topic": "canal repairs",
+    "place": "Stonewick",
+    "scenario_approved_total": 16,
+    "draft_total": 22,
+    "unit": "canal sections",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for canal repairs in Stonewick?",
+        "answer": "6 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the canal repairs contract in Stonewick?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "7820ffe9-a7fa-4740-87d9-1e3caf3c3393",
+    "transcript_id": "b76e8359-0168-4240-a6a8-9fb5303748db",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Neighbourhood Desk",
+    "synthetic": true,
+    "content_hash": "ccafe39cc48accb61dfd98058fdba8ef476471453d0700d86af133a1cf73b60f"
+  },
+  {
+    "story_id": "story-06",
+    "topic": "library broadband",
+    "place": "Elm Reach",
+    "scenario_approved_total": 10,
+    "draft_total": 16,
+    "unit": "libraries",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for library broadband in Elm Reach?",
+        "answer": "7 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the library broadband contract in Elm Reach?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "72c5430b-ec0a-4fd7-b3d5-3d936a125fbc",
+    "transcript_id": "2223e44e-a2c0-4401-b213-1e9ffa42bb3c",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Neighbourhood Desk",
+    "synthetic": true,
+    "content_hash": "4153af01a9b05baa4257c8334c2d17e3e1a75df60025616b47b184fab2d4fc67"
+  },
+  {
+    "story_id": "story-07",
+    "topic": "market relocation",
+    "place": "Maple Quay",
+    "scenario_approved_total": 240,
+    "draft_total": 300,
+    "unit": "stalls",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for market relocation in Maple Quay?",
+        "answer": "8 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the market relocation contract in Maple Quay?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "5a191bea-96ba-4470-ba5b-847e471ce2bc",
+    "transcript_id": "e153d818-dd80-4350-8584-636a3cc069e1",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Neighbourhood Desk",
+    "synthetic": true,
+    "content_hash": "5e170b516f6fa7c97aa94502b8b408f9c95928bd0c9a822fa33e66cab270e48c"
+  },
+  {
+    "story_id": "story-08",
+    "topic": "rail crossing upgrades",
+    "place": "Wrenfield",
+    "scenario_approved_total": 8,
+    "draft_total": 13,
+    "unit": "crossings",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for rail crossing upgrades in Wrenfield?",
+        "answer": "9 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the rail crossing upgrades contract in Wrenfield?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "6e5c6d26-0ac7-4ae2-b4f5-7a2cb65589df",
+    "transcript_id": "3238a5d8-62a2-42e1-b733-d1b11b4bec9c",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Neighbourhood Desk",
+    "synthetic": true,
+    "content_hash": "27783c620eeda6c349ade52aca9417f1fba38374dc9db7b62c8fad96fee91944"
+  },
+  {
+    "story_id": "story-09",
+    "topic": "heat relief stations",
+    "place": "Amber Hollow",
+    "scenario_approved_total": 24,
+    "draft_total": 32,
+    "unit": "stations",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for heat relief stations in Amber Hollow?",
+        "answer": "10 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the heat relief stations contract in Amber Hollow?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "7907891f-bfa6-49c1-8768-85782d565b3c",
+    "transcript_id": "68c4b2b0-e9bb-4e04-94b5-7f98db2dfd27",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Neighbourhood Desk",
+    "synthetic": true,
+    "content_hash": "9c973d4faa01c2ba19921478ebf25bb82346e38fb676beb9f418e2fecdc6c488"
+  },
+  {
+    "story_id": "story-10",
+    "topic": "water meter trial",
+    "place": "Orchard End",
+    "scenario_approved_total": 600,
+    "draft_total": 800,
+    "unit": "meters",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for water meter trial in Orchard End?",
+        "answer": "11 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the water meter trial contract in Orchard End?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "fbcd310d-dae9-4c84-9f58-764f56c3ce72",
+    "transcript_id": "e6ea47dd-80af-43c5-8a3e-ed829b9535ce",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Neighbourhood Desk",
+    "synthetic": true,
+    "content_hash": "9a273fe9fe828971d069a6503eb422af834df624c4d0d01c6ed51cbc6be9a552"
+  },
+  {
+    "story_id": "story-11",
+    "topic": "apprenticeship places",
+    "place": "Birchpoint",
+    "scenario_approved_total": 100,
+    "draft_total": 150,
+    "unit": "places",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for apprenticeship places in Birchpoint?",
+        "answer": "12 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the apprenticeship places contract in Birchpoint?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "4a2e36c1-901c-49b7-8062-12948e5fdc2a",
+    "transcript_id": "94a63b73-64ae-4277-af40-b0453fb269f1",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Neighbourhood Desk",
+    "synthetic": true,
+    "content_hash": "be1475fbd56ff4551608f49f792b6c9105649495c1445d6179d1199fa36ba75d"
+  },
+  {
+    "story_id": "story-12",
+    "topic": "food safety inspections",
+    "place": "Alder Gate",
+    "scenario_approved_total": 19,
+    "draft_total": 25,
+    "unit": "markets",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for food safety inspections in Alder Gate?",
+        "answer": "13 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the food safety inspections contract in Alder Gate?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "f573a863-9f28-46c6-859f-2c5204576c09",
+    "transcript_id": "a67f96b4-3010-4513-b8ff-7bb15660cc79",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Neighbourhood Desk",
+    "synthetic": true,
+    "content_hash": "70d13294a4530cef0b32c16f2c0e1d5cd12704d3a6afbee78e5404ba8cac4e2d"
+  },
+  {
+    "story_id": "story-13",
+    "topic": "waste sorting pilot",
+    "place": "Pine Crossing",
+    "scenario_approved_total": 45,
+    "draft_total": 60,
+    "unit": "streets",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for waste sorting pilot in Pine Crossing?",
+        "answer": "14 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the waste sorting pilot contract in Pine Crossing?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "abfc8305-6b23-4413-a0b5-15dcf187b4b4",
+    "transcript_id": "95de542d-0309-454b-8d7b-e562822f7544",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Neighbourhood Desk",
+    "synthetic": true,
+    "content_hash": "ad0afc1dd42bee97416d60bc121b467770da874a709ccb532a62040688d6b912"
+  },
+  {
+    "story_id": "story-14",
+    "topic": "sports ground repairs",
+    "place": "Reedminster",
+    "scenario_approved_total": 7,
+    "draft_total": 12,
+    "unit": "grounds",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for sports ground repairs in Reedminster?",
+        "answer": "15 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the sports ground repairs contract in Reedminster?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "126f05dd-ec88-45d8-b2b5-f917d2d0a589",
+    "transcript_id": "282d7bc5-b4d8-43c9-9ecf-c8709a0283c1",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Neighbourhood Desk",
+    "synthetic": true,
+    "content_hash": "2db1931c4c73560b5b4054fb0a9093afe80f55c4c51f94f497bda11d13843580"
+  },
+  {
+    "story_id": "story-15",
+    "topic": "river ferry service",
+    "place": "Willow Port",
+    "scenario_approved_total": 14,
+    "draft_total": 20,
+    "unit": "sailings",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for river ferry service in Willow Port?",
+        "answer": "16 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the river ferry service contract in Willow Port?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "31f7cc7f-26a3-419f-afbd-375c2cb0839d",
+    "transcript_id": "4978d567-4f8e-48f1-b042-45c2fd18786f",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Neighbourhood Desk",
+    "synthetic": true,
+    "content_hash": "0eb06bc78d56ed97ac00cc069187eaecaa673618ac48a4e2265112fc541680af"
+  },
+  {
+    "story_id": "story-16",
+    "topic": "rental advice desks",
+    "place": "Foxmere",
+    "scenario_approved_total": 9,
+    "draft_total": 15,
+    "unit": "desks",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for rental advice desks in Foxmere?",
+        "answer": "17 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the rental advice desks contract in Foxmere?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "14b2ba5b-5e4b-491c-8312-b72902d76d66",
+    "transcript_id": "b14216bb-6009-442a-9460-84d26d2e6f5a",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Neighbourhood Desk",
+    "synthetic": true,
+    "content_hash": "2e0640dbfe06063cf5a998666d7de28358900532550c0bbc86e63b6e8882f1ec"
+  },
+  {
+    "story_id": "story-17",
+    "topic": "tree planting programme",
+    "place": "Hawthorn",
+    "scenario_approved_total": 3600,
+    "draft_total": 5000,
+    "unit": "trees",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for tree planting programme in Hawthorn?",
+        "answer": "18 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the tree planting programme contract in Hawthorn?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "e676b4c6-4433-40cb-9f51-c1c2c1919b92",
+    "transcript_id": "61bb4301-1ac6-4a9a-b65b-39a9c1246806",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Neighbourhood Desk",
+    "synthetic": true,
+    "content_hash": "263b9a81fc1f4f7ebbde5ed00dbc9f96220e7f1617e33e572cad654aa34a78ef"
+  },
+  {
+    "story_id": "story-18",
+    "topic": "mobile health visits",
+    "place": "Clover Ridge",
+    "scenario_approved_total": 26,
+    "draft_total": 35,
+    "unit": "villages",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for mobile health visits in Clover Ridge?",
+        "answer": "19 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the mobile health visits contract in Clover Ridge?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "6fbf3460-d417-42c3-8b1b-5a9c330612bd",
+    "transcript_id": "c8df51cd-1afb-44ed-808b-0d221dbdd589",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Neighbourhood Desk",
+    "synthetic": true,
+    "content_hash": "6c59901173ffc869fecfaad7ef0560cb5b895bfe8e728f9c75889c2754fcee3d"
+  },
+  {
+    "story_id": "story-19",
+    "topic": "exam transport support",
+    "place": "Finchborough",
+    "scenario_approved_total": 21,
+    "draft_total": 27,
+    "unit": "routes",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for exam transport support in Finchborough?",
+        "answer": "20 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the exam transport support contract in Finchborough?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "9a0d998f-9064-4648-9df9-690c010257b8",
+    "transcript_id": "adccddc2-e821-47f7-949c-d17f60f10969",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Neighbourhood Desk",
+    "synthetic": true,
+    "content_hash": "ca1d6b029dd17dca26daeea148d2fa094773d559401d1d44a2cf3f32b24a957d"
+  },
+  {
+    "story_id": "story-00",
+    "topic": "fuel vouchers",
+    "place": "Mereford",
+    "scenario_approved_total": 900,
+    "draft_total": 1200,
+    "unit": "households",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for fuel vouchers in Mereford?",
+        "answer": "1 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the fuel vouchers contract in Mereford?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "f0ff3b5d-6dd8-45d1-8d4e-6e3e727b0f11",
+    "transcript_id": "94b56993-71b8-4ee4-b389-746f611db5c7",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Public Forum",
+    "synthetic": true,
+    "content_hash": "f4631a275fb78e80ec3969733bdcc497a9989f8a218d6a135073fc66ef98a1b7"
+  },
+  {
+    "story_id": "story-01",
+    "topic": "electric bus trial",
+    "place": "Larkhaven",
+    "scenario_approved_total": 12,
+    "draft_total": 18,
+    "unit": "buses",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for electric bus trial in Larkhaven?",
+        "answer": "2 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the electric bus trial contract in Larkhaven?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "a6924a22-2079-4c8d-adac-ccc4e5fe5c8c",
+    "transcript_id": "1111cebb-db8c-4328-a22f-682effaf3c60",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Public Forum",
+    "synthetic": true,
+    "content_hash": "0152bc090c51e15a77152ea249b3ab30e499bd0b1f69ca841cc7285050d5440c"
+  },
+  {
+    "story_id": "story-02",
+    "topic": "flood shelters",
+    "place": "Cedar Vale",
+    "scenario_approved_total": 11,
+    "draft_total": 14,
+    "unit": "shelters",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for flood shelters in Cedar Vale?",
+        "answer": "3 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the flood shelters contract in Cedar Vale?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "21293e0c-e28b-4f7c-969b-4159f5f7b545",
+    "transcript_id": "8b7657bd-a1bd-4422-a6ed-6907eaac8fee",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Public Forum",
+    "synthetic": true,
+    "content_hash": "1f8420e4906389027a19507f4cabcff918129d60f421395022fa80a97f1cc49e"
+  },
+  {
+    "story_id": "story-03",
+    "topic": "school meal pilot",
+    "place": "Brindle",
+    "scenario_approved_total": 28,
+    "draft_total": 40,
+    "unit": "schools",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for school meal pilot in Brindle?",
+        "answer": "4 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the school meal pilot contract in Brindle?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "42a3da0e-0cf7-4647-b08e-34efd327be2f",
+    "transcript_id": "9e4b9c44-888d-4ab1-a19e-4b7aa7b892ed",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Public Forum",
+    "synthetic": true,
+    "content_hash": "5f051def30c69400accc22e71e9c10c7edb8339bf815f6be6e8d7eef239e151d"
+  },
+  {
+    "story_id": "story-04",
+    "topic": "clinic evening hours",
+    "place": "Juniper Bay",
+    "scenario_approved_total": 6,
+    "draft_total": 9,
+    "unit": "clinics",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for clinic evening hours in Juniper Bay?",
+        "answer": "5 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the clinic evening hours contract in Juniper Bay?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "b3fa2c34-e5c4-40d1-b23f-b42229136b2e",
+    "transcript_id": "28412f27-063e-4d6b-8938-ebafdd46d645",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Public Forum",
+    "synthetic": true,
+    "content_hash": "8ec8674889aa27c5e6f4d53eda84ceb5600d42938a418a55915a88a3aa490d4c"
+  },
+  {
+    "story_id": "story-05",
+    "topic": "canal repairs",
+    "place": "Stonewick",
+    "scenario_approved_total": 16,
+    "draft_total": 22,
+    "unit": "canal sections",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for canal repairs in Stonewick?",
+        "answer": "6 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the canal repairs contract in Stonewick?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "afd90ed5-0878-4844-add7-67a4df7be932",
+    "transcript_id": "0efe4800-8140-49c2-a7f2-b03a8c1f7138",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Public Forum",
+    "synthetic": true,
+    "content_hash": "4c9c85b9dc6afdd1f5b2792dd9d4f4e37c269f044c2376f6188604511d06c70d"
+  },
+  {
+    "story_id": "story-06",
+    "topic": "library broadband",
+    "place": "Elm Reach",
+    "scenario_approved_total": 10,
+    "draft_total": 16,
+    "unit": "libraries",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for library broadband in Elm Reach?",
+        "answer": "7 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the library broadband contract in Elm Reach?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "b4d2a73d-b104-4bd2-a25e-48ef25b4b4de",
+    "transcript_id": "1ee9b939-3c14-4358-824e-a82334817d3d",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Public Forum",
+    "synthetic": true,
+    "content_hash": "d1b7c2db054b960010a820b3e7dd76eb8482ef92eba6a840d59886e7a97e2d25"
+  },
+  {
+    "story_id": "story-07",
+    "topic": "market relocation",
+    "place": "Maple Quay",
+    "scenario_approved_total": 240,
+    "draft_total": 300,
+    "unit": "stalls",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for market relocation in Maple Quay?",
+        "answer": "8 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the market relocation contract in Maple Quay?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "74b9b527-bf92-4309-9c9d-bc02ee4cf2bf",
+    "transcript_id": "b6ab343a-6578-4bcd-a683-86f75f14603c",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Public Forum",
+    "synthetic": true,
+    "content_hash": "7500d24895129561bdb42a508728a4bc06c573ba0e5d9e72b14bd65919581e2b"
+  },
+  {
+    "story_id": "story-08",
+    "topic": "rail crossing upgrades",
+    "place": "Wrenfield",
+    "scenario_approved_total": 8,
+    "draft_total": 13,
+    "unit": "crossings",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for rail crossing upgrades in Wrenfield?",
+        "answer": "9 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the rail crossing upgrades contract in Wrenfield?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "d77371af-971a-4b31-9e8d-b175eb76d887",
+    "transcript_id": "b3638943-5ed1-4c27-9aaa-0edc3cdb1e25",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Public Forum",
+    "synthetic": true,
+    "content_hash": "1c534c622a1707b186d24f6f1b1167fdd1f0b43d3e5b56a157145deae146b1a4"
+  },
+  {
+    "story_id": "story-09",
+    "topic": "heat relief stations",
+    "place": "Amber Hollow",
+    "scenario_approved_total": 24,
+    "draft_total": 32,
+    "unit": "stations",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for heat relief stations in Amber Hollow?",
+        "answer": "10 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the heat relief stations contract in Amber Hollow?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "de9d2e6a-2eaa-450e-973d-3612d330e0a9",
+    "transcript_id": "bc682912-f5f7-4328-92d8-ae0d61ab8ee7",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Public Forum",
+    "synthetic": true,
+    "content_hash": "90ffa7fd5885317950f61dc33941785988ad9bfe890cff8dcc5dc0b38193f185"
+  },
+  {
+    "story_id": "story-10",
+    "topic": "water meter trial",
+    "place": "Orchard End",
+    "scenario_approved_total": 600,
+    "draft_total": 800,
+    "unit": "meters",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for water meter trial in Orchard End?",
+        "answer": "11 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the water meter trial contract in Orchard End?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "0d39dca0-b011-4a9d-80ae-17b231001710",
+    "transcript_id": "40c6f8c4-03bf-4343-b380-2c4a350a31b7",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Public Forum",
+    "synthetic": true,
+    "content_hash": "c6bc28b6cfdec89e31f863ba3801753a6ad5c61821252769b246a343b53e0ad0"
+  },
+  {
+    "story_id": "story-11",
+    "topic": "apprenticeship places",
+    "place": "Birchpoint",
+    "scenario_approved_total": 100,
+    "draft_total": 150,
+    "unit": "places",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for apprenticeship places in Birchpoint?",
+        "answer": "12 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the apprenticeship places contract in Birchpoint?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "5b79a2cd-91cf-487b-be01-a1e3b8f90c03",
+    "transcript_id": "a2389e43-fba1-4f1f-91b8-a617f9a24920",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Public Forum",
+    "synthetic": true,
+    "content_hash": "2e58da9753ec82825898cf13dc72237c9f5c16994a430be3037417c5ca8ca3b6"
+  },
+  {
+    "story_id": "story-12",
+    "topic": "food safety inspections",
+    "place": "Alder Gate",
+    "scenario_approved_total": 19,
+    "draft_total": 25,
+    "unit": "markets",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for food safety inspections in Alder Gate?",
+        "answer": "13 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the food safety inspections contract in Alder Gate?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "f8bc8205-4c68-4f4b-808a-097c351b821a",
+    "transcript_id": "c0cb3a85-ba29-49db-b7f3-3afb975b2baa",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Public Forum",
+    "synthetic": true,
+    "content_hash": "0b3ccb1e36c97b6956b66132a7f75433e8c7c48fb3ba161bb4c5e66814ca1b57"
+  },
+  {
+    "story_id": "story-13",
+    "topic": "waste sorting pilot",
+    "place": "Pine Crossing",
+    "scenario_approved_total": 45,
+    "draft_total": 60,
+    "unit": "streets",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for waste sorting pilot in Pine Crossing?",
+        "answer": "14 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the waste sorting pilot contract in Pine Crossing?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "08b3af9a-375f-4fd4-81f5-c8b2fc644b1f",
+    "transcript_id": "89f52df6-829d-4b01-9d62-36c6e5d8f74b",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Public Forum",
+    "synthetic": true,
+    "content_hash": "d977bfdec47d105cb9422939ee6886a7f41d04264b025a2be5f4a5b4c9c8db53"
+  },
+  {
+    "story_id": "story-14",
+    "topic": "sports ground repairs",
+    "place": "Reedminster",
+    "scenario_approved_total": 7,
+    "draft_total": 12,
+    "unit": "grounds",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for sports ground repairs in Reedminster?",
+        "answer": "15 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the sports ground repairs contract in Reedminster?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "edd20b89-95ac-48a9-9ba8-6fc410719197",
+    "transcript_id": "6380b67a-f7a7-4ff6-bb6b-46d9e845b591",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Public Forum",
+    "synthetic": true,
+    "content_hash": "e40c3bee3c0d148f8fd41dc18c8da662eb1c407d74c6eb7fc2248e111a331714"
+  },
+  {
+    "story_id": "story-15",
+    "topic": "river ferry service",
+    "place": "Willow Port",
+    "scenario_approved_total": 14,
+    "draft_total": 20,
+    "unit": "sailings",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for river ferry service in Willow Port?",
+        "answer": "16 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the river ferry service contract in Willow Port?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "c5b25dd3-f1d8-44bf-94a0-c4bd3a0f4615",
+    "transcript_id": "b631f7ff-21b5-49c9-ba4a-6463960a0b1b",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Public Forum",
+    "synthetic": true,
+    "content_hash": "630096baef4357efed8290e59086dbd54aa85ce8d9c256c27c9b6526354fe229"
+  },
+  {
+    "story_id": "story-16",
+    "topic": "rental advice desks",
+    "place": "Foxmere",
+    "scenario_approved_total": 9,
+    "draft_total": 15,
+    "unit": "desks",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for rental advice desks in Foxmere?",
+        "answer": "17 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the rental advice desks contract in Foxmere?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "28d7d348-66be-4a45-8618-647f5cc6257d",
+    "transcript_id": "b41e7542-77cb-4f4e-99e3-0baf232582d7",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Public Forum",
+    "synthetic": true,
+    "content_hash": "e9ac2a0a4f935bec1d119fb202d8c26afc7e43a84fc8ffb1d5a8085db3b4b546"
+  },
+  {
+    "story_id": "story-17",
+    "topic": "tree planting programme",
+    "place": "Hawthorn",
+    "scenario_approved_total": 3600,
+    "draft_total": 5000,
+    "unit": "trees",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for tree planting programme in Hawthorn?",
+        "answer": "18 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the tree planting programme contract in Hawthorn?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "28631edf-4305-4c9d-b40a-a6f6484732c8",
+    "transcript_id": "b8249d03-4876-41dd-bb53-82ed8bd14a86",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Public Forum",
+    "synthetic": true,
+    "content_hash": "255cdec89dee08df3b203426fe2dea71f503df526174c9b3ed3984819c6ccd70"
+  },
+  {
+    "story_id": "story-18",
+    "topic": "mobile health visits",
+    "place": "Clover Ridge",
+    "scenario_approved_total": 26,
+    "draft_total": 35,
+    "unit": "villages",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for mobile health visits in Clover Ridge?",
+        "answer": "19 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the mobile health visits contract in Clover Ridge?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "ff7cbd16-7a7d-460d-b0d8-1d90e1fe6267",
+    "transcript_id": "022c477d-5210-413e-ad78-6578831af286",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Public Forum",
+    "synthetic": true,
+    "content_hash": "7de7b4014a349c3ca3a2eb61374ecf26136ef9947486a39b0f7248a2adff75ee"
+  },
+  {
+    "story_id": "story-19",
+    "topic": "exam transport support",
+    "place": "Finchborough",
+    "scenario_approved_total": 21,
+    "draft_total": 27,
+    "unit": "routes",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for exam transport support in Finchborough?",
+        "answer": "20 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the exam transport support contract in Finchborough?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "26cfed57-65c4-4fad-9959-b417c181d3a8",
+    "transcript_id": "a676e3b6-1803-4a4e-9482-116070de91e3",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Public Forum",
+    "synthetic": true,
+    "content_hash": "2d6080365013bff32fef8962624a122bf6202a4c1b0b9dc4ddd7a128f6186a6c"
+  },
+  {
+    "story_id": "story-00",
+    "topic": "fuel vouchers",
+    "place": "Mereford",
+    "scenario_approved_total": 900,
+    "draft_total": 1200,
+    "unit": "households",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for fuel vouchers in Mereford?",
+        "answer": "1 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the fuel vouchers contract in Mereford?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "f904e795-4aea-4ee7-b9f6-ace5bc7f1863",
+    "transcript_id": "d8760166-9b20-497d-ba1a-3f51887213cd",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Evidence Review",
+    "synthetic": true,
+    "content_hash": "9ffe5fa2bc2210eb74760b60b7c23d7f52970169384156667a0721a08f921ed1"
+  },
+  {
+    "story_id": "story-01",
+    "topic": "electric bus trial",
+    "place": "Larkhaven",
+    "scenario_approved_total": 12,
+    "draft_total": 18,
+    "unit": "buses",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for electric bus trial in Larkhaven?",
+        "answer": "2 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the electric bus trial contract in Larkhaven?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "a42fa204-76f6-49d3-8d36-d57d12d25753",
+    "transcript_id": "f6343e14-94d5-4ffd-afd8-266bf4a24d94",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Evidence Review",
+    "synthetic": true,
+    "content_hash": "51bd0549d4c331fc5d3741ae85b6941af0278c83dfdc3105cd8412ac37be5dac"
+  },
+  {
+    "story_id": "story-02",
+    "topic": "flood shelters",
+    "place": "Cedar Vale",
+    "scenario_approved_total": 11,
+    "draft_total": 14,
+    "unit": "shelters",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for flood shelters in Cedar Vale?",
+        "answer": "3 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the flood shelters contract in Cedar Vale?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "4697f801-4955-4c6b-b392-1e3693800277",
+    "transcript_id": "70890daa-9d5c-4a56-9fc1-b9154e26efa6",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Evidence Review",
+    "synthetic": true,
+    "content_hash": "e4043627b220281f24e29e9a080060bc4b2b083cde2abb5a6f3a9f6b29015788"
+  },
+  {
+    "story_id": "story-03",
+    "topic": "school meal pilot",
+    "place": "Brindle",
+    "scenario_approved_total": 28,
+    "draft_total": 40,
+    "unit": "schools",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for school meal pilot in Brindle?",
+        "answer": "4 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the school meal pilot contract in Brindle?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "dd7c3b27-1547-4286-b3e3-130d6a2d6606",
+    "transcript_id": "5a6074c5-e185-4097-9b2f-cfb8d9644e0e",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Evidence Review",
+    "synthetic": true,
+    "content_hash": "5a55ca5d2c7789bbbf77fb725820bf2ee67adbd4cb7780e908aa0b13f13b6762"
+  },
+  {
+    "story_id": "story-04",
+    "topic": "clinic evening hours",
+    "place": "Juniper Bay",
+    "scenario_approved_total": 6,
+    "draft_total": 9,
+    "unit": "clinics",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for clinic evening hours in Juniper Bay?",
+        "answer": "5 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the clinic evening hours contract in Juniper Bay?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "887e7fc4-a2ff-42d0-8a38-2cc5bb6ec789",
+    "transcript_id": "f6c1cc08-0ac9-441a-9c79-c6955889ec2b",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Evidence Review",
+    "synthetic": true,
+    "content_hash": "846f83a800499586c6596fecd6c2c8bc6932d84fd4385f290957abcfe82faf61"
+  },
+  {
+    "story_id": "story-05",
+    "topic": "canal repairs",
+    "place": "Stonewick",
+    "scenario_approved_total": 16,
+    "draft_total": 22,
+    "unit": "canal sections",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for canal repairs in Stonewick?",
+        "answer": "6 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the canal repairs contract in Stonewick?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "d7b77439-f04f-4656-8a78-576296d5f26f",
+    "transcript_id": "f94c05db-5ccb-41c6-a50e-fdbc9a54abc5",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Evidence Review",
+    "synthetic": true,
+    "content_hash": "6c5d1fdc1e5ca78d8bc6e238b8e6e6ec53bb54250b54c95189880c5d0e00e0bd"
+  },
+  {
+    "story_id": "story-06",
+    "topic": "library broadband",
+    "place": "Elm Reach",
+    "scenario_approved_total": 10,
+    "draft_total": 16,
+    "unit": "libraries",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for library broadband in Elm Reach?",
+        "answer": "7 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the library broadband contract in Elm Reach?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "9eb03f72-809b-45a7-adec-fb2374d564be",
+    "transcript_id": "69ce2fc3-9f6f-43a6-ab29-9c907992f543",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Evidence Review",
+    "synthetic": true,
+    "content_hash": "b2e40936753ce818d59d3351d33c2ad7bc4cc10d6d5643b91eb42075cc637279"
+  },
+  {
+    "story_id": "story-07",
+    "topic": "market relocation",
+    "place": "Maple Quay",
+    "scenario_approved_total": 240,
+    "draft_total": 300,
+    "unit": "stalls",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for market relocation in Maple Quay?",
+        "answer": "8 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the market relocation contract in Maple Quay?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "1a837900-a9f7-4d3d-8e5d-87bab252794d",
+    "transcript_id": "d801aabc-dafa-4d0f-a42a-f27b7275f190",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Evidence Review",
+    "synthetic": true,
+    "content_hash": "730395e1f33d207cb86c9bfe32b341463987fcae1c69cade3129da9a6f5bc5d4"
+  },
+  {
+    "story_id": "story-08",
+    "topic": "rail crossing upgrades",
+    "place": "Wrenfield",
+    "scenario_approved_total": 8,
+    "draft_total": 13,
+    "unit": "crossings",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for rail crossing upgrades in Wrenfield?",
+        "answer": "9 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the rail crossing upgrades contract in Wrenfield?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "9dfcc8dd-6934-456c-974c-1d9492e53831",
+    "transcript_id": "d89c000c-52d3-4616-b755-554df44cd964",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Evidence Review",
+    "synthetic": true,
+    "content_hash": "aa4c58f9f41984327912e4e6fae1af17e743a7947a26844665e8d277ba83cf6e"
+  },
+  {
+    "story_id": "story-09",
+    "topic": "heat relief stations",
+    "place": "Amber Hollow",
+    "scenario_approved_total": 24,
+    "draft_total": 32,
+    "unit": "stations",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for heat relief stations in Amber Hollow?",
+        "answer": "10 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the heat relief stations contract in Amber Hollow?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "00d4481b-64b2-4d59-af54-98a49fee30ec",
+    "transcript_id": "516a291e-c0a0-4fe0-b401-6541adb50143",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Evidence Review",
+    "synthetic": true,
+    "content_hash": "18dc70fa0a67a3b167b86f6d3856ce6f3e003e139eea3ba5e080ee293ac900a5"
+  },
+  {
+    "story_id": "story-10",
+    "topic": "water meter trial",
+    "place": "Orchard End",
+    "scenario_approved_total": 600,
+    "draft_total": 800,
+    "unit": "meters",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for water meter trial in Orchard End?",
+        "answer": "11 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the water meter trial contract in Orchard End?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "ca12e0ab-5732-4ef1-8bd9-0eace4d0e4f9",
+    "transcript_id": "184a7c9a-05a7-47db-9de9-31383d777617",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Evidence Review",
+    "synthetic": true,
+    "content_hash": "85f1d8e8259985970188bbf031abcd2ab2be6581f9bdde951c16d62a2d8d349e"
+  },
+  {
+    "story_id": "story-11",
+    "topic": "apprenticeship places",
+    "place": "Birchpoint",
+    "scenario_approved_total": 100,
+    "draft_total": 150,
+    "unit": "places",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for apprenticeship places in Birchpoint?",
+        "answer": "12 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the apprenticeship places contract in Birchpoint?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "2ee9846a-831d-40a3-a462-249836095db0",
+    "transcript_id": "c28602e5-88c6-476f-ac6b-83d40a646039",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Evidence Review",
+    "synthetic": true,
+    "content_hash": "06e705d96423cc3d7aca8bfbcc977e8a2c31bf793d3947f6810b350e69b1a66a"
+  },
+  {
+    "story_id": "story-12",
+    "topic": "food safety inspections",
+    "place": "Alder Gate",
+    "scenario_approved_total": 19,
+    "draft_total": 25,
+    "unit": "markets",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for food safety inspections in Alder Gate?",
+        "answer": "13 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the food safety inspections contract in Alder Gate?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "5909e52f-2e7e-45db-b5a3-6377b654c78d",
+    "transcript_id": "35f04dfa-dee6-40a3-99b4-49c6d05cf1a1",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Evidence Review",
+    "synthetic": true,
+    "content_hash": "1ccaf2fb71e816ecc0e4866fd3e81e7da5674a77f49a7af5afb4bbf9e7b73748"
+  },
+  {
+    "story_id": "story-13",
+    "topic": "waste sorting pilot",
+    "place": "Pine Crossing",
+    "scenario_approved_total": 45,
+    "draft_total": 60,
+    "unit": "streets",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for waste sorting pilot in Pine Crossing?",
+        "answer": "14 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the waste sorting pilot contract in Pine Crossing?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "6694d8da-56bb-465d-9895-d1d6d266d49b",
+    "transcript_id": "88fd157d-84de-40e5-b6a8-48093ae72e72",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Evidence Review",
+    "synthetic": true,
+    "content_hash": "6be1b12affbb811e572528884b92f08513ca52ae9216620c6bdbe4023e41b588"
+  },
+  {
+    "story_id": "story-14",
+    "topic": "sports ground repairs",
+    "place": "Reedminster",
+    "scenario_approved_total": 7,
+    "draft_total": 12,
+    "unit": "grounds",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for sports ground repairs in Reedminster?",
+        "answer": "15 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the sports ground repairs contract in Reedminster?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "7e75d101-be0a-4f67-878b-3e186e6662bb",
+    "transcript_id": "cd02e93f-f463-4e44-ba95-ca3ab7b18cf4",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Evidence Review",
+    "synthetic": true,
+    "content_hash": "a763afcba7e776ec620b6fc682869c89dfe270d37750a43b4c012f600849b8ab"
+  },
+  {
+    "story_id": "story-15",
+    "topic": "river ferry service",
+    "place": "Willow Port",
+    "scenario_approved_total": 14,
+    "draft_total": 20,
+    "unit": "sailings",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for river ferry service in Willow Port?",
+        "answer": "16 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the river ferry service contract in Willow Port?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "d73b4ad4-23c1-427d-bedb-49a873b52295",
+    "transcript_id": "5da9f854-be85-4fdc-b3af-92673479c256",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Evidence Review",
+    "synthetic": true,
+    "content_hash": "9617957de3cf1be2e9ad715a6880d594a866c0523681be1c2d8ade3acd26e285"
+  },
+  {
+    "story_id": "story-16",
+    "topic": "rental advice desks",
+    "place": "Foxmere",
+    "scenario_approved_total": 9,
+    "draft_total": 15,
+    "unit": "desks",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for rental advice desks in Foxmere?",
+        "answer": "17 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the rental advice desks contract in Foxmere?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "039a25f2-9e30-4b1d-9547-12d679e38bf4",
+    "transcript_id": "2a706645-2522-454a-9818-2acd775c29ff",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Evidence Review",
+    "synthetic": true,
+    "content_hash": "721f8bbb7539196e646fa49085aa1dc626b729c178ac7b16bfcd2ba649fa6c0f"
+  },
+  {
+    "story_id": "story-17",
+    "topic": "tree planting programme",
+    "place": "Hawthorn",
+    "scenario_approved_total": 3600,
+    "draft_total": 5000,
+    "unit": "trees",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for tree planting programme in Hawthorn?",
+        "answer": "18 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the tree planting programme contract in Hawthorn?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "cb64d607-e28e-4c34-8962-eeeeae3ebca4",
+    "transcript_id": "3b471c75-4cf9-4ee5-b0c3-79f1a355f742",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Evidence Review",
+    "synthetic": true,
+    "content_hash": "d3a090b4345d2336e5317b90df61493f34423e9b9c4714750ddaf9a6228cbfb8"
+  },
+  {
+    "story_id": "story-18",
+    "topic": "mobile health visits",
+    "place": "Clover Ridge",
+    "scenario_approved_total": 26,
+    "draft_total": 35,
+    "unit": "villages",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for mobile health visits in Clover Ridge?",
+        "answer": "19 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the mobile health visits contract in Clover Ridge?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "1e7aa41c-9fbe-49ab-8d94-e247b5c9b354",
+    "transcript_id": "8ded4635-df8d-4c74-9dee-c6ac61b311a4",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Evidence Review",
+    "synthetic": true,
+    "content_hash": "5862480a8e4f67785d33df8c62f6bf3a018a8c9c66eb03977df41f4d1931e603"
+  },
+  {
+    "story_id": "story-19",
+    "topic": "exam transport support",
+    "place": "Finchborough",
+    "scenario_approved_total": 21,
+    "draft_total": 27,
+    "unit": "routes",
+    "contains_approved_total": true,
+    "correction_segment": null,
+    "questions": [
+      {
+        "question": "What application deadline is stated for exam transport support in Finchborough?",
+        "answer": "20 November 2025",
+        "segment_sequence": 4
+      },
+      {
+        "question": "Which contractor won the exam transport support contract in Finchborough?",
+        "answer": null,
+        "reason": "Not supplied; do not infer from another story."
+      }
+    ],
+    "annotation_status": "authored_fixture_expectations_not_measured_AI_results",
+    "video_id": "4d3223a5-e519-4493-8c2c-d6344c2d4b71",
+    "transcript_id": "891b91ef-81a7-49ba-bb68-d940dba86a3c",
+    "organization_id": "1077f375-5da2-4d72-8c8c-eac80fe766e7",
+    "channel": "SYNTHETIC Evidence Review",
+    "synthetic": true,
+    "content_hash": "0393c025b5e3330801863a75aee6377ba2c121bbf0352879ef1da9b0c555fbdb"
+  }
+]

@@ -1,0 +1,129 @@
+{
+  "version": "retrieval-hard-v1",
+  "authorship": "80 individually written questions, separate from the corpus generator. Authored against scenario evidence before measuring scores; not an independently collected human benchmark.",
+  "validation_stories": [0, 2, 4, 6, 8, 10, 12, 14, 16, 18],
+  "test_stories": [1, 3, 5, 7, 9, 11, 13, 15, 17, 19],
+  "columns": ["question", "category", "channel_index_or_null", "required_segments", "answer_or_null"],
+  "stories": [
+    {"story": 0, "questions": [
+      ["When must a Mereford family send in its request for help with fuel costs?", "paraphrase", null, [4], "1 November 2025"],
+      ["In Civic Ledger's Mereford correction, which household count replaces the earlier one?", "correction", 1, [2], "900 replaces 1200"],
+      ["How much money has Mereford paid out to fuel-voucher recipients so far?", "unanswerable", null, [], null],
+      ["According to Harbour Bulletin alone, what final household allocation did the signed Mereford schedule authorize?", "channel_absence", 0, [], null]
+    ]},
+    {"story": 1, "questions": [
+      ["What has to be checked before Larkhaven's new buses can start carrying passengers?", "paraphrase", null, [5], "Charging inspections"],
+      ["Find Civic Ledger's retraction about Larkhaven's fleet size: what were the two figures?", "correction", 1, [2], "18 draft buses, 12 approved buses"],
+      ["Which manufacturer supplied the vehicles for the Larkhaven experiment?", "unanswerable", null, [], null],
+      ["How many of those Larkhaven buses are already running a daily route?", "delivery_absence", null, [], null]
+    ]},
+    {"story": 2, "questions": [
+      ["Why can't Cedar Vale's emergency accommodation open simply because applications have closed?", "paraphrase", null, [5], "Delivery is conditional on water testing; no verified completion date"],
+      ["What shelter total did Evidence Review find in the authorized Cedar Vale document rather than the proposal?", "channel_specific", 4, [2], "11 approved, earlier proposal 14"],
+      ["Which Cedar Vale neighbourhood has the biggest number of displaced residents?", "unanswerable", null, [], null],
+      ["Who won the building tender for the Cedar Vale shelters?", "unanswerable", null, [], null]
+    ]},
+    {"story": 3, "questions": [
+      ["For Brindle's pupil-lunch trial, when is the last day to put in a request, as opposed to the launch date?", "paraphrase", null, [4], "4 November 2025; not the first day of service"],
+      ["Which two school totals appear in Public Forum's account of the Brindle leaflet dispute?", "channel_specific", 3, [2], "Leaflet 40; signed schedule 28"],
+      ["How much healthier did Brindle's children become after receiving the meals?", "outcome_absence", null, [], null],
+      ["What dishes are served on Mondays at the Brindle pilot schools?", "unanswerable", null, [], null]
+    ]},
+    {"story": 4, "questions": [
+      ["Juniper Bay wants patients to get care after work. What staffing hurdle stands in the way?", "paraphrase", null, [5], "Staff recruitment"],
+      ["Using Civic Ledger, identify the revised number of Juniper Bay clinics and the figure it withdrew.", "correction", 1, [2], "6 replaces 9"],
+      ["At what hour does the Juniper Bay evening clinic close?", "unanswerable", null, [], null],
+      ["Does Harbour Bulletin give the final authorized clinic count for Juniper Bay, and what is it?", "channel_absence", 0, [], null]
+    ]},
+    {"story": 5, "questions": [
+      ["Before work on Stonewick's irrigation waterways can move ahead, what technical prerequisite remains?", "paraphrase", null, [5], "Engineering surveys"],
+      ["In Neighbourhood Desk's Stonewick interviews, what does Tariq Moss want clarified?", "channel_specific", 2, [3], "Clear opening hours"],
+      ["How many litres of irrigation water did Stonewick recover after completing the repairs?", "outcome_absence", null, [], null],
+      ["Which engineering firm was selected to repair Stonewick's canals?", "unanswerable", null, [], null]
+    ]},
+    {"story": 6, "questions": [
+      ["What must be tested before Elm Reach can deliver its library internet pilot?", "similar_story", null, [5], "Network testing"],
+      ["How did Civic Ledger amend the Elm Reach library count?", "correction", 1, [2], "16 draft libraries corrected to 10"],
+      ["What download speed will a visitor get at an Elm Reach library?", "unanswerable", null, [], null],
+      ["How much did Elm Reach pay its broadband provider under the signed contract?", "unanswerable", null, [], null]
+    ]},
+    {"story": 7, "questions": [
+      ["For Maple Quay's displaced traders, what paperwork condition still gates the relocation?", "paraphrase", null, [5], "Lease verification"],
+      ["Is the proposed Maple Quay weekend festival part of the stall-relocation allocation?", "similar_story", null, [7], "No; separate approval process, not part of the allocation"],
+      ["Give the exact new monthly rent for a relocated Maple Quay stall.", "unanswerable", null, [], null],
+      ["Which street is the new Maple Quay market located on?", "unanswerable", null, [], null]
+    ]},
+    {"story": 8, "questions": [
+      ["What safety-related work must precede Wrenfield's pedestrian rail-crossing upgrades?", "similar_story", null, [5], "Safety assessments"],
+      ["What number of Wrenfield crossings does Evidence Review attribute to approval, not the unsigned plan?", "channel_specific", 4, [2], "8 approved; 13 proposed"],
+      ["By what percentage have accidents fallen at Wrenfield's improved crossings?", "outcome_absence", null, [], null],
+      ["Name the Wrenfield railway contractor responsible for construction.", "unanswerable", null, [], null]
+    ]},
+    {"story": 9, "questions": [
+      ["What utility connection is holding up Amber Hollow's places for escaping the heat?", "paraphrase", null, [5], "Electricity connections"],
+      ["In Civic Ledger's correction about Amber Hollow, how many stations were actually approved?", "correction", 1, [2], "24, correcting the draft count of 32"],
+      ["What temperature triggers the opening of Amber Hollow's heat stations?", "unanswerable", null, [], null],
+      ["How many outdoor workers have already used Amber Hollow's relief stations?", "outcome_absence", null, [], null]
+    ]},
+    {"story": 10, "questions": [
+      ["Before Orchard End rolls out the billing-measurement devices, what accuracy check is needed?", "paraphrase", null, [5], "Calibration checks"],
+      ["Whose concern about access away from the town centre appears in Neighbourhood Desk's Orchard End report?", "channel_specific", 2, [3], "Iona Brook"],
+      ["What is the average bill saving for an Orchard End household with a new meter?", "outcome_absence", null, [], null],
+      ["Does the Orchard End water-meter project share its application deadline with the street festival, and what is the festival deadline?", "similar_story_absence", null, [], null]
+    ]},
+    {"story": 11, "questions": [
+      ["Which agreements are still needed before Birchpoint's training placements can go ahead?", "paraphrase", null, [5], "Employer agreements"],
+      ["For Birchpoint, what contrast does Public Forum draw between the leaflet and the signed placement schedule?", "channel_specific", 3, [2], "Leaflet claims 150; schedule lists 100"],
+      ["How much will each Birchpoint apprentice earn per month?", "unanswerable", null, [], null],
+      ["Which employers have already signed up to take Birchpoint trainees?", "unanswerable", null, [], null]
+    ]},
+    {"story": 12, "questions": [
+      ["Alder Gate's inspection programme cannot start just on an announcement. What preparation do its inspectors need?", "similar_story", null, [5], "Inspector training"],
+      ["What approved market total did Civic Ledger use when correcting its Alder Gate bulletin?", "correction", 1, [2], "19 rather than 25"],
+      ["List the Alder Gate markets that failed their first food inspection.", "unanswerable", null, [], null],
+      ["According only to Harbour Bulletin's early Alder Gate report, how many markets does the signed schedule approve?", "channel_absence", 0, [], null]
+    ]},
+    {"story": 13, "questions": [
+      ["What physical supplies must arrive before Pine Crossing can begin separating household rubbish?", "paraphrase", null, [5], "Container deliveries"],
+      ["In the Pine Crossing Neighbourhood Desk item, what did the two named residents ask for?", "channel_specific", 2, [3], "Iona Brook: applications away from the centre; Tariq Moss: clear opening hours"],
+      ["How many tonnes has Pine Crossing diverted from landfill through this trial?", "outcome_absence", null, [], null],
+      ["What colour bin must Pine Crossing residents use for glass?", "unanswerable", null, [], null]
+    ]},
+    {"story": 14, "questions": [
+      ["What ground-related work must be done before Reedminster's recreation sites can reopen under the pilot?", "paraphrase", null, [5], "Drainage work"],
+      ["Which correction did Civic Ledger publish about the number of Reedminster grounds?", "correction", 1, [2], "12 draft grounds corrected to 7 approved"],
+      ["What date is the first match on Reedminster's repaired sports ground?", "unanswerable", null, [], null],
+      ["What did the Reedminster repairs cost per ground?", "unanswerable", null, [], null]
+    ]},
+    {"story": 15, "questions": [
+      ["What authorization must Willow Port's boats receive before the commuter service can operate?", "similar_story", null, [5], "Vessel certification"],
+      ["What distinction between proposed and approved sailings appears in Evidence Review's Willow Port coverage?", "channel_specific", 4, [2], "20 proposed; 14 approved"],
+      ["When does the first Willow Port ferry depart each morning?", "unanswerable", null, [], null],
+      ["How much does a Willow Port ferry return ticket cost?", "unanswerable", null, [], null]
+    ]},
+    {"story": 16, "questions": [
+      ["What professional qualification step stands between Foxmere's announcement and its tenant-help desks opening?", "paraphrase", null, [5], "Adviser accreditation"],
+      ["In Neighbourhood Desk's Foxmere story, who requested clearer hours and who wanted out-of-centre access?", "channel_specific", 2, [3], "Tariq Moss requested hours; Iona Brook requested access"],
+      ["What telephone number should a Foxmere renter call for advice?", "unanswerable", null, [], null],
+      ["How many Foxmere evictions have the advice desks prevented?", "outcome_absence", null, [], null]
+    ]},
+    {"story": 17, "questions": [
+      ["What land investigation needs to happen before Hawthorn plants its planned shade trees?", "similar_story", null, [5], "Soil surveys"],
+      ["When Civic Ledger revisited Hawthorn's planting figures, what changed in its numerical claim?", "correction", 1, [2], "5000 draft trees corrected to 3600 approved"],
+      ["Which species of trees will Hawthorn plant?", "unanswerable", null, [], null],
+      ["How much cooler are Hawthorn's streets following the planting?", "outcome_absence", null, [], null]
+    ]},
+    {"story": 18, "questions": [
+      ["What vehicle-related prerequisite still affects Clover Ridge's travelling healthcare service?", "similar_story", null, [5], "Vehicle servicing"],
+      ["What approved village count does Evidence Review report for Clover Ridge, unlike the earlier draft?", "channel_specific", 4, [2], "26 approved versus 35 proposed"],
+      ["Which doctor is assigned to Clover Ridge's mobile health team?", "unanswerable", null, [], null],
+      ["What does Harbour Bulletin's first Clover Ridge report say the final signed village allocation is?", "channel_absence", 0, [], null]
+    ]},
+    {"story": 19, "questions": [
+      ["What scheduling input is needed before Finchborough can provide rides for exam candidates?", "paraphrase", null, [5], "School timetables"],
+      ["Is Finchborough's separate street festival included in the exam-transport route allocation?", "similar_story", null, [7], "No; it has a different approval process"],
+      ["How much did Finchborough's exam attendance improve after the rides began?", "outcome_absence", null, [], null],
+      ["Which Finchborough school gets the first pickup, and at what time?", "unanswerable", null, [], null]
+    ]}
+  ]
+}

@@ -29,6 +29,8 @@ test.describe("isolated synthetic operational flow", () => {
 
     await page.goto("/videos");
     await expect(page.getByRole("heading", { name: "Video explorer", level: 1 })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Video Explorer gallery" })).toBeVisible();
+    await page.getByRole("button", { name: "Table", exact: true }).click();
     await expect(
       page.getByRole("region", { name: "Video Explorer results" }).getByRole("table")
     ).toBeVisible();
@@ -80,10 +82,12 @@ test.describe("isolated synthetic operational flow", () => {
     ).toHaveCount(0);
     await page.getByRole("button", { name: /More filters/ }).click();
 
+    await page.getByRole("button", { name: "Table", exact: true }).click();
     const viewsHeader = page.getByRole("columnheader", { name: /^Current views/ });
     await expect(viewsHeader).toHaveAttribute("aria-sort", "descending");
     await viewsHeader.getByRole("link").click();
     await expect(page).toHaveURL(/(?:\?|&)sort=views(?:&|$)/);
+    await page.getByRole("button", { name: "Table", exact: true }).click();
     await expect(page.getByRole("combobox", { name: "Sort by" })).toHaveValue(
       "views"
     );

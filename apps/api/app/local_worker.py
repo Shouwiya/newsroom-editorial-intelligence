@@ -3,15 +3,19 @@ from __future__ import annotations
 import argparse
 import asyncio
 import hashlib
+import logging
 import os
 import socket
+import sqlite3
 import time
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Any, cast
+from functools import partial
+from typing import Any, TypeVar, cast
 from uuid import uuid4
 
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
@@ -35,6 +39,31 @@ from app.services.scheduler import (
     seconds_until_next_scheduler_slot,
 )
 from app.youtube_policy import organization_youtube_derivation_allowed
+
+T = TypeVar("T")
+
+
+def retry_sqlite_contention(operation: Callable[[], T], *, once: bool = False) -> T:
+    """Reopen rolled-back sessions on contention; leave other failures visible."""
+    attempts = 0
+    while True:
+        try:
+            return operation()
+        except OperationalError as error:
+            original = error.orig
+            if not isinstance(original, sqlite3.OperationalError) or (
+                getattr(original, "sqlite_errorcode", 0) & 0xFF
+            ) not in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
+                raise
+            attempts += 1
+            if once and attempts >= 5:
+                raise
+            delay = min(2 ** min(attempts, 5), 30)
+            logging.getLogger(__name__).warning(
+                "SQLite busy: worker will retry in %s seconds (attempt %s)", delay, attempts
+            )
+            time.sleep(delay)
+
 
 ProviderFactory = Callable[[Session, Settings, CollectionJob, Channel, str], Provider]
 RETRYABLE_COLLECTION_CODES = {
@@ -505,22 +534,28 @@ def main(argv: Sequence[str] | None = None) -> None:
             scheduler_now,
             settings,
         )
-        record_scheduler_waiting_heartbeat(
-            database,
-            settings=settings,
-            owner_token=scheduler_owner_token("local-scheduler"),
-            now=scheduler_now,
+        retry_sqlite_contention(
+            lambda: record_scheduler_waiting_heartbeat(
+                database,
+                settings=settings,
+                owner_token=scheduler_owner_token("local-scheduler"),
+                now=datetime.now(UTC),
+            )
         )
     try:
         while True:
             monotonic_now = time.monotonic()
             run_scheduler = bool(args.with_scheduler and monotonic_now >= next_scheduler_at)
-            result = run_local_worker_cycle(
-                database,
-                settings=settings,
-                owner_token=owner,
-                with_scheduler=run_scheduler,
-                max_jobs=max_jobs_per_cycle,
+            result = retry_sqlite_contention(
+                partial(
+                    run_local_worker_cycle,
+                    database,
+                    settings=settings,
+                    owner_token=owner,
+                    with_scheduler=run_scheduler,
+                    max_jobs=max_jobs_per_cycle,
+                ),
+                once=args.once,
             )
             if run_scheduler:
                 if scheduler_interval_override is not None:

@@ -303,6 +303,29 @@ describe("Video Explorer controls", () => {
 });
 
 describe("Video Explorer list table", () => {
+  it("defaults to a truthful gallery and switches to the table without losing the evidence URL", () => {
+    render(<VideoExplorerTable videos={[video]} sort="-published_at" sortLinks={{}} derivedEnabled={false} returnTo="/videos?window=48h&q=bulletin" />);
+    const gallery = screen.getByRole("region", { name: "Video Explorer gallery" });
+    expect(screen.getByRole("button", { name: "Gallery" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(gallery).getByText("Lifetime views")).toBeInTheDocument();
+    expect(within(gallery).getByText("1,234")).toBeInTheDocument();
+    expect(within(gallery).getByText("Not available")).toBeInTheDocument();
+    expect(within(gallery).getByRole("link")).toHaveAttribute("href", "/videos/video-1?return_to=%2Fvideos%3Fwindow%3D48h%26q%3Dbulletin");
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Table" }));
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Video Explorer gallery" })).not.toBeInTheDocument();
+  });
+
+  it("labels source corrections in gallery cards and does not invent unavailable counts", () => {
+    render(<VideoExplorerTable videos={[{ ...video, views: null, views_gained_6h: -25 }]} sort="-published_at" sortLinks={{}} derivedEnabled={false} returnTo="/videos" />);
+    fireEvent.click(screen.getByRole("button", { name: "Gallery" }));
+    const gallery = screen.getByRole("region", { name: "Video Explorer gallery" });
+    expect(within(gallery).getByText("Source correction")).toBeInTheDocument();
+    expect(within(gallery).getAllByText("Not available")).toHaveLength(2);
+    expect(within(gallery).queryByText("Momentum")).not.toBeInTheDocument();
+  });
+
   it("uses the essential default columns and preserves the return URL", () => {
     window.localStorage.clear();
     render(
@@ -318,6 +341,7 @@ describe("Video Explorer list table", () => {
       />
     );
 
+    fireEvent.click(screen.getByRole("button", { name: "Table" }));
     for (const heading of [
       "Video",
       "Channel",
@@ -363,6 +387,7 @@ describe("Video Explorer list table", () => {
       returnTo: "/videos"
     };
     const { unmount } = render(<VideoExplorerTable {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Table" }));
     fireEvent.click(screen.getByRole("button", { name: "Columns" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Likes" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Sustained 1h movement" }));
@@ -380,6 +405,7 @@ describe("Video Explorer list table", () => {
     unmount();
 
     render(<VideoExplorerTable {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Table" }));
     expect(screen.getByRole("columnheader", { name: /Likes/ })).toBeVisible();
     window.localStorage.clear();
   });
@@ -395,6 +421,7 @@ describe("Video Explorer list table", () => {
         returnTo="/videos"
       />
     );
+    fireEvent.click(screen.getByRole("button", { name: "Table" }));
     const info = screen.getByRole("button", { name: "About Current views" });
     info.focus();
     expect(info).toHaveFocus();
@@ -424,6 +451,7 @@ describe("Video Explorer list table", () => {
         returnTo="/videos"
       />
     );
+    fireEvent.click(screen.getByRole("button", { name: "Table" }));
     expect(screen.getAllByText("Not available")).toHaveLength(3);
     expect(screen.getByText(/Statistics last refreshed/)).toBeVisible();
     expect(screen.getByText(/Exact time:/).querySelector("time")).toHaveAttribute(

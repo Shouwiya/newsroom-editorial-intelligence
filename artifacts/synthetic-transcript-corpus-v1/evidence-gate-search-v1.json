@@ -1,0 +1,7 @@
+{
+  "status": "insufficient_evidence",
+  "evidence": [],
+  "top_score": 0.6395819187164307,
+  "threshold": 0.7847883403301239,
+  "notice": "Experimental synthetic-only similarity gate, not proof of answer sufficiency. No answer generated. A passing candidate may still be the wrong channel or fact."
+}

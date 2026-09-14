@@ -1,7 +1,7 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ArrowUpDown, Columns3 } from "lucide-react";
-import { useMemo, useSyncExternalStore } from "react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ArrowUpRight, Columns3, LayoutGrid, List } from "lucide-react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { FloatingHeaderInformation } from "@/components/floating-header-information";
 import {
   EmptyState,
@@ -143,6 +143,7 @@ export function VideoExplorerTable({
   hasActiveFilters?: boolean;
   emptyTitle?: string;
 }) {
+  const [view, setView] = useState<"table" | "gallery">("gallery");
   const savedColumns = useSyncExternalStore(
     subscribeColumns,
     columnSnapshot,
@@ -200,6 +201,14 @@ export function VideoExplorerTable({
   return (
     <div className="video-explorer-table" data-motion-reveal="results">
       <div className="video-table-toolbar">
+        <div className="video-view-switch" role="group" aria-label="Results presentation">
+          <button type="button" aria-pressed={view === "table"} onClick={() => setView("table")}>
+            <List aria-hidden="true" /> Table
+          </button>
+          <button type="button" aria-pressed={view === "gallery"} onClick={() => setView("gallery")}>
+            <LayoutGrid aria-hidden="true" /> Gallery
+          </button>
+        </div>
         <span className="video-table-toolbar__help">
           Metric definitions
           <FloatingHeaderInformation
@@ -207,7 +216,7 @@ export function VideoExplorerTable({
             text="Views are public lifetime totals. The 6h and 24h columns show raw changes between stored observations; unavailable windows are never estimated."
           />
         </span>
-        <details className="column-picker">
+        {view === "table" ? <details className="column-picker">
           <summary className="button button--secondary" role="button">
             <Columns3 aria-hidden="true" />
             Columns
@@ -233,10 +242,34 @@ export function VideoExplorerTable({
               calculated to populate hidden columns.
             </p>
           </div>
-        </details>
+        </details> : null}
       </div>
 
-      <TableFrame label="Video Explorer results">
+      {view === "gallery" ? (
+        <div className="video-gallery" role="region" aria-label="Video Explorer gallery">
+          {videos.map((video) => (
+            <article className="video-gallery-card" key={video.id}>
+              <a className="video-gallery-card__link" href={`/videos/${idPath(video.id)}?return_to=${encodeURIComponent(returnTo)}`}>
+                <div className="video-gallery-card__image">
+                  <Thumbnail src={video.thumbnail_url} title={video.title} />
+                  <span className="video-gallery-card__open"><ArrowUpRight aria-hidden="true" /> Inspect evidence</span>
+                </div>
+                <h3 dir="auto">{video.title}</h3>
+              </a>
+              <div className="video-gallery-card__context">
+                <strong dir="auto">{video.channel_name}</strong>
+                <Timestamp value={video.published_at} fallback="Publication time unknown" />
+              </div>
+              <dl className="video-gallery-card__metrics">
+                <div><dt>Lifetime views</dt><dd>{metricValue(video.views)}</dd></div>
+                <div><dt>Stored change · 6h</dt><dd><ObservationMetricCell metric={video.observation_metrics?.views_gained_6h} value={video.views_gained_6h} /></dd></div>
+                <div><dt>Stored change · 24h</dt><dd><ObservationMetricCell metric={video.observation_metrics?.views_gained_24h} value={video.views_gained_24h} /></dd></div>
+              </dl>
+              <footer><FreshnessIndicator freshness={video.freshness} compact /><span>Stored public evidence</span></footer>
+            </article>
+          ))}
+        </div>
+      ) : <TableFrame label="Video Explorer results">
         <table className="data-table data-table--video-explorer">
           <thead>
             <tr>
@@ -552,7 +585,7 @@ export function VideoExplorerTable({
             })}
           </tbody>
         </table>
-      </TableFrame>
+      </TableFrame>}
     </div>
   );
 }

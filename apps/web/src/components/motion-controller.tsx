@@ -10,22 +10,10 @@ const REVEAL_SELECTOR = [
 ].join(",");
 
 const ACTIVATION_DELAY_MS = 72;
-// Keep the state through the final 8-item stagger (560ms + 7 * 64ms), then
-// return the page to a static steady state so entrance motion cannot rerun.
-const STEADY_STATE_MS = 1200;
 
 function isInitiallyVisible(element: HTMLElement): boolean {
   const bounds = element.getBoundingClientRect();
   return bounds.bottom >= 0 && bounds.top <= window.innerHeight * 0.92;
-}
-
-function reveal(element: HTMLElement, cleanupTimers: Set<number>) {
-  element.dataset.motionState = "visible";
-  const timer = window.setTimeout(() => {
-    delete element.dataset.motionState;
-    cleanupTimers.delete(timer);
-  }, STEADY_STATE_MS);
-  cleanupTimers.add(timer);
 }
 
 export function MotionController({ routeKey }: { routeKey: string }) {
@@ -40,14 +28,35 @@ export function MotionController({ routeKey }: { routeKey: string }) {
     let activationFrame: number | null = null;
     let settleFrame: number | null = null;
     let visibilityFrame: number | null = null;
-    const cleanupTimers = new Set<number>();
+    const pending = new Set<HTMLElement>();
+    const animations = new Set<Animation>();
     let targets: HTMLElement[] = [];
 
+    function reveal(target: HTMLElement) {
+      if (!pending.delete(target)) return;
+      intersectionObserver?.unobserve(target);
+      // WAAPI does not rewrite server-rendered attributes or inline styles.
+      // Descendants may still be selectively hydrating when this effect runs.
+      if (typeof target.animate !== "function") return;
+      const cells = Array.from(target.querySelectorAll<HTMLElement>("[data-motion-stagger] > *"));
+      if (target.hasAttribute("data-motion-stagger")) cells.push(...Array.from(target.children) as HTMLElement[]);
+      const elements = target.hasAttribute("data-motion-stagger") ? cells : [target, ...cells];
+      elements.forEach((element, index) => {
+        const animation = element.animate([
+          { opacity: 0, transform: "translateY(-12px)" },
+          { opacity: 1, transform: "translateY(0)" }
+        ], { duration: 560, delay: Math.min(index, 7) * 64, easing: "cubic-bezier(.2,.7,.2,1)", fill: "backwards" });
+        animation.id = element === target ? "nei-motion-reveal" : "nei-motion-stagger";
+        animations.add(animation);
+        animation.onfinish = () => { animations.delete(animation); animation.cancel(); };
+      });
+    }
+
     function revealVisiblePending() {
-      root.querySelectorAll<HTMLElement>('[data-motion-state="pending"]').forEach((target) => {
+      pending.forEach((target) => {
         if (!isInitiallyVisible(target)) return;
         intersectionObserver?.unobserve(target);
-        reveal(target, cleanupTimers);
+        reveal(target);
       });
     }
 
@@ -72,15 +81,14 @@ export function MotionController({ routeKey }: { routeKey: string }) {
             if (!entry.isIntersecting) return;
             const target = entry.target as HTMLElement;
             intersectionObserver?.unobserve(target);
-            reveal(target, cleanupTimers);
+            reveal(target);
           });
         }, { rootMargin: "0px 0px -8%", threshold: 0.08 });
       }
 
-      // Establish the hidden state only after the route settles. Visible regions
-      // animate on the next frame; below-the-fold regions wait for the viewport.
+      // Keep offscreen content accessible; animate once when it enters the viewport.
       targets.forEach((target) => {
-        target.dataset.motionState = "pending";
+        pending.add(target);
         intersectionObserver?.observe(target);
       });
       root.dataset.motionReady = "true";
@@ -111,9 +119,8 @@ export function MotionController({ routeKey }: { routeKey: string }) {
       if (activationFrame !== null) window.cancelAnimationFrame(activationFrame);
       if (settleFrame !== null) window.cancelAnimationFrame(settleFrame);
       if (visibilityFrame !== null) window.cancelAnimationFrame(visibilityFrame);
-      cleanupTimers.forEach((timer) => window.clearTimeout(timer));
+      animations.forEach((animation) => animation.cancel());
       intersectionObserver?.disconnect();
-      targets.forEach((target) => delete target.dataset.motionState);
       delete root.dataset.motionReady;
     };
   }, [routeKey]);

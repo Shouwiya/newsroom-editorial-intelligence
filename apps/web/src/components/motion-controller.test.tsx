@@ -1,9 +1,15 @@
 import { act, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MotionController } from "@/components/motion-controller";
 
 const originalIntersectionObserver = window.IntersectionObserver;
 const originalMatchMedia = window.matchMedia;
+const originalAnimate = HTMLElement.prototype.animate;
+const animate = vi.fn(() => ({ cancel: vi.fn(), onfinish: null }));
+beforeEach(() => {
+  animate.mockClear();
+  HTMLElement.prototype.animate = animate as unknown as typeof HTMLElement.prototype.animate;
+});
 
 function setReducedMotion(matches: boolean) {
   Object.defineProperty(window, "matchMedia", {
@@ -29,6 +35,7 @@ function fixture() {
 }
 
 afterEach(() => {
+  HTMLElement.prototype.animate = originalAnimate;
   vi.useRealTimers();
   vi.restoreAllMocks();
   Object.defineProperty(window, "IntersectionObserver", {
@@ -64,7 +71,8 @@ describe("MotionController", () => {
 
     act(() => vi.advanceTimersByTime(120));
     expect(document.getElementById("main-content")).toHaveAttribute("data-motion-ready", "true");
-    expect(header).toHaveAttribute("data-motion-state", "visible");
+    expect(header).not.toHaveAttribute("data-motion-state");
+    expect(animate).toHaveBeenCalled();
 
     act(() => vi.advanceTimersByTime(1200));
     expect(header).not.toHaveAttribute("data-motion-state");
@@ -104,7 +112,8 @@ describe("MotionController", () => {
 
     fixture();
     const header = screen.getByText("Motion header");
-    await vi.waitFor(() => expect(header).toHaveAttribute("data-motion-state", "pending"));
+    await vi.waitFor(() => expect(observe).toHaveBeenCalledWith(header));
+    expect(header).not.toHaveAttribute("data-motion-state");
     expect(observe).toHaveBeenCalledWith(header);
     expect(screen.getByText("First metric")).not.toHaveAttribute("data-motion-index");
     expect(screen.getByText("Second metric")).not.toHaveAttribute("data-motion-index");
@@ -116,7 +125,8 @@ describe("MotionController", () => {
       );
     });
 
-    expect(header).toHaveAttribute("data-motion-state", "visible");
+    expect(header).not.toHaveAttribute("data-motion-state");
+    expect(animate).toHaveBeenCalledTimes(1);
     expect(unobserve).toHaveBeenCalledWith(header);
   });
 
@@ -166,10 +176,10 @@ describe("MotionController", () => {
     fixture();
     const header = screen.getByText("Motion header");
     act(() => vi.advanceTimersByTime(120));
-    expect(header).toHaveAttribute("data-motion-state", "pending");
+    expect(animate).not.toHaveBeenCalled();
 
     act(() => vi.advanceTimersByTime(1400));
-    expect(header).toHaveAttribute("data-motion-state", "pending");
+    expect(animate).not.toHaveBeenCalled();
 
     top = 100;
     act(() => {
@@ -177,7 +187,8 @@ describe("MotionController", () => {
       vi.advanceTimersByTime(32);
     });
 
-    expect(header).toHaveAttribute("data-motion-state", "visible");
+    expect(header).not.toHaveAttribute("data-motion-state");
+    expect(animate).toHaveBeenCalled();
   });
 
   it("leaves streamed route content visible without a broad mutation observer", async () => {

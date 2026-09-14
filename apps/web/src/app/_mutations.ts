@@ -350,6 +350,13 @@ export async function generateReport(
   return { status: "success", message: "Report generation completed." };
 }
 
+export async function requestObservationRecheck(channelId: string): Promise<MutationState> {
+  if (typeof channelId !== "string" || !channelId || channelId.length > 100) return { status: "error", message: "Select one channel." };
+  const result = await apiMutation<{ status: string }>(`/channels/${encodeURIComponent(channelId)}/refresh`, "POST", {});
+  if (!result.ok) return failureMessage(result);
+  return { status: "success", message: `Refresh request ${result.data.status}. This is not confirmation that collection completed.` };
+}
+
 export async function regenerateReport(
   _previous: MutationState,
   formData: FormData

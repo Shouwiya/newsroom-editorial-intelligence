@@ -114,6 +114,7 @@ test("mobile navigation, filters, and wide data remain touch-accessible", async 
     page.getByText("Swipe horizontally to view more columns", { exact: true }).first()
   ).toBeHidden();
 
+  await page.getByRole("button", { name: "Table", exact: true }).click();
   const tableRegion = page.getByRole("region", { name: "Video Explorer results" });
   await expect(tableRegion).toBeVisible();
   const scrollability = await tableRegion.evaluate((element) => ({
@@ -167,6 +168,7 @@ test("Video Explorer metric help stays inside every supported viewport", async (
 
   await page.setViewportSize({ width: 1440, height: 800 });
   await page.goto("/videos");
+  await page.getByRole("button", { name: "Table", exact: true }).click();
   await page.getByRole("button", { name: "Columns" }).click();
   await page.getByRole("checkbox", { name: "Comments" }).check();
   await page.getByRole("button", { name: "Columns" }).click();

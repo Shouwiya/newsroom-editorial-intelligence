@@ -8,12 +8,14 @@ const turbopackRoot = existsSync(resolve(monorepoRoot, "package-lock.json"))
   : process.cwd();
 
 const nextConfig: NextConfig = {
+  ...(process.env.NEI_STRESS_TEST === "true" ? { distDir: ".next-stress" } : {}),
+  ...(process.env.E2E_NEXT_DEV === "true" ? { distDir: ".next/e2e-dev" } : {}),
   ...(process.env.E2E_USE_NEXT_START === "true"
     ? {}
     : { output: "standalone" as const }),
   poweredByHeader: false,
   reactStrictMode: true,
-  allowedDevOrigins: ["127.0.0.1", "localhost"],
+  allowedDevOrigins: ["127.0.0.1", "localhost", ...(process.env.NEI_STRESS_TEST === "true" ? ["127.0.0.2"] : [])],
   turbopack: {
     root: turbopackRoot
   },

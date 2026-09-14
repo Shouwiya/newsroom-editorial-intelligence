@@ -178,15 +178,13 @@ function useChannelLogos() {
   const [logos, setLogos] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    const controller = new AbortController();
     let disposed = false;
     const base = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").replace(/\/+$/, "");
 
     async function loadLogos() {
       try {
         const response = await fetch(`${base}/channels?limit=200`, {
-          credentials: "include",
-          signal: controller.signal
+          credentials: "include"
         });
         if (!response.ok) {
           throw new Error(`Channel logo request failed: ${response.status}`);
@@ -200,7 +198,7 @@ function useChannelLogos() {
         });
         setLogos(next);
       } catch (error) {
-        if (disposed || controller.signal.aborted || isAbortError(error)) return;
+        if (disposed || isAbortError(error)) return;
         // Channel art is optional, but an unexpected provider/API failure must remain visible.
         console.error("Unable to load channel logos", error);
       }
@@ -210,7 +208,6 @@ function useChannelLogos() {
 
     return () => {
       disposed = true;
-      abortEffectRequest(controller, "Channel logo request disposed");
     };
   }, []);
 
@@ -348,11 +345,6 @@ function isAbortError(error: unknown): boolean {
   return typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
 }
 
-function abortEffectRequest(controller: AbortController, message: string): void {
-  if (controller.signal.aborted) return;
-  controller.abort(new DOMException(message, "AbortError"));
-}
-
 function dashboardScopeKey(dashboard: TodayDashboardV2): string {
   return `${dashboard.scope.window.key}:${dashboard.scope.channel_id ?? "all"}:${dashboard.scope.freshness}:${dashboard.generated_at}`;
 }
@@ -434,7 +426,8 @@ function useComparisonSeries(dashboard: TodayDashboardV2) {
 
   useEffect(() => {
     if (dashboard.scope.channel_id || initialIds.length === 0) return;
-    const controller = new AbortController();
+    // Let response bodies drain, including devtools' cloned streams. Cleanup
+    // invalidates this scope instead of aborting a stream another reader owns.
     let disposed = false;
     const base = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").replace(/\/+$/, "");
 
@@ -447,8 +440,7 @@ function useComparisonSeries(dashboard: TodayDashboardV2) {
             freshness: dashboard.scope.freshness
           });
           const response = await fetch(`${base}/dashboard/today-v2?${params.toString()}`, {
-            credentials: "include",
-            signal: controller.signal
+            credentials: "include"
           });
           if (!response.ok) {
             throw new Error(`Today comparison series failed: ${response.status}`);
@@ -456,7 +448,7 @@ function useComparisonSeries(dashboard: TodayDashboardV2) {
           const data = (await response.json()) as TodayDashboardV2;
           return { status: "fulfilled" as const, channelId, data };
         } catch (error) {
-          if (controller.signal.aborted || isAbortError(error)) {
+          if (disposed || isAbortError(error)) {
             return { status: "aborted" as const, channelId };
           }
           return { status: "rejected" as const, channelId, error };
@@ -480,13 +472,12 @@ function useComparisonSeries(dashboard: TodayDashboardV2) {
       }
       setFailedIds(failures);
     }).catch((error: unknown) => {
-      if (disposed || controller.signal.aborted || isAbortError(error)) return;
+      if (disposed || isAbortError(error)) return;
       console.error("Unable to update Today comparison series", error);
     });
 
     return () => {
       disposed = true;
-      abortEffectRequest(controller, "Today comparison request disposed");
     };
   }, [dashboard.scope.channel_id, dashboard.scope.freshness, dashboard.scope.window.key, initialIds, signature]);
 
@@ -595,6 +586,7 @@ function TodayPrimaryChart({
   const [chartWidth, setChartWidth] = useState(1180);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   const [hoverMovementTime, setHoverMovementTime] = useState<number | null>(null);
+  const hasChartData = values.length > 0 && (mode === "movement" || values.some((value) => value > 0));
 
   useEffect(() => {
     const node = chartContainerRef.current;
@@ -606,7 +598,7 @@ function TodayPrimaryChart({
     });
     observer.observe(node);
     return () => observer.disconnect();
-  }, []);
+  }, [hasChartData]);
 
   const width = chartWidth;
   const height = width < 520 ? 285 : 360;
@@ -620,7 +612,10 @@ function TodayPrimaryChart({
   const x = (index: number) => margin.left + (innerWidth * index) / Math.max(1, buckets.length - 1);
   const y = (value: number) => margin.top + ((maxValue - value) / range) * innerHeight;
   const zeroY = y(0);
-  const tickValues = Array.from({ length: 5 }, (_, index) => maxValue - (range * index) / 4);
+  const tickValues = Array.from(new Set(Array.from({ length: 5 }, (_, index) => {
+    const tick = maxValue - (range * index) / 4;
+    return mode === "uploads" ? Math.round(tick) : tick;
+  })));
   const longWindow = dashboard.scope.window.key === "7d";
   const selected = buckets.find((bucket) => bucket.id === selectedBucketId) ?? null;
 
@@ -781,7 +776,7 @@ function TodayPrimaryChart({
       ? `${hoveredBucket.label} · ${timezoneLabel(dashboard)}\n${formatNumber(hoveredBucket.upload_count)} public uploads`
       : "";
 
-  if (!values.length) {
+  if (!hasChartData) {
     return (
       <div className="nei-chart-empty" role="status">
         <BarChart3 aria-hidden="true" />
@@ -1017,7 +1012,10 @@ function TodayPrimaryChart({
         })}
 
         {buckets.map((bucket, index) => {
-          if (buckets.length > 8 && index % 2 !== 0 && index !== buckets.length - 1) return null;
+          const labelSlots = Math.max(2, Math.min(8, Math.floor(innerWidth / 70)));
+          const labelStep = Math.max(1, Math.ceil((buckets.length - 1) / (labelSlots - 1)));
+          const last = buckets.length - 1;
+          if (index !== last && (index % labelStep !== 0 || (index > 0 && last - index < labelStep))) return null;
           const bucketTime = Date.parse(bucket.start);
           const labelX = mode === "uploads"
             ? margin.left + (innerWidth / Math.max(1, buckets.length)) * index + (innerWidth / Math.max(1, buckets.length)) / 2

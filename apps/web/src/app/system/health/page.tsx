@@ -77,6 +77,8 @@ export default async function SystemHealthPage() {
         }
       />
 
+      <nav className="observation-controls" aria-label="Collection views"><Link href="/system/health" aria-current="page">Collection Health</Link><Link href="/system/observations">Video check history</Link></nav>
+
       <Section
         title="Collection schedule"
         description="The latest stored collection evidence and the next refresh currently planned by the service."

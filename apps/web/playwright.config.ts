@@ -5,6 +5,7 @@ const apiPort = Number(process.env.E2E_API_PORT ?? "4310");
 const webPort = Number(process.env.E2E_WEB_PORT ?? "4311");
 const externalBaseUrl = process.env.PLAYWRIGHT_BASE_URL;
 const managesSyntheticServices = !externalBaseUrl;
+const developmentRuntime = process.env.E2E_NEXT_DEV === "true";
 const baseURL = externalBaseUrl ?? `http://127.0.0.1:${webPort}`;
 
 if (
@@ -53,12 +54,13 @@ export default defineConfig({
         },
         {
           command:
-            `npm run build && npm run start -- ` +
+            (developmentRuntime ? `npm run dev -- ` : `npm run build && npm run start -- `) +
             `--hostname 127.0.0.1 --port ${webPort}`,
           cwd: resolve(__dirname),
           env: {
             API_INTERNAL_URL: `http://127.0.0.1:${apiPort}/api`,
-            E2E_USE_NEXT_START: "true",
+            E2E_USE_NEXT_START: developmentRuntime ? "false" : "true",
+            E2E_NEXT_DEV: developmentRuntime ? "true" : "false",
             NEXT_PUBLIC_API_BASE_URL: "/api",
             NEXT_PUBLIC_DEMO_MODE: "true",
             ENFORCE_HTTPS_CSP: "false"

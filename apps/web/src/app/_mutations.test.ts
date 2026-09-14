@@ -22,6 +22,7 @@ import {
   setProgramActive,
   syncReviewQueue,
   triggerCollection,
+  requestObservationRecheck,
   updateCompliance,
   updateEditorialNote,
   updateSettings,
@@ -59,6 +60,22 @@ vi.mock("next/navigation", () => ({
 }));
 
 const idle: MutationState = { status: "idle", message: "" };
+
+describe("bounded observation recheck mutation", () => {
+  it("uses the existing channel refresh API without a tenant selector or forced lookback", async () => {
+    apiMutationMock.mockResolvedValue({ ok: true, data: { status: "queued" }, status: 202 });
+    const result = await requestObservationRecheck("channel-a");
+    expect(apiMutationMock).toHaveBeenCalledWith("/channels/channel-a/refresh", "POST", {});
+    expect(result.status).toBe("success");
+    expect(result.message).toContain("not confirmation that collection completed");
+  });
+  it("rejects missing channel and surfaces API denials", async () => {
+    expect((await requestObservationRecheck("")).status).toBe("error");
+    expect(apiMutationMock).not.toHaveBeenCalled();
+    apiMutationMock.mockResolvedValue({ ok: false, status: 403, error: { message: "Forbidden" } });
+    expect((await requestObservationRecheck("a")).status).toBe("error");
+  });
+});
 
 beforeEach(() => {
   apiMutationMock.mockReset();

@@ -52,3 +52,12 @@ export function arithmeticObservationAverage(
   if (!values.length) return null;
   return values.reduce((total, value) => total + value, 0) / values.length;
 }
+
+export interface VideoObservations {
+  items: Array<{ id: string; title: string; channel: string; published_at: string;
+    last_observed_at: string | null; previous_observed_at: string | null;
+    views: number | null; view_change: number | null; status: string; next_due_at: string | null }>;
+  channels: Array<{ id: string; name: string }>;
+  total: number; page: number; page_size: number; observed_at: string; can_refresh: boolean;
+  policy: { active_hours: number; refresh_minutes: number[]; retention_days: number; manual_cooldown_minutes: number };
+}

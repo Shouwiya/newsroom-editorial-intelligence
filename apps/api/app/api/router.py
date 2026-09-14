@@ -15,7 +15,9 @@ from app.api import (
     review_items,
     system,
     topics,
+    transcripts,
     upload_classification,
+    video_observations,
     videos,
 )
 
@@ -27,6 +29,8 @@ api_router.include_router(invitations.router)
 api_router.include_router(invitations.public_router)
 api_router.include_router(channels.router)
 api_router.include_router(videos.router)
+api_router.include_router(video_observations.router)
+api_router.include_router(transcripts.router)
 api_router.include_router(programs.router)
 api_router.include_router(program_matching.router)
 api_router.include_router(upload_classification.router)

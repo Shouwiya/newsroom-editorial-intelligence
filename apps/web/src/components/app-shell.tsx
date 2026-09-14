@@ -313,16 +313,17 @@ export function AppShell({
   }, [mobileNavigation, open]);
 
   useEffect(() => {
-    const controller = new AbortController();
+    let disposed = false;
     const base = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").replace(/\/+$/, "");
     const preferredName = `${tenantInput.brandingName ?? ""} ${tenantInput.organizationName ?? ""}`.trim() || "GNN";
     const tenantKey = tenantId === null || tenantId === undefined
       ? `${tenantInput.organizationName ?? ""}\u0000${tenantInput.brandingName ?? ""}`
       : String(tenantId);
 
-    void fetch(`${base}/channels?kind=owned&limit=25`, { credentials: "include", signal: controller.signal })
+    void fetch(`${base}/channels?kind=owned&limit=25`, { credentials: "include" })
       .then(async (response) => response.ok ? response.json() as Promise<unknown> : null)
       .then((payload) => {
+        if (disposed) return;
         const logo = channelAvatarFromPayload(payload, preferredName);
         if (logo) setChannelAvatar({ key: tenantKey, url: logo });
       })
@@ -331,7 +332,9 @@ export function AppShell({
         // Keep initials when no owned-channel image is available.
       });
 
-    return () => controller.abort(new DOMException("Owned channel logo request disposed", "AbortError"));
+    return () => {
+      disposed = true;
+    };
   }, [tenantId, tenantInput.brandingName, tenantInput.organizationName]);
 
   const publicPath = [

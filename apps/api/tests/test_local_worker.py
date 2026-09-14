@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import sqlite3
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
+import pytest
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.config import Settings
@@ -10,6 +14,7 @@ from app.enums import JobStatus, Provenance
 from app.errors import AppError
 from app.local_worker import (
     collection_job_lease_key,
+    retry_sqlite_contention,
     run_local_worker_cycle,
 )
 from app.metrics import ensure_utc
@@ -18,6 +23,66 @@ from app.providers.base import ChannelData, CollectionBatch, Provider
 from app.services.leases import acquire_lease
 
 from .conftest import AppHarness, create_organization
+
+
+def test_worker_retries_real_sqlite_contention(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "contention.db"
+    with sqlite3.connect(path) as setup:
+        setup.execute("CREATE TABLE evidence (id INTEGER PRIMARY KEY)")
+    lock = sqlite3.connect(path)
+    lock.execute("BEGIN IMMEDIATE")
+    sleeps: list[float] = []
+
+    def release_lock(delay: float) -> None:
+        sleeps.append(delay)
+        lock.rollback()
+
+    monkeypatch.setattr("app.local_worker.time.sleep", release_lock)
+
+    def write() -> None:
+        connection = sqlite3.connect(path, timeout=0)
+        try:
+            with connection:
+                connection.execute("INSERT INTO evidence VALUES (1)")
+        except sqlite3.OperationalError as error:
+            raise OperationalError("INSERT", {}, error) from error
+        finally:
+            connection.close()
+
+    try:
+        retry_sqlite_contention(write, once=True)
+        with sqlite3.connect(path) as check:
+            assert check.execute("SELECT COUNT(*) FROM evidence").fetchone()[0] == 1
+        assert sleeps == [2]
+    finally:
+        lock.close()
+
+
+def test_worker_does_not_retry_other_database_errors() -> None:
+    error = OperationalError("SELECT", {}, sqlite3.OperationalError("no such table"))
+
+    def fail() -> None:
+        raise error
+
+    with pytest.raises(OperationalError) as caught:
+        retry_sqlite_contention(fail)
+    assert caught.value is error
+
+
+def test_worker_once_bounds_lock_retries(monkeypatch: pytest.MonkeyPatch) -> None:
+    original = sqlite3.OperationalError("database is locked")
+    original.sqlite_errorcode = sqlite3.SQLITE_BUSY
+    sleeps: list[float] = []
+    monkeypatch.setattr("app.local_worker.time.sleep", sleeps.append)
+
+    def fail() -> None:
+        raise OperationalError("UPDATE", {}, original)
+
+    with pytest.raises(OperationalError):
+        retry_sqlite_contention(fail, once=True)
+    assert sleeps == [2, 4, 8, 16]
 
 
 class CountingProvider:

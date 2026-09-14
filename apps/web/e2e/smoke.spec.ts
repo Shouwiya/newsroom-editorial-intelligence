@@ -80,6 +80,7 @@ test.describe("authenticated newsroom smoke", () => {
       page.getByText("Latest successful collection:", { exact: false })
     ).toBeVisible();
     await expect(page.getByRole("button", { name: /More filters/ })).toBeVisible();
+    await page.getByRole("button", { name: "Table", exact: true }).click();
     await expect(page.getByRole("columnheader", { name: /^Current views/ })).toBeVisible();
     await expect(
       page.getByRole("columnheader", { name: /^Views gained — 6h/ })
@@ -109,6 +110,7 @@ test.describe("authenticated newsroom smoke", () => {
 
     await page.goBack();
     await expect(page).toHaveURL(listUrl);
+    await page.getByRole("button", { name: "Table", exact: true }).click();
     await expect(page.getByRole("combobox", { name: "Published within" })).toHaveValue(
       "48h"
     );

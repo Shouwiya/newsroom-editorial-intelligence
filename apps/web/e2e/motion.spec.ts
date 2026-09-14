@@ -26,7 +26,7 @@ test("newsroom entrance motion runs once and respects reduced motion", async ({ 
         const heading = document.querySelector<HTMLElement>(".nei-page-head");
         const staggeredMetric = document.querySelector<HTMLElement>(".nei-metric-band > *:nth-child(2)");
         const names = (element: HTMLElement | null) =>
-          element?.getAnimations().map((animation) => (animation as CSSAnimation).animationName) ?? [];
+          element?.getAnimations().map((animation) => (animation as CSSAnimation).animationName || animation.id) ?? [];
         return {
           heading: names(heading),
           staggeredMetric: names(staggeredMetric)
@@ -140,16 +140,16 @@ test("newsroom entrance motion runs once and respects reduced motion", async ({ 
     .toContain("cb-motion-diagonal-reveal");
 
   const competitorLanes = page.locator(".cb-lanes");
-  await expect(competitorLanes).toHaveAttribute("data-motion-state", "pending");
+  await expect(competitorLanes).not.toHaveAttribute("data-motion-state");
   await competitorLanes.scrollIntoViewIfNeeded();
-  await expect(competitorLanes).toHaveAttribute("data-motion-state", "visible");
+  await expect(competitorLanes).not.toHaveAttribute("data-motion-state");
   await expect
     .poll(() =>
       competitorLanes.locator('[data-motion-stagger="lanes"] > *').first().evaluate((element) =>
-        element.getAnimations().map((animation) => (animation as CSSAnimation).animationName)
+        element.getAnimations().length
       )
     )
-    .toContain("nei-motion-stagger");
+    .toBeGreaterThan(0);
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.reload();

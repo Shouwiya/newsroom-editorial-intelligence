@@ -8,6 +8,7 @@ from sqlalchemy import (
     JSON,
     BigInteger,
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     Enum,
@@ -712,6 +713,45 @@ class Video(TimestampMixin, Base):
         del key
         self.search_title_normalized = normalize_search_text(value)
         return value
+
+
+class Transcript(TimestampMixin, Base):
+    __tablename__ = "transcripts"
+    __table_args__ = (
+        UniqueConstraint("video_id", name="uq_transcript_video"),
+        CheckConstraint("source_type = 'synthetic'", name="ck_transcript_source"),
+        CheckConstraint("indexing_status = 'not_indexed'", name="ck_transcript_indexing"),
+        CheckConstraint("revision >= 1", name="ck_transcript_revision"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    video_id: Mapped[str] = mapped_column(
+        ForeignKey("videos.id", ondelete="CASCADE"), nullable=False
+    )
+    source_type: Mapped[str] = mapped_column(String(32), nullable=False, default="synthetic")
+    language: Mapped[str] = mapped_column(String(24), nullable=False)
+    raw_text: Mapped[str] = mapped_column(Text, nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    indexing_status: Mapped[str] = mapped_column(String(32), nullable=False, default="not_indexed")
+
+
+class TranscriptSegment(Base):
+    __tablename__ = "transcript_segments"
+    __table_args__ = (
+        UniqueConstraint("transcript_id", "sequence", name="uq_transcript_segment_sequence"),
+        CheckConstraint("sequence >= 0", name="ck_transcript_segment_sequence"),
+        CheckConstraint("start_ms >= 0 AND end_ms > start_ms", name="ck_transcript_segment_time"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    transcript_id: Mapped[str] = mapped_column(
+        ForeignKey("transcripts.id", ondelete="CASCADE"), nullable=False
+    )
+    sequence: Mapped[int] = mapped_column(Integer, nullable=False)
+    start_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    end_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
 
 
 class CollectionJob(TimestampMixin, Base):

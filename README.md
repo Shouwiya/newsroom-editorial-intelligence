@@ -18,6 +18,63 @@ connect/refresh/revoke/review lifecycle, and a bounded manual owned-channel
 Analytics collection endpoint. Cloud report storage and automated
 owned-analytics scheduling are not implemented.
 
+## AI Beta demo — synthetic transcript retrieval
+
+An isolated local experiment: **100 fictional videos, five fictional channels, 20 overlapping
+stories and 1,000 timestamped transcript segments**. Includes competing framing, corrections
+and deliberately missing facts. No copied YouTube transcripts or live records are used.
+
+**Local beta only:** the canonical verifier currently stops on Next.js/sharp dependency-security
+findings. Do not treat this snapshot as a security-cleared public deployment.
+
+Implemented: BGE-small embeddings, FAISS top-10 retrieval, local MiniLM cross-encoder reranking,
+content-aware caches, stale-index checks and validation-calibrated evidence-gating experiments.
+**Not implemented:** generated answers, a chatbot UI, LangGraph or production AI deployment.
+
+### Launch on Windows
+
+One-time setup from the repository root (Python 3.11/3.12):
+
+```powershell
+python -m venv venv/retrieval
+venv/retrieval/Scripts/python.exe -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+venv/retrieval/Scripts/python.exe -m pip install -e 'apps/api[retrieval,dev]'
+```
+
+Double-click **Launch AI Beta.cmd**. It opens an interactive terminal demo, creates a separate
+synthetic corpus under `data/ai-beta-corpus`, builds its index and lets you ask questions.
+The first launch downloads model weights and builds embeddings; later launches reuse caches.
+Close the window or type `exit` to stop. It does not start the website, collector or worker.
+The existing website launcher remains unchanged. No API keys are required.
+
+Try: `Which two school totals appear in Public Forum's account of the Brindle leaflet dispute?`
+Results show fictional source text, transcript IDs, timestamps, original FAISS ranks and reranker
+scores. **They are evidence candidates, not verified answers.** The launcher does not transplant
+the evaluation's frozen gate onto a regenerated corpus with different source identities.
+
+For scripted use: `powershell -ExecutionPolicy Bypass -File scripts/ai-beta.ps1 -Question "Your question"`.
+The live SQLite database and real YouTube data are never used. Databases, model weights and
+runtime caches are deliberately excluded from Git. Portable synthetic corpus JSON and the measured
+evaluation reports are included under `artifacts/synthetic-transcript-corpus-v1/`.
+
+### Honest evaluation and corpus improvement
+
+On the existing 40-question held-out story split, reranking achieved **90% Recall@1 and 100%
+Recall@3/@5**, versus FAISS-only 95% / 100% / 100%. Its validation-selected gate achieved
+77.8% answerability precision, 70% recall and 75% balanced accuracy, with six false abstentions
+and four failures to abstain. This is a small synthetic benchmark, not real-news accuracy.
+See [full methodology, failures and timings](docs/reranker-experiment.md).
+
+To improve synthetic data, add original scenarios with varied transcript lengths and language,
+similar-topic distractors, correction chains and explicitly absent answers. Use separately authored
+questions and hold out entire new stories; do not rewrite this benchmark to inflate its score.
+Version new corpora and recalibrate on validation only. Keep reference answers out of embeddings
+and model inputs. This release documents that improvement path; it does not alter the evaluated
+corpus or pretend the proposed expansion has already happened.
+
+Details: [transcript schema/generator](docs/synthetic-transcripts.md),
+[retrieval/indexing](docs/synthetic-retrieval.md), [evidence gating](docs/evidence-gating.md).
+
 ## Repository layout
 
 ```text

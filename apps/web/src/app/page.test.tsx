@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import TodayPage from "@/app/page";
 import {
@@ -331,11 +331,27 @@ describe("Today Intelligence workspace", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("handles intentional comparison cancellation without reporting a request failure", async () => {
+  it("does not abort completed logo and comparison responses on unmount", async () => {
     const dashboard = dashboardFixture();
-    const comparisonSignals: AbortSignal[] = [];
+    const requests: RequestInit[] = [];
+    vi.stubGlobal("fetch", vi.fn((input: string | URL | Request, init?: RequestInit) => {
+      if (init) requests.push(init);
+      return Promise.resolve(new Response(JSON.stringify(
+        String(input).includes("/channels?") ? { items: [] } : dashboard
+      ), { status: 200, headers: { "content-type": "application/json" } }));
+    }));
+    const view = render(<TodayIntelligence dashboard={dashboard} />);
+    await waitFor(() => expect(requests).toHaveLength(3));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    view.unmount();
+    expect(requests.every((request) => !request.signal)).toBe(true);
+  });
+
+  it("drains pending responses after disposal without errors or stale updates", async () => {
+    const dashboard = dashboardFixture();
+    const complete: Array<() => void> = [];
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const fetchMock = vi.fn((input: string | URL | Request, init?: RequestInit) => {
+    const fetchMock = vi.fn((input: string | URL | Request) => {
       if (String(input).includes("/channels?")) {
         return Promise.resolve(
           new Response(JSON.stringify({ items: [] }), {
@@ -344,34 +360,16 @@ describe("Today Intelligence workspace", () => {
           })
         );
       }
-      const signal = init?.signal;
-      if (!(signal instanceof AbortSignal)) {
-        return Promise.reject(new Error("Comparison request did not receive an abort signal"));
-      }
-      comparisonSignals.push(signal);
-      return new Promise<Response>((_resolve, reject) => {
-        signal.addEventListener(
-          "abort",
-          () => reject(signal.reason ?? new DOMException("Aborted", "AbortError")),
-          { once: true }
-        );
+      return new Promise<Response>((resolve) => {
+        complete.push(() => resolve(new Response(JSON.stringify(dashboard))));
       });
     });
     vi.stubGlobal("fetch", fetchMock);
 
     const view = render(<TodayIntelligence dashboard={dashboard} />);
-    await waitFor(() => expect(comparisonSignals).toHaveLength(2));
+    await waitFor(() => expect(complete).toHaveLength(2));
     view.unmount();
-    await waitFor(() => expect(comparisonSignals.every((signal) => signal.aborted)).toBe(true));
-
-    expect(
-      comparisonSignals.every(
-        (signal) =>
-          signal.reason instanceof DOMException &&
-          signal.reason.name === "AbortError" &&
-          signal.reason.message === "Today comparison request disposed"
-      )
-    ).toBe(true);
+    await act(async () => complete.forEach((finish) => finish()));
     expect(consoleError).not.toHaveBeenCalled();
   });
 
@@ -393,5 +391,30 @@ describe("Today Intelligence workspace", () => {
     expect(screen.getByText("No comparable view movement in this scope")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Upload activity" }));
     expect(screen.getByRole("img", { name: "Uploads published across 2 time buckets" })).toBeVisible();
+  });
+
+  it("shows an honest empty state instead of zero-height bars for no stored uploads", () => {
+    const dashboard = dashboardFixture();
+    dashboard.chart.buckets = dashboard.chart.buckets.map((bucket) => ({ ...bucket, upload_count: 0 }));
+    render(<TodayIntelligence dashboard={dashboard} />);
+    fireEvent.click(screen.getByRole("button", { name: "Upload activity" }));
+    expect(screen.getByText("No uploads in this scope")).toBeVisible();
+    expect(screen.queryByRole("img", { name: /Uploads published across/ })).not.toBeInTheDocument();
+  });
+
+  it("starts observing chart width when switching from empty movement to uploads", () => {
+    const observe = vi.fn();
+    vi.stubGlobal("ResizeObserver", class {
+      observe = observe;
+      disconnect = vi.fn();
+    });
+    const dashboard = dashboardFixture();
+    dashboard.scope.channel_id = "channel-1";
+    dashboard.chart.buckets = dashboard.chart.buckets.map((bucket) => ({ ...bucket, view_movement: null, views_added: null }));
+    render(<TodayIntelligence dashboard={dashboard} />);
+    expect(screen.getByText("No comparable view movement in this scope")).toBeVisible();
+    expect(observe).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Upload activity" }));
+    expect(observe).toHaveBeenCalledWith(screen.getByRole("region", { name: "Upload activity chart" }));
   });
 });

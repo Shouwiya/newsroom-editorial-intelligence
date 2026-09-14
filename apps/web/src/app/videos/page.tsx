@@ -35,6 +35,7 @@ import {
   ActionLink,
   DataScope,
   PageHeader,
+  OperationalStrip,
   ResourceBoundary,
   Section
 } from "@/components/ui";
@@ -521,13 +522,16 @@ export default async function VideosPage({
       ? (collectionFromPayload(combinedResult.data).total ??
         collectionFromPayload(combinedResult.data).items.length)
       : 0;
+  const countComplete = compareFormats
+    ? [standardResult, livestreamResult, shortsResult].every((result) => result?.ok)
+    : combinedResult?.ok === true;
 
   return (
-    <>
+    <div className="video-workspace">
       <PageHeader
         eyebrow="Evidence explorer"
         title="Video explorer"
-        description="Inspect public snapshots without conflating lifetime totals with changes during the selected publication window."
+        description="Find the upload. Inspect the evidence. Follow what changed."
         meta={<DataScope scope="public" />}
         actions={
           <ActionLink href={`/api/videos/export.csv?${queryString(exportQuery)}`} secondary>
@@ -538,9 +542,9 @@ export default async function VideosPage({
       />
       <Section
         title="Monitored uploads"
-        description="Filters, sorting, and pagination run on the service and remain in the URL."
+        description="One publication scope for every result. Filters and sorting stay in the URL."
+        className="video-workspace__scope"
       >
-        <CollectionStatusLine results={loadedResults} />
         <VideoExplorerControls
           key={[
             search,
@@ -575,8 +579,23 @@ export default async function VideosPage({
           activeFilters={activeFilters}
           moreFilterCount={moreFilterCount}
         />
-        <VideoExplorerGuide />
-
+      </Section>
+      <OperationalStrip
+        label="Video Explorer selected scope"
+        items={[
+          { label: "Matching uploads", value: countComplete ? resultCount.toLocaleString("en") : "Unavailable", note: "Stored records in the filtered scope" },
+          { label: "Publication window", value: activeWindow, note: "Original YouTube publication time" },
+          { label: "Channel scope", value: activeChannels, note: activeFormat },
+          { label: "Result order", value: videoSortLabel(sort), note: "Applied across all matching results" }
+        ]}
+      />
+      <Section
+        title="Publication workspace"
+        description="Browse visually or inspect the full evidence table."
+        className="video-workspace__results"
+        actions={<VideoExplorerGuide />}
+      >
+        <CollectionStatusLine results={loadedResults} />
         <p className="video-window-summary" role="note">
           Views are public lifetime totals. Movement columns use stored observations.
         </p>
@@ -657,7 +676,7 @@ export default async function VideosPage({
           </ResourceBoundary>
         ) : null}
       </Section>
-    </>
+    </div>
   );
 }
 
