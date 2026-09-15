@@ -1,0 +1,48 @@
+.report { width: 100%; min-width: 0; color: var(--color-ink); font-size: 14px; }
+.banner { display: grid; gap: 6px; padding: 16px 20px; background: var(--color-warning-soft); color: var(--color-warning); border: 1px solid var(--color-border); border-radius: 12px 12px 0 0; }
+.banner strong { font-size: 12px; letter-spacing: .04em; }
+.heading { display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; padding: 24px; background: var(--color-surface); border: 1px solid var(--color-border); border-top: 4px solid #ed7d31; }
+.heading h2 { font-size: clamp(24px, 3vw, 34px); margin: 5px 0 10px; }
+.heading p, .toolbar p { margin: 4px 0; color: var(--color-text-muted); }
+.toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin: 20px 0; }
+.tabs { display: flex; gap: 6px; }
+.tabs button, .inspector button { padding: 10px 18px; border: 1px solid var(--color-border-strong); border-radius: 7px; background: var(--color-surface); color: var(--color-ink); cursor: pointer; }
+.tabs button[aria-pressed="true"] { background: #ed7d31; color: #201006; border-color: #ed7d31; font-weight: 700; }
+.scroll { max-width: 100%; overflow-x: auto; border: 1px solid var(--color-border-strong); border-radius: 8px; }
+.scrollHint { font-size: 12px; color: var(--color-text-muted); }
+.matrix { width: 100%; min-width: 780px; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; background: var(--color-surface); }
+.matrix caption { padding: 12px; text-align: left; background: var(--color-surface-subtle); color: var(--color-text-muted); }
+.matrix th, .matrix td { padding: 8px 12px; border-right: 1px solid var(--color-border); border-bottom: 1px solid var(--color-border); text-align: right; height: 40px; }
+.matrix thead th { background: #ed7d31; color: #201006; text-align: center; font-size: 16px; padding: 16px 8px; }
+.matrix small { display: block; font-size: 12px; font-weight: 400; margin-top: 4px; }
+.matrix th:first-child { text-align: left; width: 156px; }
+.matrix tbody th { font-weight: 500; }
+.matrix td { color: var(--color-text-muted); }
+.matrix .full { border-top: 2px solid var(--color-border-strong); }
+.matrix .total { background: var(--color-surface-subtle); font-weight: 700; }
+.matrix .total td { color: var(--color-ink); }
+.value { background: none; border: 0; padding: 4px 6px; color: var(--color-ink); text-decoration: underline; text-decoration-color: var(--color-border-strong); text-underline-offset: 4px; cursor: pointer; font: inherit; }
+.value:hover { background: var(--color-interactive-hover); }
+.report button:focus-visible, .scroll:focus-visible, .review summary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+.summary { margin: 24px 0; }
+.summary h3 { font-size: 20px; }
+.summary h3 small { font-size: 12px; font-weight: 400; color: var(--color-text-muted); }
+.summaryGrid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border: 1px solid var(--color-border); border-radius: 8px; overflow: hidden; }
+.summaryGrid article { background: var(--color-surface); padding: 16px; border-right: 1px solid var(--color-border); }
+.summaryGrid h4 { margin: -16px -16px 16px; padding: 12px 16px; background: var(--color-surface-subtle); font-size: 16px; }
+.summaryGrid h4 small { display: block; font-size: 11px; font-weight: 400; color: var(--color-text-muted); }
+.report dl { margin: 0; }
+.report dt { font-size: 12px; color: var(--color-text-muted); }
+.report dd { margin: 2px 0 12px; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.state { font-size: 12px; border-top: 1px solid var(--color-border); padding-top: 12px; }
+.inspector, .review { background: var(--color-surface); padding: 20px; border: 1px solid var(--color-border); border-radius: 8px; margin: 16px 0; overflow-wrap: anywhere; }
+.inspector { border-left: 4px solid #ed7d31; }
+.inspectorTitle { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.inspectorTitle h3 { margin: 0; }
+.inspector dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.inspector dd { font-size: 14px; }
+.review summary { cursor: pointer; font-weight: 600; }
+.review button { display: grid; width: 100%; gap: 5px; padding: 14px 0; text-align: left; background: none; border: 0; border-top: 1px solid var(--color-border); color: var(--color-ink); cursor: pointer; }
+.review button span { color: var(--color-text-muted); font-size: 12px; }
+@media (max-width: 1000px) { .summaryGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 540px) { .heading, .banner, .inspector, .review { padding: 16px; } .summaryGrid, .inspector dl { grid-template-columns: 1fr; } .summary h3 small { display: block; margin-top: 6px; } }

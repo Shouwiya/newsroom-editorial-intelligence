@@ -19,6 +19,7 @@ from app.db import Database
 from app.enums import ChannelKind, Provenance
 from app.models import Channel, Organization, Video, VideoStatisticSnapshot
 from app.security import CurrentUser, require_csrf
+from app.services.beta_program_report import build_beta_program_report
 from app.services.synthetic_reranker import MiniLMScorer, rerank
 from app.services.synthetic_retrieval import LocalBGE, Retriever, build_index
 from app.synthetic_transcripts import seed_corpus
@@ -111,6 +112,12 @@ def create_beta_app() -> FastAPI:
     scorer = MiniLMScorer(Path("data/synthetic-reranker-model"))
     application = create_app(settings=settings)
     busy = Lock()
+
+    @application.get("/api/ai-beta/program-report")
+    def program_report(user: CurrentUser) -> dict[str, Any]:
+        if user.organization_id != organization:
+            raise HTTPException(404, "Synthetic workspace unavailable")
+        return build_beta_program_report()
 
     @application.post("/api/ai-beta/search", dependencies=[Depends(require_csrf)])
     def search(payload: SearchRequest, user: CurrentUser) -> dict[str, Any]:

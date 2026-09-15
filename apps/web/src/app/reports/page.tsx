@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { apiGet, collectionFromPayload } from "@/lib/api";
 import type { ApiCollection, ChannelSummary, ReportSummary } from "@/lib/types";
 import { getSearchValue, queryFromSearchParams } from "@/lib/format";
@@ -57,6 +58,10 @@ export default async function ReportsPage({
         Report generation uses saved metadata and observations and makes no YouTube request.
         Advanced intelligence remains separately gated.
       </Notice>
+      {process.env.NEI_AI_BETA === "true" && <Notice tone="warning" title="Synthetic program-report experiment">
+        <Link href="/reports/program-beta">Open reference-style program &amp; clip report</Link>
+        {" · Three broadcast slots, clip/full-program evidence and explicit missing-episode cases."}
+      </Notice>}
       <Section
         title="Choose another window"
         description="Use a manual UTC window, a broadcast slot, selected channels, or a same-age checkpoint."

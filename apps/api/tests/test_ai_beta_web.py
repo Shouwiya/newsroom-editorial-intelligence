@@ -28,6 +28,7 @@ def test_web_beta_isolated_and_authenticated(tmp_path, monkeypatch):
     monkeypatch.setattr(beta, "rerank", fake_rerank)
     application = beta.create_beta_app()
     with TestClient(application) as client:
+        assert client.get("/api/ai-beta/program-report").status_code == 401
         assert client.post("/api/ai-beta/search", json={"question": "test query"}).status_code in {
             401,
             403,
@@ -41,6 +42,9 @@ def test_web_beta_isolated_and_authenticated(tmp_path, monkeypatch):
             },
         )
         assert response.status_code == 200, response.text
+        report = client.get("/api/ai-beta/program-report")
+        assert report.status_code == 200
+        assert report.json()["synthetic"] is True
         headers = {"x-csrf-token": response.json()["csrf_token"]}
         assert (
             client.post("/api/ai-beta/search", json={"question": "test query"}).status_code == 403
@@ -77,6 +81,7 @@ def test_web_beta_isolated_and_authenticated(tmp_path, monkeypatch):
             other = create_organization(session, slug="other")
             create_user(session, other, email="other@example.test", role=Role.ADMINISTRATOR)
         csrf = login(client, "other@example.test")
+        assert client.get("/api/ai-beta/program-report").status_code == 404
         response = client.post(
             "/api/ai-beta/search", headers={"x-csrf-token": csrf}, json={"question": "test query"}
         )
@@ -85,6 +90,7 @@ def test_web_beta_isolated_and_authenticated(tmp_path, monkeypatch):
 
 
 def test_web_beta_not_exposed_in_normal_app(harness):
+    assert harness.client.get("/api/ai-beta/program-report").status_code == 404
     assert (
         harness.client.post("/api/ai-beta/search", json={"question": "test query"}).status_code
         == 404
