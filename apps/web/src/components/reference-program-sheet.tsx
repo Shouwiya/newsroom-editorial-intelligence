@@ -1,0 +1,118 @@
+"use client";
+
+import { useEffect, useRef, type CSSProperties } from "react";
+import layout from "@/lib/sm-analytics-layout.json";
+import type { BetaProgramReportData, ProgramEvidence } from "./beta-program-report";
+import styles from "./reference-program-sheet.module.css";
+
+const columns = layout.native.columns;
+const rows = layout.native.rows;
+const offsets = (sizes: number[]) => sizes.reduce<number[]>((out, size) => [...out, out.at(-1)! + size], [0]);
+const xs = offsets(columns), ys = offsets(rows);
+const position = (address: string): [number, number] => {
+  const match = /^([A-Z]+)(\d+)$/.exec(address)!;
+  const letters = match[1]!, digits = match[2]!;
+  const col = [...letters].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
+  return [col, Number(digits) - 1];
+};
+const source = new Map(layout.cells.map(cell => [cell.address, cell]));
+const merged = layout.merges.map(range => range.split(":").map(position) as [[number, number], [number, number]]);
+const aliases = ["GNN", "Geo", "ARY", "Samaa", "Dunya"];
+
+export function ReferenceProgramSheet({ data, slotIndex, onInspect }: {
+  data: BetaProgramReportData; slotIndex: number; onInspect: (row: ProgramEvidence) => void;
+}) {
+  const scroll = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (scroll.current) scroll.current.scrollTop = ys[slotIndex === 0 ? 0 : slotIndex === 1 ? 19 : 37]!;
+  }, [slotIndex]);
+  if (data.slots.some(slot => slot.columns.some(channel => channel.clips.length > 10))) {
+    return <p role="alert">This date exceeds the reference’s ten chunk rows. The exact-layout report cannot display it without omitting uploads; choose another date.</p>;
+  }
+  const values = new Map<string, string | number | null>();
+  const evidence = new Map<string, ProgramEvidence>();
+  values.set("I1", `Social Media Analytics- Current Affairs- ${data.report_date}- SYNTHETIC`);
+  for (const block of layout.blocks) {
+    const slot = data.slots.find(s => s.label === block.label);
+    for (let c = 0; c < 5; c++) {
+      const col = String.fromCharCode(66 + c), channel = slot?.columns[c];
+      for (let i = 0; i < 10; i++) {
+        const row = channel?.clips[i];
+        values.set(`${col}${block.first + i}`, row?.views ?? null);
+        if (row) evidence.set(`${col}${block.first + i}`, row);
+      }
+      values.set(`${col}${block.full}`, channel?.full_views ?? null);
+      if (channel?.full[0]) evidence.set(`${col}${block.full}`, channel.full[0]);
+      values.set(`${col}${block.total}`, channel?.total_views ?? null);
+      values.set(`${String.fromCharCode(74+c*3)}${block.result}`, channel?.clips.length ?? 0);
+      values.set(`${String.fromCharCode(75+c*3)}${block.result}`, channel?.clip_views ?? null);
+      values.set(`${String.fromCharCode(76+c*3)}${block.result}`, channel?.full_views ?? null);
+    }
+  }
+  const addresses = Array.from({ length: 54 }, (_, row) =>
+    Array.from({ length: 24 }, (_, col) => `${String.fromCharCode(65+col)}${row+1}`)).flat();
+  return <div>
+    <p className={styles.hint}>Reference cell sizes at 100%. Scroll inside the sheet; 7PM / 8PM / 10PM jump to each block.</p>
+    <div ref={scroll} className={styles.scroll} tabIndex={0} role="region" aria-label="Reference Excel worksheet">
+      <div className={styles.sheet} style={{ width: xs.at(-1), height: ys.at(-1) }} role="table" aria-label="M - Th synthetic worksheet">
+        {addresses.map(address => {
+          const [col, row] = position(address);
+          const merge = merged.find(([a,b]) => col>=a[0] && col<=b[0] && row>=a[1] && row<=b[1]);
+          if (merge && (merge[0][0]!==col || merge[0][1]!==row)) return null;
+          const cell = source.get(address), format = layout.styles[cell?.style ?? 0]!;
+          const end: [number,number] = merge?.[1] ?? [col, row];
+          const width = xs[end[0]+1]!-xs[col]!, height = ys[end[1]+1]!-ys[row]!;
+          const alignment = format.alignment as { horizontal?: string; vertical?: string; wrapText?: string; textRotation?: string };
+          const value = values.has(address) ? values.get(address) : cell?.formula ? null : cell?.value;
+          const text = typeof value === "number" ? format.numberFormat === "165" ? value === 0 ? "-" : value.toLocaleString("en-US") : String(value) : value ?? "";
+          const css: CSSProperties = { left: xs[col], top: ys[row], width, height,
+            background: format.fill, color: format.color, fontFamily: `${format.font}, Carlito, Arial, sans-serif`,
+            fontSize: `${format.size}pt`, fontWeight: format.bold ? 700 : 400,
+            textAlign: (alignment.horizontal || (typeof value === "number" ? "right" : "left")) as CSSProperties["textAlign"],
+            alignItems: alignment.vertical === "center" ? "center" : "end",
+            whiteSpace: alignment.wrapText === "1" ? "pre-wrap" : "pre",
+          };
+          const borders = format.borders as Record<string,string>;
+          for (const side of ["left", "right", "top", "bottom"]) {
+            let border = borders[side];
+            if (merge && ["right", "bottom"].includes(side)) {
+              const edge = layout.cells.find(c => { const p=position(c.address); return p[0]===end[0] && p[1]===end[1]; });
+              border = (layout.styles[edge?.style ?? 0]!.borders as Record<string,string>)[side] || border;
+            }
+            (css as Record<string,unknown>)[`border${side[0]!.toUpperCase()+side.slice(1)}`] = `${border === "medium" ? 2 : 1}px solid ${border ? "#000" : "#e0e0e0"}`;
+          }
+          const record = evidence.get(address);
+          return <div key={address} className={styles.cell} data-cell={address} style={css} role={col===0 ? "rowheader" : "cell"}>
+            {record ? <button onClick={() => onInspect(record)} title={record.title} aria-label={`Inspect ${record.title}: ${text} views`}>{text}</button> :
+              <span className={alignment.textRotation === "90" ? styles.rotated : undefined}>{text}</span>}
+          </div>;
+        })}
+        {layout.native.charts.map((chart, i) => {
+          const slot = data.slots[i];
+          if (!slot) return null;
+          const peak = Math.max(1, ...slot.columns.map(c => c.total_views ?? 0));
+          const plotTop = chart.height*.18, base = chart.height*.77, plotHeight = base-plotTop;
+          return <svg key={i} role="img" aria-label={`${layout.blocks[i]!.label} included upload views`} className={styles.chart}
+            style={{ left: chart.left, top: chart.top, width: chart.width, height: chart.height }} viewBox={`0 0 ${chart.width} ${chart.height}`}>
+            <rect x=".5" y=".5" width={chart.width-1} height={chart.height-1} fill="white" stroke="#d9d9d9" />
+            <text x={chart.width/2} y={30} textAnchor="middle" fontFamily="Calibri, Arial" fontSize="24">{chart.title}</text>
+            {aliases.map((alias,c) => {
+              const value = slot.columns[c]?.total_views, band=chart.width*.966937/5, x=chart.width*.0165314 + band*(c+.5);
+              const h=value == null ? 0 : value/peak*plotHeight;
+              const header=source.get(`${String.fromCharCode(66+c)}${layout.blocks[i]!.header}`)?.value;
+              const name=String(header || alias).split("\n");
+              return <g key={alias}>
+                {value != null && value>0 && <rect x={x-band*.19} y={base-h} width={band*.38} height={h} fill={i<2 && c===0 ? "#ed7d31" : "white"} stroke={i===2 ? "#4472c4" : "black"} strokeWidth="2.667" />}
+                {i===0 && value != null && <text x={x} y={base-h-9} textAnchor="middle" fill="black" fontSize="14.667" fontWeight="bold">{value.toLocaleString("en-US")}</text>}
+                <text x={x} y={base+22} textAnchor="middle" fontFamily="Arial" fontSize="14" fontWeight="bold" fill="black">
+                  {name.map((line,n) => <tspan key={n} x={x} dy={n ? 16 : 0}>{line}</tspan>)}
+                </text>
+              </g>;
+            })}
+          </svg>;
+        })}
+      </div>
+    </div>
+    <p className={styles.hint}>Synthetic template aliases: {aliases.map((alias,i) => `${alias} = ${data.slots[0]?.columns[i]?.channel || "unavailable"}`).join("; ")}. These are not real broadcaster results.</p>
+  </div>;
+}

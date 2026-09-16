@@ -46,6 +46,14 @@ Dashboard publication times are relative to first creation; transcript scenario 
 fictional. No collector is launched, so fixtures do not pretend to be continuously refreshed.
 Existing fixtures persist across launches; no live database is seeded or migrated.
 
+**Reports now uses stored synthetic videos**, not a disconnected preview. The beta adds seven
+days of program/clip scenarios with burst, slow-growth, delayed and plateau view histories,
+missing full episodes and observation gaps. These are fictional test curves, not calibrated
+YouTube behavior. Choose an episode date in Reports and download a formula-backed Excel
+workbook with source evidence. The original 100 transcripts and retrieval index remain separate
+from these additional metadata-only videos. See [program report details](docs/program-report-beta.md)
+for the local Excel runtime requirement and limitations.
+
 The AI endpoint is mounted only by the separate beta application factory. It requires login,
 CSRF and the beta organization's session, rejects tenant selectors, and serializes model work
 to avoid overlapping expensive inference. It does not apply the old evaluation policy to this

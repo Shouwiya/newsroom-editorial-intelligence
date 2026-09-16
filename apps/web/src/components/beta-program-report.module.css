@@ -6,6 +6,8 @@
 .heading p, .toolbar p { margin: 4px 0; color: var(--color-text-muted); }
 .toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin: 20px 0; }
 .tabs { display: flex; gap: 6px; }
+.toolbar form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.toolbar select, .toolbar > button, .toolbar form button { padding: 10px; border-radius: 6px; border: 1px solid var(--color-border); color: var(--color-ink); background: var(--color-surface); }
 .tabs button, .inspector button { padding: 10px 18px; border: 1px solid var(--color-border-strong); border-radius: 7px; background: var(--color-surface); color: var(--color-ink); cursor: pointer; }
 .tabs button[aria-pressed="true"] { background: #ed7d31; color: #201006; border-color: #ed7d31; font-weight: 700; }
 .scroll { max-width: 100%; overflow-x: auto; border: 1px solid var(--color-border-strong); border-radius: 8px; }

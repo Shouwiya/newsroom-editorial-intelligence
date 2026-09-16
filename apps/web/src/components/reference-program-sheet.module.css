@@ -1,0 +1,11 @@
+.scroll { max-width: 100%; max-height: 880px; overflow: auto; border: 1px solid var(--color-border); background: white; color-scheme: light; }
+.sheet { position: relative; background: white; isolation: isolate; }
+.cell { position: absolute; box-sizing: border-box; display: grid; padding: 0 2px; overflow: hidden; line-height: normal; }
+.cell span { display: block; width: 100%; }
+/* Reference cells must retain Excel row heights, not the shell's 42px controls. */
+.cell button { appearance: none; display: block; width: 100%; min-height: 0 !important; height: auto; padding: 0; margin: 0; background: transparent; border: 0; border-radius: 0; color: inherit; font: inherit; text-align: inherit; line-height: normal; cursor: pointer; }
+.cell button:hover { background: #fff0d9; }
+.cell button:focus-visible { outline: 2px solid #b85500; outline-offset: -2px; }
+.cell .rotated { writing-mode: vertical-rl; transform: rotate(180deg); width: auto; justify-self: center; white-space: nowrap; }
+.chart { position: absolute; z-index: 2; color: black; pointer-events: none; }
+.hint { font-size: 12px; line-height: 1.6; color: var(--color-text-muted); overflow-wrap: anywhere; margin: 12px 0; }

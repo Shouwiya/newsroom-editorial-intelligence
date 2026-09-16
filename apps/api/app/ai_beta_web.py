@@ -4,22 +4,23 @@ from __future__ import annotations
 
 import argparse
 import os
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from threading import Lock
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from app.ai_beta import corpus_organization
+from app.api.dependencies import DbSession
 from app.config import Settings
 from app.db import Database
 from app.enums import ChannelKind, Provenance
 from app.models import Channel, Organization, Video, VideoStatisticSnapshot
 from app.security import CurrentUser, require_csrf
-from app.services.beta_program_report import build_beta_program_report
+from app.services.beta_program_dataset import seed_program_dataset, stored_program_report
 from app.services.synthetic_reranker import MiniLMScorer, rerank
 from app.services.synthetic_retrieval import LocalBGE, Retriever, build_index
 from app.synthetic_transcripts import seed_corpus
@@ -104,6 +105,12 @@ def create_beta_app() -> FastAPI:
     settings = beta_settings(root)
     source = root / "synthetic.sqlite3"
     organization = corpus_organization(source)
+    fixture_database = Database(settings.database_url)
+    try:
+        with fixture_database.session() as session, session.begin():
+            seed_program_dataset(session, organization, now=datetime.now(UTC))
+    finally:
+        fixture_database.engine.dispose()
     encoder = LocalBGE(Path("data/synthetic-retrieval-model"))
     index = root / "index"
     if not (index / "index.json").exists():
@@ -114,10 +121,33 @@ def create_beta_app() -> FastAPI:
     busy = Lock()
 
     @application.get("/api/ai-beta/program-report")
-    def program_report(user: CurrentUser) -> dict[str, Any]:
+    def program_report(
+        user: CurrentUser, db: DbSession, report_date: date | None = None
+    ) -> dict[str, Any]:
         if user.organization_id != organization:
             raise HTTPException(404, "Synthetic workspace unavailable")
-        return build_beta_program_report()
+        return stored_program_report(db, user.organization_id, report_date)
+
+    @application.get("/api/ai-beta/program-report/export.xlsx")
+    def program_export(
+        user: CurrentUser, db: DbSession, report_date: date | None = None
+    ) -> Response:
+        from app.services.beta_report_export import export_program_workbook
+
+        if user.organization_id != organization:
+            raise HTTPException(404, "Synthetic workspace unavailable")
+        report = stored_program_report(db, user.organization_id, report_date)
+        content = export_program_workbook(report)
+        return Response(
+            content=content,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="synthetic-program-report-{report["report_date"]}.xlsx"'
+                ),
+                "Cache-Control": "private, no-store",
+            },
+        )
 
     @application.post("/api/ai-beta/search", dependencies=[Depends(require_csrf)])
     def search(payload: SearchRequest, user: CurrentUser) -> dict[str, Any]:

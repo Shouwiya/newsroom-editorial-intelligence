@@ -63,10 +63,12 @@ def episode_date_from_title(title: str) -> tuple[date | None, str]:
     return dates.pop(), "Explicit title date (metadata evidence, not verified broadcast content)"
 
 
-def eligibility(title: str, duration: int | None, classification: str) -> tuple[bool, str]:
+def eligibility(
+    title: str, duration: int | None, classification: str, report_date: date = REPORT_DATE
+) -> tuple[bool, str]:
     """Demo-only consistency checks; duration can veto, never establish, an upload type."""
     episode_date, reason = episode_date_from_title(title)
-    if episode_date != REPORT_DATE:
+    if episode_date != report_date:
         return False, reason if episode_date is None else "Title identifies another episode date"
     if classification not in {"clip", "full_program"}:
         return False, "No unambiguous approved upload-type rule"

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { apiGet, collectionFromPayload } from "@/lib/api";
 import type { ApiCollection, ChannelSummary, ReportSummary } from "@/lib/types";
 import { getSearchValue, queryFromSearchParams } from "@/lib/format";
@@ -8,6 +7,7 @@ import { FilterBar, Pagination } from "@/components/filters";
 import { MutationForm, ReportGenerationForm } from "@/components/forms";
 import { Notice, OperationalStrip, PageHeader, ResourceBoundary, Section } from "@/components/ui";
 import { generateReport } from "@/app/_mutations";
+import { BetaProgramReport, type BetaProgramReportData } from "@/components/beta-program-report";
 
 export const metadata: Metadata = { title: "Reports" };
 
@@ -19,6 +19,16 @@ export default async function ReportsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
+  if (process.env.NEI_AI_BETA === "true") {
+    const result = await apiGet<BetaProgramReportData>("/ai-beta/program-report", {
+      report_date: getSearchValue(params, "report_date") || undefined
+    });
+    return <>
+      <PageHeader eyebrow="Synthetic beta" title="Program & clip report"
+        description="Stored synthetic uploads, episode evidence and downloadable Excel reports." />
+      <ResourceBoundary result={result}>{data => <BetaProgramReport key={data.report_date} data={data} />}</ResourceBoundary>
+    </>;
+  }
   const query = queryFromSearchParams(params, allowedQuery);
   const [result, channelsResult] = await Promise.all([
     apiGet<ApiCollection<ReportSummary> | ReportSummary[]>("/reports", query),
@@ -58,10 +68,6 @@ export default async function ReportsPage({
         Report generation uses saved metadata and observations and makes no YouTube request.
         Advanced intelligence remains separately gated.
       </Notice>
-      {process.env.NEI_AI_BETA === "true" && <Notice tone="warning" title="Synthetic program-report experiment">
-        <Link href="/reports/program-beta">Open reference-style program &amp; clip report</Link>
-        {" · Three broadcast slots, clip/full-program evidence and explicit missing-episode cases."}
-      </Notice>}
       <Section
         title="Choose another window"
         description="Use a manual UTC window, a broadcast slot, selected channels, or a same-age checkpoint."

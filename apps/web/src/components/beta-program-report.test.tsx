@@ -15,13 +15,20 @@ const data: BetaProgramReportData = { synthetic: true, report_date: "2024-06-20"
 it("labels synthetic evidence, preserves ten chunk rows and discloses missing full episodes", () => {
   render(<BetaProgramReport data={data} />);
   expect(screen.getByText(/NOT YOUTUBE PERFORMANCE DATA/)).toBeInTheDocument();
-  expect(screen.getByRole("rowheader", { name: "Chunk 10" })).toBeInTheDocument();
-  expect(screen.getByText("Clips only; full not observed")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: /Inspect SYNTHETIC Clip 1/ }));
+  expect(screen.getAllByRole("rowheader", { name: "Chunk 10" })).toHaveLength(3);
+  expect(screen.getByText(/SYNTHETIC GNN: Clips only; full not observed/)).toBeInTheDocument();
+  fireEvent.click(screen.getAllByRole("button", { name: /Inspect SYNTHETIC Clip 1/ })[0]!);
   expect(screen.getByRole("region", { name: "Upload evidence" })).toHaveTextContent("3m 0s");
   fireEvent.click(screen.getByRole("button", { name: "8PM" }));
   expect(screen.getByRole("button", { name: "8PM" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.queryByRole("region", { name: "Upload evidence" })).not.toBeInTheDocument();
+});
+it("uses source-measured cells, all three charts, and the original title merge", () => {
+  const { container } = render(<BetaProgramReport data={data} />);
+  expect(container.querySelector('[data-cell="B2"]')).toHaveStyle({ width: "72px" });
+  expect(container.querySelector('[data-cell="I1"]')).toHaveTextContent("SYNTHETIC");
+  expect(screen.getAllByRole("img")).toHaveLength(3);
+  expect(screen.getByText(/Template|template aliases/)).toBeInTheDocument();
 });
 it("shows excluded evidence without turning it into included totals", () => {
   render(<BetaProgramReport data={data} />);
