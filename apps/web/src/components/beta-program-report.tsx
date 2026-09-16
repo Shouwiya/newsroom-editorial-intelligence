@@ -12,21 +12,26 @@ export interface ProgramEvidence {
   history?: { observed_at: string; views: number | null }[]; curve?: string;
 }
 export interface ProgramReportColumn {
-  channel: string; program: string; clips: ProgramEvidence[]; full: ProgramEvidence[];
+  channel: string; channel_id?: string; program: string; clips: ProgramEvidence[]; full: ProgramEvidence[];
   review: ProgramEvidence[]; clip_views: number | null; full_views: number | null;
   total_views: number | null; state: string;
 }
 export interface BetaProgramReportData {
   synthetic: boolean; report_date: string; timezone: string; observation_cutoff: string;
   available_dates?: string[];
-  slots: { label: string; columns: ProgramReportColumn[] }[];
+  can_manage_slots?: boolean;
+  slots: { label: string; columns: ProgramReportColumn[]; custom?: boolean }[];
 }
 const number = (value: number | null) => value === null ? "—" : value.toLocaleString("en-US");
 const timestamp = (value: string) => new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Karachi", dateStyle: "medium", timeStyle: "short"
 }).format(new Date(value));
 
-export function BetaProgramReport({ data }: { data: BetaProgramReportData }) {
+export function BetaProgramReport({ data: initial }: { data: BetaProgramReportData }) {
+  const [data, setData] = useState(initial);
+  const [addingSlot, setAddingSlot] = useState(false);
+  const [savingSlot, setSavingSlot] = useState(false);
+  const [slotError, setSlotError] = useState("");
   const [slotIndex, setSlotIndex] = useState(0);
   const [selected, setSelected] = useState<ProgramEvidence | null>(null);
   const [downloading, setDownloading] = useState(false);
@@ -34,6 +39,24 @@ export function BetaProgramReport({ data }: { data: BetaProgramReportData }) {
   const slot = data.slots[slotIndex];
   if (!data.synthetic || !slot) return <p role="alert">Synthetic report unavailable.</p>;
   const pending = slot.columns.flatMap(column => column.review);
+  async function addSlot(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setSavingSlot(true); setSlotError("");
+    try {
+      const cookie = document.cookie.split("; ").find(value => value.startsWith("gnn_csrf_token="));
+      const response = await fetch(`/api/ai-beta/program-report/slots?report_date=${encodeURIComponent(data.report_date)}`, {
+        method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": decodeURIComponent(cookie?.split("=").slice(1).join("=") || "") },
+        body: JSON.stringify({ broadcast_time: form.get("broadcast_time"), columns: data.slots[0]!.columns.map((column, i) => ({
+          channel_id: column.channel_id, program: String(form.get(`program_${i}`) || "").trim().replace(/\s+/g, " ")
+        })) })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : "Could not save. Check the time and all five show titles.");
+      setData(result); setSlotIndex(result.slots.length - 1); setSelected(null); setAddingSlot(false);
+    } catch (error) { setSlotError(error instanceof Error ? error.message : "Could not save time slot."); }
+    finally { setSavingSlot(false); }
+  }
   async function download() {
     setDownloading(true); setDownloadError("");
     try {
@@ -68,9 +91,22 @@ export function BetaProgramReport({ data }: { data: BetaProgramReportData }) {
       <div role="group" aria-label="Broadcast slot" className={styles.tabs}>
         {data.slots.map((item, index) => <button key={item.label} aria-pressed={index === slotIndex}
           onClick={() => { setSlotIndex(index); setSelected(null); }}>{item.label}</button>)}
+        {data.can_manage_slots && <button type="button" aria-label="Add time slot" aria-expanded={addingSlot}
+          onClick={() => { setAddingSlot(!addingSlot); setSlotError(""); }}>+ <span>Add time</span></button>}
       </div>
       <p>Chunks = separately uploaded clips. Select any value to inspect its evidence.</p>
     </div>
+    {addingSlot && <form onSubmit={addSlot} className={styles.slotForm} aria-label="New report time slot">
+      <h3>Add a broadcast time</h3>
+      <p>Time is in PKT. Enter the show title for each channel. This saves a report grouping, not an upload-classification rule. Unmapped shows stay empty.</p>
+      <label>Broadcast time (PKT)<input name="broadcast_time" type="time" required disabled={savingSlot} /></label>
+      <div className={styles.slotFields}>{data.slots[0]!.columns.map((column, i) => <label key={column.channel_id || i}>
+        {column.channel} — show title<input name={`program_${i}`} required maxLength={120} disabled={savingSlot} />
+      </label>)}</div>
+      {slotError && <p role="alert">{slotError}</p>}
+      <div className={styles.tabs}><button disabled={savingSlot} type="submit">{savingSlot ? "Saving…" : "Save time slot"}</button>
+        <button disabled={savingSlot} type="button" onClick={() => setAddingSlot(false)}>Cancel</button></div>
+    </form>}
     <ReferenceProgramSheet data={data} slotIndex={slotIndex} onInspect={setSelected} />
     <p className={styles.scrollHint}>Blank cells mean no included observation, not zero.
       {slot.columns.map(column => ` ${column.channel}: ${column.state}.`).join("")}</p>

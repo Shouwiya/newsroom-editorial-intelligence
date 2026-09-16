@@ -23,17 +23,23 @@ export function ReferenceProgramSheet({ data, slotIndex, onInspect }: {
   data: BetaProgramReportData; slotIndex: number; onInspect: (row: ProgramEvidence) => void;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
+  const custom = data.slots[slotIndex]?.custom ? data.slots[slotIndex] : undefined;
+  const blocks = custom ? layout.blocks.slice(0, 1) : layout.blocks;
   useEffect(() => {
-    if (scroll.current) scroll.current.scrollTop = ys[slotIndex === 0 ? 0 : slotIndex === 1 ? 19 : 37]!;
-  }, [slotIndex]);
+    if (scroll.current) scroll.current.scrollTop = ys[custom || slotIndex === 0 ? 0 : slotIndex === 1 ? 19 : 37]!;
+  }, [slotIndex, custom]);
   if (data.slots.some(slot => slot.columns.some(channel => channel.clips.length > 10))) {
     return <p role="alert">This date exceeds the reference’s ten chunk rows. The exact-layout report cannot display it without omitting uploads; choose another date.</p>;
   }
   const values = new Map<string, string | number | null>();
   const evidence = new Map<string, ProgramEvidence>();
   values.set("I1", `Social Media Analytics- Current Affairs- ${data.report_date}- SYNTHETIC`);
-  for (const block of layout.blocks) {
-    const slot = data.slots.find(s => s.label === block.label);
+  for (const block of blocks) {
+    const slot = custom || data.slots.find(s => s.label === block.label);
+    if (custom) {
+      values.set("A1", custom.label);
+      custom.columns.forEach((column, i) => values.set(`${String.fromCharCode(66 + i)}1`, `${aliases[i]}\n${column.program}`));
+    }
     for (let c = 0; c < 5; c++) {
       const col = String.fromCharCode(66 + c), channel = slot?.columns[c];
       for (let i = 0; i < 10; i++) {
@@ -49,12 +55,12 @@ export function ReferenceProgramSheet({ data, slotIndex, onInspect }: {
       values.set(`${String.fromCharCode(76+c*3)}${block.result}`, channel?.full_views ?? null);
     }
   }
-  const addresses = Array.from({ length: 54 }, (_, row) =>
+  const addresses = Array.from({ length: custom ? 18 : 54 }, (_, row) =>
     Array.from({ length: 24 }, (_, col) => `${String.fromCharCode(65+col)}${row+1}`)).flat();
   return <div>
-    <p className={styles.hint}>Reference cell sizes at 100%. Scroll inside the sheet; 7PM / 8PM / 10PM jump to each block.</p>
+    <p className={styles.hint}>Reference cell sizes at 100%. Scroll inside the sheet. Time buttons select a broadcast block.</p>
     <div ref={scroll} className={styles.scroll} tabIndex={0} role="region" aria-label="Reference Excel worksheet">
-      <div className={styles.sheet} style={{ width: xs.at(-1), height: ys.at(-1) }} role="table" aria-label="M - Th synthetic worksheet">
+      <div className={styles.sheet} style={{ width: xs.at(-1), height: custom ? ys[18] : ys.at(-1) }} role="table" aria-label="M - Th synthetic worksheet">
         {addresses.map(address => {
           const [col, row] = position(address);
           const merge = merged.find(([a,b]) => col>=a[0] && col<=b[0] && row>=a[1] && row<=b[1]);
@@ -87,25 +93,25 @@ export function ReferenceProgramSheet({ data, slotIndex, onInspect }: {
               <span className={alignment.textRotation === "90" ? styles.rotated : undefined}>{text}</span>}
           </div>;
         })}
-        {layout.native.charts.map((chart, i) => {
-          const slot = data.slots[i];
+        {(custom ? layout.native.charts.slice(0, 1) : layout.native.charts).map((chart, i) => {
+          const slot = custom || data.slots[i];
           if (!slot) return null;
           const peak = Math.max(1, ...slot.columns.map(c => c.total_views ?? 0));
           const plotTop = chart.height*.18, base = chart.height*.77, plotHeight = base-plotTop;
-          return <svg key={i} role="img" aria-label={`${layout.blocks[i]!.label} included upload views`} className={styles.chart}
+          return <svg key={i} role="img" aria-label={`${slot.label} included upload views`} className={styles.chart}
             style={{ left: chart.left, top: chart.top, width: chart.width, height: chart.height }} viewBox={`0 0 ${chart.width} ${chart.height}`}>
             <rect x=".5" y=".5" width={chart.width-1} height={chart.height-1} fill="white" stroke="#d9d9d9" />
-            <text x={chart.width/2} y={30} textAnchor="middle" fontFamily="Calibri, Arial" fontSize="24">{chart.title}</text>
+            <text x={chart.width/2} y={30} textAnchor="middle" fontFamily="Calibri, Arial" fontSize="24">{custom ? `${custom.label} — included upload views` : chart.title}</text>
             {aliases.map((alias,c) => {
               const value = slot.columns[c]?.total_views, band=chart.width*.966937/5, x=chart.width*.0165314 + band*(c+.5);
               const h=value == null ? 0 : value/peak*plotHeight;
               const header=source.get(`${String.fromCharCode(66+c)}${layout.blocks[i]!.header}`)?.value;
-              const name=String(header || alias).split("\n");
+              const name=custom ? [alias, slot.columns[c]?.program || "Not configured"] : String(header || alias).split("\n");
               return <g key={alias}>
                 {value != null && value>0 && <rect x={x-band*.19} y={base-h} width={band*.38} height={h} fill={i<2 && c===0 ? "#ed7d31" : "white"} stroke={i===2 ? "#4472c4" : "black"} strokeWidth="2.667" />}
                 {i===0 && value != null && <text x={x} y={base-h-9} textAnchor="middle" fill="black" fontSize="14.667" fontWeight="bold">{value.toLocaleString("en-US")}</text>}
                 <text x={x} y={base+22} textAnchor="middle" fontFamily="Arial" fontSize="14" fontWeight="bold" fill="black">
-                  {name.map((line,n) => <tspan key={n} x={x} dy={n ? 16 : 0}>{line}</tspan>)}
+                  {name.map((line,n) => <tspan key={n} x={x} dy={n ? 16 : 0}>{custom && line.length > 26 ? `${line.slice(0,25)}…` : line}</tspan>)}
                 </text>
               </g>;
             })}
@@ -113,6 +119,7 @@ export function ReferenceProgramSheet({ data, slotIndex, onInspect }: {
         })}
       </div>
     </div>
+    {custom && <ul className={styles.hint}>{custom.columns.map(column => <li key={column.channel_id}>{column.channel}: {column.program}</li>)}</ul>}
     <p className={styles.hint}>Synthetic template aliases: {aliases.map((alias,i) => `${alias} = ${data.slots[0]?.columns[i]?.channel || "unavailable"}`).join("; ")}. These are not real broadcaster results.</p>
   </div>;
 }

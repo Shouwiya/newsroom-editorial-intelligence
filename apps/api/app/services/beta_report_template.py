@@ -72,7 +72,7 @@ def preserve_template(calculated: bytes) -> bytes:
         source = parts["xl/worksheets/sheet1.xml"].decode()
         for address in sorted(changed, key=lambda a: (int(_match(r"\d+", a)[0]), a)):
             kind, value, formula = values.get(address, ("n", None, None))
-            pattern = rf'<c\b(?=[^>]*\br="{address}")[^>]*(?:/>|>.*?</c>)'
+            pattern = rf'<c\b(?=[^>]*\br="{address}")[^>]*?(?:/>|>.*?</c>)'
             existing = re.search(pattern, source, re.S)
             attrs = (
                 existing[0].split(">")[0].removeprefix("<c").rstrip("/")
@@ -158,7 +158,7 @@ def preserve_template(calculated: bytes) -> bytes:
             attr = f' r="{address}" s="{style}"' + (f' t="{kind}"' if kind != "n" else "")
             return f"<c{attr}>{_content(kind, value, formula)}</c>"
 
-        evidence = re.sub(r"<c\b[^>]*(?:/>|>.*?</c>)", evidence_cell, evidence, flags=re.S)
+        evidence = re.sub(r"<c\b[^>]*?(?:/>|>.*?</c>)", evidence_cell, evidence, flags=re.S)
         parts["xl/worksheets/sheet2.xml"] = evidence.encode()
         # One appended date style; every original style entry remains untouched.
         styles = (
@@ -199,8 +199,158 @@ def preserve_template(calculated: bytes) -> bytes:
             'spreadsheetml.worksheet+xml"/></Types>',
         ).encode()
         parts.pop("xl/calcChain.xml", None)
+        _append_custom_sheets(parts, generated, template)
         buffer = io.BytesIO()
         with ZipFile(buffer, "w", ZIP_DEFLATED) as output:
             for name, content in parts.items():
                 output.writestr(name, content)
         return buffer.getvalue()
+
+
+def _append_custom_sheets(parts: dict[str, bytes], generated: ZipFile, template: ZipFile) -> None:
+    """Reuse the first reference block for each user-added slot; original sheets stay intact."""
+    sheets = E.fromstring(generated.read("xl/workbook.xml")).find(S + "sheets")
+    assert sheets is not None
+    for number, sheet in enumerate(list(sheets)[2:], start=3):
+        name = sheet.attrib["name"]
+        if not re.fullmatch(r"Slot \d{1,2}(?:\.\d{2})?(?:AM|PM)", name):
+            raise ValueError("Unexpected extra export sheet")
+        values = _cells(generated, f"xl/worksheets/sheet{number}.xml")
+        source = template.read("xl/worksheets/sheet1.xml").decode()
+        source = re.sub(
+            r'<row\b[^>]*\br="(\d+)"[^>]*?(?:/>|>.*?</row>)',
+            lambda m: m[0] if int(m[1]) <= 18 else "",
+            source,
+            flags=re.S,
+        )
+
+        def cell_content(
+            match: re.Match[str],
+            values: dict[str, tuple[str, str | None, str | None]] = values,
+        ) -> str:
+            address = _match(r'\br="([^"]+)"', match[0])[1]
+            kind, value, formula = values.get(address, ("n", None, None))
+            attrs = match[0].split(">")[0].removeprefix("<c").rstrip("/")
+            attrs = re.sub(r'\s+t="[^"]*"', "", attrs)
+            if kind != "n":
+                attrs += f' t="{kind}"'
+            return f"<c{attrs}>{_content(kind, value, formula)}</c>"
+
+        source = re.sub(r"<c\b[^>]*?(?:/>|>.*?</c>)", cell_content, source, flags=re.S)
+        merges = [
+            m[0]
+            for m in re.finditer(r'<mergeCell ref="[^"]*?(\d+)"\s*/>', source)
+            if int(m[1]) <= 18
+        ]
+        source = re.sub(
+            r"<mergeCells\b.*?</mergeCells>",
+            f'<mergeCells count="{len(merges)}">{"".join(merges)}</mergeCells>',
+            source,
+            flags=re.S,
+        )
+        source = re.sub(r'<dimension ref="[^"]*"/>', '<dimension ref="A1:X18"/>', source)
+        parts[f"xl/worksheets/sheet{number}.xml"] = source.encode()
+        parts[f"xl/worksheets/_rels/sheet{number}.xml.rels"] = template.read(
+            "xl/worksheets/_rels/sheet1.xml.rels"
+        ).replace(b"drawing1.xml", f"drawing{number}.xml".encode())
+        drawing = template.read("xl/drawings/drawing1.xml").decode()
+        first_anchor = _match(r"<xdr:twoCellAnchor>.*?</xdr:twoCellAnchor>", drawing)[0]
+
+        def keep_anchor(_: re.Match[str], anchor: str = first_anchor) -> str:
+            return anchor
+
+        drawing = re.sub(
+            r"<xdr:twoCellAnchor>.*</xdr:twoCellAnchor>",
+            keep_anchor,
+            drawing,
+            flags=re.S,
+        )
+        parts[f"xl/drawings/drawing{number}.xml"] = drawing.encode()
+        chart_number = number + 1
+        rels = template.read("xl/drawings/_rels/drawing1.xml.rels").decode()
+        rels = re.sub(r'<Relationship\b[^>]*Id="rId[23]"[^>]*/>', "", rels)
+        parts[f"xl/drawings/_rels/drawing{number}.xml.rels"] = rels.replace(
+            "chart1.xml", f"chart{chart_number}.xml"
+        ).encode()
+        chart = template.read("xl/charts/chart1.xml").decode().replace("'M - Th'!", f"'{name}'!")
+        chart = chart.replace("Khabar Hai", escape(f"{name} included upload views"))
+        # Retain the reference chart's outer dimensions, but reserve title/label
+        # clearance for the longer custom-slot heading inside that rectangle.
+        chart = chart.replace('c:y val="0.10224009575490182"', 'c:y val="0.23"')
+        chart = chart.replace('c:h val="0.67549224191499024"', 'c:h val="0.547732337669892"')
+
+        def cache(
+            match: re.Match[str],
+            values: dict[str, tuple[str, str | None, str | None]] = values,
+        ) -> str:
+            fragment = match[0]
+            ref = _match(r"<c:f>(.*?)</c:f>", fragment)[1].split("!")[-1].replace("$", "")
+            first, last = (ref.split(":") + [ref])[:2]
+            row = _match(r"\d+", first)[0]
+            addresses = [f"{chr(c)}{row}" for c in range(ord(first[0]), ord(last[0]) + 1)]
+            tag = "numCache" if "numRef" in fragment else "strCache"
+            points = "".join(
+                f'<c:pt idx="{i}"><c:v>{escape(values[address][1] or "")}</c:v></c:pt>'
+                for i, address in enumerate(addresses)
+                if address in values and values[address][1] not in (None, "")
+            )
+            return re.sub(
+                rf"<c:{tag}>.*?</c:{tag}>",
+                lambda _: f'<c:{tag}><c:ptCount val="{len(addresses)}"/>{points}</c:{tag}>',
+                fragment,
+                flags=re.S,
+            )
+
+        chart = re.sub(r"<c:(?:strRef|numRef)>.*?</c:(?:strRef|numRef)>", cache, chart, flags=re.S)
+        parts[f"xl/charts/chart{chart_number}.xml"] = chart.encode()
+        # Excel requires chart-owned style/color parts rather than sharing these
+        # relationships with the reference chart (well-formed XML alone is insufficient).
+        parts[f"xl/charts/_rels/chart{chart_number}.xml.rels"] = (
+            template.read("xl/charts/_rels/chart1.xml.rels")
+            .replace(b"style1.xml", f"style{chart_number}.xml".encode())
+            .replace(b"colors1.xml", f"colors{chart_number}.xml".encode())
+        )
+        for prefix, content_type in [("style", "chartstyle"), ("colors", "chartcolorstyle")]:
+            parts[f"xl/charts/{prefix}{chart_number}.xml"] = template.read(
+                f"xl/charts/{prefix}1.xml"
+            )
+            parts["[Content_Types].xml"] = parts["[Content_Types].xml"].replace(
+                b"</Types>",
+                (
+                    f'<Override PartName="/xl/charts/{prefix}{chart_number}.xml" '
+                    f'ContentType="application/vnd.ms-office.{content_type}+xml"/></Types>'
+                ).encode(),
+            )
+        for part, end, addition in [
+            (
+                "xl/workbook.xml",
+                "</sheets>",
+                f'<sheet name="{name}" sheetId="{number}" r:id="rIdSlot{number}"/>',
+            ),
+            (
+                "xl/_rels/workbook.xml.rels",
+                "</Relationships>",
+                f'<Relationship Id="rIdSlot{number}" Type="http://schemas.openxmlformats.org/'
+                'officeDocument/2006/relationships/worksheet" '
+                f'Target="worksheets/sheet{number}.xml"/>',
+            ),
+        ]:
+            parts[part] = parts[part].decode().replace(end, addition + end).encode()
+        for part, content_type in [
+            (f"worksheets/sheet{number}", "spreadsheetml.worksheet"),
+            (f"drawings/drawing{number}", "drawing"),
+            (f"charts/chart{chart_number}", "drawingml.chart"),
+        ]:
+            types = parts["[Content_Types].xml"].decode()
+            parts["[Content_Types].xml"] = types.replace(
+                "</Types>",
+                f'<Override PartName="/xl/{part}.xml" '
+                f'ContentType="application/vnd.openxmlformats-officedocument.{content_type}'
+                '+xml"/></Types>',
+            ).encode()
+        workbook = parts["xl/workbook.xml"].decode()
+        parts["xl/workbook.xml"] = workbook.replace(
+            "</definedNames>",
+            f'<definedName name="_xlnm.Print_Area" localSheetId="{number - 1}">'
+            f"'{name}'!$A$1:$X$18</definedName></definedNames>",
+        ).encode()

@@ -15,6 +15,7 @@ from app.enums import Provenance
 from app.metrics import ensure_utc
 from app.models import (
     Channel,
+    Organization,
     Program,
     ProgramAlias,
     ProgramMatchRule,
@@ -245,7 +246,6 @@ def stored_program_report(
                 Channel.organization_id == organization_id,
                 Channel.synthetic.is_(True),
                 Channel.provenance == Provenance.DEMO,
-                Program.notes.like(f"{DATASET}:%"),
             )
             .options(selectinload(Program.channel))
             .order_by(Channel.name)
@@ -263,7 +263,8 @@ def stored_program_report(
                 Program.channel_id == Video.channel_id,
                 Video.synthetic.is_(True),
                 Video.provenance == Provenance.DEMO,
-                Program.notes.like(f"{DATASET}:%"),
+                Channel.synthetic.is_(True),
+                Channel.provenance == Provenance.DEMO,
             )
             .options(selectinload(Video.snapshots))
             .order_by(Video.published_at, Video.id)
@@ -279,10 +280,22 @@ def stored_program_report(
         datetime.combine(selected_date + timedelta(days=2), time(), PKT).astimezone(UTC),
     )
     slots = []
-    for label, _ in PROGRAMS:
+    organization = db.get(Organization, organization_id)
+    custom = organization.branding.get("beta_report_slots", []) if organization else []
+    definitions = [{"label": label} for label, _ in PROGRAMS] + custom
+    for definition in definitions:
+        label = definition["label"]
         columns = []
         for program in programs:
-            if program.notes != f"{DATASET}:{label}":
+            configured = definition.get("columns")
+            if configured is not None:
+                if not any(
+                    entry["channel_id"] == program.channel_id
+                    and normalize_match_text(entry["program"]) == program.normalized_name
+                    for entry in configured
+                ):
+                    continue
+            elif program.notes != f"{DATASET}:{label}":
                 continue
             evidence = []
             for video, classification, linked in rows:
@@ -359,6 +372,7 @@ def stored_program_report(
             columns.append(
                 {
                     "channel": program.channel.name,
+                    "channel_id": program.channel_id,
                     "program": program.canonical_name,
                     "clips": clips,
                     "full": full,
@@ -373,7 +387,37 @@ def stored_program_report(
                     else "No included observations",
                 }
             )
-        slots.append({"label": label, "columns": columns})
+        if "columns" in definition:
+            channels = list(
+                db.scalars(
+                    select(Channel)
+                    .where(
+                        Channel.organization_id == organization_id,
+                        Channel.synthetic.is_(True),
+                        Channel.provenance == Provenance.DEMO,
+                    )
+                    .order_by(Channel.name)
+                )
+            )
+            by_channel = {column["channel_id"]: column for column in columns}
+            titles = {entry["channel_id"]: entry["program"] for entry in definition["columns"]}
+            columns = [
+                by_channel.get(channel.id)
+                or {
+                    "channel": channel.name,
+                    "channel_id": channel.id,
+                    "program": titles.get(channel.id, "Not configured"),
+                    "clips": [],
+                    "full": [],
+                    "review": [],
+                    "clip_views": None,
+                    "full_views": None,
+                    "total_views": None,
+                    "state": "No mapped program or classified observations",
+                }
+                for channel in channels
+            ]
+        slots.append({"label": label, "columns": columns, "custom": "columns" in definition})
     return {
         "synthetic": True,
         "version": DATASET,

@@ -4,7 +4,7 @@ from sqlalchemy import func, select
 
 from app import ai_beta_web as beta
 from app.enums import Role
-from app.models import Channel, Transcript, Video
+from app.models import AuditLog, Channel, Organization, Transcript, Video
 
 from .conftest import create_organization, create_user, login
 
@@ -48,6 +48,48 @@ def test_web_beta_isolated_and_authenticated(tmp_path, monkeypatch):
         assert report.json()["synthetic"] is True
         assert client.get("/api/ai-beta/program-report?report_date=bad").status_code == 422
         headers = {"x-csrf-token": response.json()["csrf_token"]}
+        payload = {
+            "broadcast_time": "09:30",
+            "columns": [
+                {"channel_id": col["channel_id"], "program": f"  Morning   show {i} "}
+                for i, col in enumerate(report.json()["slots"][0]["columns"])
+            ],
+        }
+        endpoint = "/api/ai-beta/program-report/slots"
+        assert client.post(endpoint, json=payload).status_code == 403
+        assert (
+            client.post(
+                endpoint, headers=headers, json={**payload, "organization_id": "x"}
+            ).status_code
+            == 422
+        )
+        bad = {**payload, "columns": [{**col, "program": " "} for col in payload["columns"]]}
+        assert client.post(endpoint, headers=headers, json=bad).status_code == 422
+        assert (
+            client.post(
+                endpoint, headers=headers, json={**payload, "broadcast_time": "25:00"}
+            ).status_code
+            == 422
+        )
+        cross = {
+            **payload,
+            "columns": [{**col, "channel_id": "other"} for col in payload["columns"]],
+        }
+        assert client.post(endpoint, headers=headers, json=cross).status_code == 422
+        assert len(client.get("/api/ai-beta/program-report").json()["slots"]) == 3
+        saved = client.post(endpoint, headers=headers, json=payload)
+        assert saved.status_code == 201, saved.text
+        slot = client.get("/api/ai-beta/program-report").json()["slots"][-1]
+        assert slot["label"] == "9:30AM"
+        assert slot["columns"][0]["program"] == "Morning show 0"
+        assert all(col["total_views"] is None and not col["clips"] for col in slot["columns"])
+        assert client.post(endpoint, headers=headers, json=payload).status_code == 409
+        assert (
+            client.post(
+                endpoint, headers=headers, json={**payload, "broadcast_time": "19:00"}
+            ).status_code
+            == 409
+        )
         assert (
             client.post("/api/ai-beta/search", json={"question": "test query"}).status_code == 403
         )
@@ -72,6 +114,17 @@ def test_web_beta_isolated_and_authenticated(tmp_path, monkeypatch):
             == 200
         )
         with application.state.database.session() as session, session.begin():
+            assert (
+                session.scalar(
+                    select(func.count(AuditLog.id)).where(
+                        AuditLog.action == "beta.report_slot.create"
+                    )
+                )
+                == 1
+            )
+            beta_org = session.scalars(select(Organization)).one()
+            for role in (Role.VIEWER, Role.ANALYST, Role.EDITOR, Role.EXECUTIVE):
+                create_user(session, beta_org, email=f"{role.value}@example.test", role=role)
             assert session.scalar(select(func.count(Transcript.id))) == 100
             assert (
                 session.scalar(select(func.count(Video.id)).where(Video.synthetic.is_(False))) == 0
@@ -82,7 +135,17 @@ def test_web_beta_isolated_and_authenticated(tmp_path, monkeypatch):
             )
             other = create_organization(session, slug="other")
             create_user(session, other, email="other@example.test", role=Role.ADMINISTRATOR)
+        for role in (Role.VIEWER, Role.ANALYST, Role.EDITOR, Role.EXECUTIVE):
+            csrf = login(client, f"{role.value}@example.test")
+            assert client.get("/api/ai-beta/program-report").json()["can_manage_slots"] is False
+            assert (
+                client.post(endpoint, headers={"x-csrf-token": csrf}, json=payload).status_code
+                == 403
+            )
         csrf = login(client, "other@example.test")
+        assert (
+            client.post(endpoint, headers={"x-csrf-token": csrf}, json=payload).status_code == 404
+        )
         assert client.get("/api/ai-beta/program-report").status_code == 404
         assert client.get("/api/ai-beta/program-report/export.xlsx").status_code == 404
         response = client.post(
@@ -93,6 +156,7 @@ def test_web_beta_isolated_and_authenticated(tmp_path, monkeypatch):
 
 
 def test_web_beta_not_exposed_in_normal_app(harness):
+    assert harness.client.post("/api/ai-beta/program-report/slots", json={}).status_code == 404
     assert harness.client.get("/api/ai-beta/program-report").status_code == 404
     assert harness.client.get("/api/ai-beta/program-report/export.xlsx").status_code == 404
     assert (

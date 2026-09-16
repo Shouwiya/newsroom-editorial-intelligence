@@ -64,8 +64,16 @@ for (const cell of layout.cells) if (cell.value !== null && !cell.formula) repor
 report.getRange('I1').values = [[`Social Media Analytics- Current Affairs- ${data.report_date}- SYNTHETIC`]];
 const checks = [];
 const dependencies = [];
-for (const block of layout.blocks) {
-  const slot = data.slots.find(s => s.label === block.label);
+const targets = layout.blocks.map(block => ({ block, slot: data.slots.find(s => s.label === block.label), sheet: report }));
+for (const slot of data.slots.filter(s => s.custom)) {
+  const sheet = workbook.worksheets.add(`Slot ${slot.label.replace(':', '.')}`);
+  for (const cell of layout.cells) if (Number(cell.address.match(/\d+/)[0]) <= 18 && cell.value !== null && !cell.formula) sheet.getRange(cell.address).values = [[cell.value]];
+  sheet.getRange('A1').values = [[slot.label]];
+  sheet.getRange('I1').values = [[`Social Media Analytics- ${slot.label}- ${data.report_date}- SYNTHETIC`]];
+  for (let c=0; c<5; c++) sheet.getRange(`${String.fromCharCode(66+c)}1`).values = [[literal(`${['GNN','Geo','ARY','Samaa','Dunya'][c]}\n${slot.columns[c].program}`)]];
+  targets.push({ block: layout.blocks[0], slot, sheet });
+}
+for (const { block, slot, sheet: report } of targets) {
   assert.equal(slot?.columns.length, 5, 'The exact template requires five channel columns');
   const { first, full, total, result } = block;
   report.getRange(`B${first}:F${total}`).clear({ applyTo: 'contents' });
@@ -74,7 +82,7 @@ for (const block of layout.blocks) {
     assert.ok(column.clips.length <= 10, 'Exact template has ten chunk cells; refusing to truncate uploads');
     for (let i = 0; i < column.clips.length; i++) {
       report.getRange(`${col}${first + i}`).formulas = [[`='Upload evidence'!H${sources.get(column.clips[i].id)}`]];
-      dependencies.push([`${col}${first + i}`, `H${sources.get(column.clips[i].id)}`]);
+      dependencies.push([report, `${col}${first + i}`, `H${sources.get(column.clips[i].id)}`]);
     }
     if (column.full[0]) report.getRange(`${col}${full}`).formulas = [[`='Upload evidence'!H${sources.get(column.full[0].id)}`]];
     const clipRange = `${col}${first}:${col}${full - 1}`;
@@ -83,17 +91,17 @@ for (const block of layout.blocks) {
     report.getRange(`${countCol}${result}`).formulas = [[`=COUNT(${clipRange})`]];
     report.getRange(`${viewsCol}${result}`).formulas = [[`=IF(COUNT(${clipRange})=0,"",SUM(${clipRange}))`]];
     report.getRange(`${fullCol}${result}`).formulas = [[`=IF(ISNUMBER(${col}${full}),${col}${full},"")`]];
-    checks.push([`${col}${total}`, column.total_views], [`${countCol}${result}`, column.clips.length]);
+    checks.push([report, `${col}${total}`, column.total_views], [report, `${countCol}${result}`, column.clips.length]);
   }
 }
 workbook.recalculate();
-for (const [address, expected] of checks) {
+for (const [report, address, expected] of checks) {
   const value = report.getRange(address).values[0][0];
   assert.equal(expected === null ? (value === '' || value === null) : value === expected, true, `Mismatch ${address}: ${value} vs ${expected}`);
 }
 // Verify formula dependencies, then restore the input before exporting.
 if (dependencies.length) {
-  const [target, source] = dependencies[0];
+  const [report, target, source] = dependencies[0];
   const previous = evidence.getRange(source).values[0][0];
   evidence.getRange(source).values = [[previous + 100]];
   workbook.recalculate();

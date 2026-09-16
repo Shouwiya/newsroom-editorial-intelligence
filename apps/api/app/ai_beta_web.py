@@ -9,18 +9,19 @@ from pathlib import Path
 from threading import Lock
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from app.ai_beta import corpus_organization
-from app.api.dependencies import DbSession
+from app.api.dependencies import DbSession, record_audit
 from app.config import Settings
 from app.db import Database
 from app.enums import ChannelKind, Provenance
 from app.models import Channel, Organization, Video, VideoStatisticSnapshot
-from app.security import CurrentUser, require_csrf
+from app.security import ORGANIZATION_ADMIN_ROLES, CurrentUser, require_csrf
 from app.services.beta_program_dataset import seed_program_dataset, stored_program_report
+from app.services.beta_report_slots import SlotCreate, create_slot
 from app.services.synthetic_reranker import MiniLMScorer, rerank
 from app.services.synthetic_retrieval import LocalBGE, Retriever, build_index
 from app.synthetic_transcripts import seed_corpus
@@ -126,7 +127,36 @@ def create_beta_app() -> FastAPI:
     ) -> dict[str, Any]:
         if user.organization_id != organization:
             raise HTTPException(404, "Synthetic workspace unavailable")
-        return stored_program_report(db, user.organization_id, report_date)
+        report = stored_program_report(db, user.organization_id, report_date)
+        report["can_manage_slots"] = user.role in ORGANIZATION_ADMIN_ROLES
+        return report
+
+    @application.post(
+        "/api/ai-beta/program-report/slots", dependencies=[Depends(require_csrf)], status_code=201
+    )
+    def add_program_slot(
+        payload: SlotCreate,
+        request: Request,
+        user: CurrentUser,
+        db: DbSession,
+        report_date: date | None = None,
+    ) -> dict[str, Any]:
+        if user.organization_id != organization:
+            raise HTTPException(404, "Synthetic workspace unavailable")
+        if user.role not in ORGANIZATION_ADMIN_ROLES:
+            raise HTTPException(403, "An administrator must configure report slots")
+        label = create_slot(db, user.organization_id, payload)
+        record_audit(
+            db,
+            actor=user,
+            correlation_id=request.state.correlation_id,
+            action="beta.report_slot.create",
+            object_type="organization",
+            object_id=user.organization_id,
+            details={"label": label},
+        )
+        db.commit()
+        return program_report(user, db, report_date)
 
     @application.get("/api/ai-beta/program-report/export.xlsx")
     def program_export(
