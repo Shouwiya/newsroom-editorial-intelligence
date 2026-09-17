@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
@@ -16,6 +18,12 @@ def test_web_beta_isolated_and_authenticated(tmp_path, monkeypatch):
         beta.prepare(root)
     monkeypatch.setenv("NEI_AI_BETA_ROOT", str(root))
     monkeypatch.setattr(beta, "LocalBGE", lambda _: object())
+    monkeypatch.setattr(
+        beta, "Classifier", lambda *args: SimpleNamespace(manifest={"model_sha256": "test"})
+    )
+    from app.services.beta_ml_classification import programs
+
+    monkeypatch.setattr(beta, "import_metadata", lambda db, org, _: programs(db, org))
     monkeypatch.setattr(beta, "MiniLMScorer", lambda _: object())
     monkeypatch.setattr(beta, "build_index", lambda *args: None)
     monkeypatch.setattr(beta, "Retriever", lambda *args: object())

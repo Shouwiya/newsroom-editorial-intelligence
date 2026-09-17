@@ -23,6 +23,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+classification = [
+  "sentence-transformers>=5.1,<6",
+  "scikit-learn>=1.7,<2",
+  "lightgbm>=4.6,<5",
+  "numpy>=2,<3",
+]
 retrieval = [
   "sentence-transformers>=5.1,<6",
   "faiss-cpu>=1.12,<2",

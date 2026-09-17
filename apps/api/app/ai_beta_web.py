@@ -20,11 +20,13 @@ from app.db import Database
 from app.enums import ChannelKind, Provenance
 from app.models import Channel, Organization, Video, VideoStatisticSnapshot
 from app.security import ORGANIZATION_ADMIN_ROLES, CurrentUser, require_csrf
-from app.services.beta_program_dataset import seed_program_dataset, stored_program_report
+from app.services.beta_ml_classification import import_metadata, refresh_predictions
+from app.services.beta_program_dataset import stored_program_report
 from app.services.beta_report_slots import SlotCreate, create_slot
 from app.services.synthetic_reranker import MiniLMScorer, rerank
 from app.services.synthetic_retrieval import LocalBGE, Retriever, build_index
 from app.synthetic_transcripts import seed_corpus
+from app.upload_ml.inference import Classifier
 
 
 class SearchRequest(BaseModel):
@@ -106,13 +108,15 @@ def create_beta_app() -> FastAPI:
     settings = beta_settings(root)
     source = root / "synthetic.sqlite3"
     organization = corpus_organization(source)
+    encoder = LocalBGE(Path("data/synthetic-retrieval-model"))
+    classifier = Classifier(root / "ml" / "artifact", encoder)
     fixture_database = Database(settings.database_url)
     try:
         with fixture_database.session() as session, session.begin():
-            seed_program_dataset(session, organization, now=datetime.now(UTC))
+            import_metadata(session, organization, root / "ml" / "metadata.json")
+            refresh_predictions(session, organization, classifier)
     finally:
         fixture_database.engine.dispose()
-    encoder = LocalBGE(Path("data/synthetic-retrieval-model"))
     index = root / "index"
     if not (index / "index.json").exists():
         build_index(source, organization, index, encoder)
@@ -127,7 +131,9 @@ def create_beta_app() -> FastAPI:
     ) -> dict[str, Any]:
         if user.organization_id != organization:
             raise HTTPException(404, "Synthetic workspace unavailable")
-        report = stored_program_report(db, user.organization_id, report_date)
+        refresh_predictions(db, user.organization_id, classifier)
+        db.commit()
+        report = stored_program_report(db, user.organization_id, report_date, ml_only=True)
         report["can_manage_slots"] = user.role in ORGANIZATION_ADMIN_ROLES
         return report
 
@@ -166,7 +172,7 @@ def create_beta_app() -> FastAPI:
 
         if user.organization_id != organization:
             raise HTTPException(404, "Synthetic workspace unavailable")
-        report = stored_program_report(db, user.organization_id, report_date)
+        report = program_report(user, db, report_date)
         content = export_program_workbook(report)
         return Response(
             content=content,

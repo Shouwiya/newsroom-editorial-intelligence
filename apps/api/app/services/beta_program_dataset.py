@@ -235,7 +235,7 @@ def seed_program_dataset(db: Session, organization_id: str, *, now: datetime) ->
 
 
 def stored_program_report(
-    db: Session, organization_id: str, report_date: date | None = None
+    db: Session, organization_id: str, report_date: date | None = None, *, ml_only: bool = False
 ) -> dict[str, Any]:
     programs = list(
         db.scalars(
@@ -270,8 +270,17 @@ def stored_program_report(
             .order_by(Video.published_at, Video.id)
         )
     )
+    if ml_only:
+        rows = [row for row in rows if row[1].method == "ml_metadata_v1"]
+
+    def report_day(video: Video) -> date | None:
+        # Missing title dates use a clearly labelled publication-day grouping in ML beta.
+        return episode_date_from_title(video.title)[0] or (
+            ensure_utc(video.published_at).astimezone(PKT).date() if ml_only else None
+        )
+
     dates = sorted(
-        {d for v, _, _ in rows if (d := episode_date_from_title(v.title)[0]) is not None},
+        {d for v, _, _ in rows if (d := report_day(v)) is not None},
         reverse=True,
     )
     selected_date = report_date or (dates[0] if dates else datetime.now(PKT).date())
@@ -301,7 +310,7 @@ def stored_program_report(
             for video, classification, linked in rows:
                 if linked.id != program.id:
                     continue
-                episode, _ = episode_date_from_title(video.title)
+                episode = report_day(video)
                 if episode != selected_date and (
                     episode is not None
                     or ensure_utc(video.published_at).astimezone(PKT).date() != selected_date
@@ -324,6 +333,20 @@ def stored_program_report(
                     classification.classification,
                     selected_date,
                 )
+                if ml_only:
+                    included = classification.classification in {"clip", "full_program"}
+                    reason = (
+                        "ML prediction; grouped by title date or publication-day fallback "
+                        "(not a verified episode identity)"
+                    )
+                    if not included:
+                        decision = classification.evidence.get("decision_type", "unknown")
+                        reason = f"ML {decision}; review required"
+                    if classification.evidence.get("program_mapping_ambiguous"):
+                        included, reason = (
+                            False,
+                            "Program mapping ambiguous; separate from ML type prediction",
+                        )
                 if latest is None or latest.view_count is None:
                     included, reason = False, "No stored view observation before cutoff"
                 evidence.append(
@@ -341,6 +364,8 @@ def stored_program_report(
                         "included": included,
                         "reason": reason,
                         "method": classification.method,
+                        "confidence": classification.confidence,
+                        "prediction_details": classification.evidence if ml_only else None,
                         "episode_date": str(episode or "Unresolved"),
                         "history": [
                             {
@@ -357,7 +382,12 @@ def stored_program_report(
                 r
                 for r in evidence
                 if r["classification"] == "full_program"
-                and eligibility(r["title"], r["duration_seconds"], "full_program", selected_date)[0]
+                and (
+                    ml_only
+                    or eligibility(
+                        r["title"], r["duration_seconds"], "full_program", selected_date
+                    )[0]
+                )
             ]
             if len(full_candidates) > 1:
                 for row in full_candidates:
@@ -421,6 +451,7 @@ def stored_program_report(
     return {
         "synthetic": True,
         "version": DATASET,
+        "classification_source": "calibrated_ml" if ml_only else "legacy_rules_fixture",
         "report_date": str(selected_date),
         "available_dates": [str(d) for d in dates],
         "timezone": "Asia/Karachi",

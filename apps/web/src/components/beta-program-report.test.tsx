@@ -3,6 +3,22 @@ import { afterEach, expect, it, vi } from "vitest";
 import { BetaProgramReport, type BetaProgramReportData } from "./beta-program-report";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+it("displays persisted ML provenance and abstention without exposing evaluation labels", () => {
+  const prediction = { ...row, confidence: 0.52, classification: "unknown", included: false,
+    method: "ml_metadata_v1", prediction_details: { decision_type: "abstained", model_version: "frozen-model-v1",
+      feature_version: "upload-metadata-v1", feature_hash: "snapshot-sha256", predicted_at: row.observed_at,
+      probabilities: { clip: 0.52, full_program: 0.3, unknown: 0.18 } } };
+  render(<BetaProgramReport data={{ ...data, classification_source: "calibrated_ml",
+    slots: [{ ...data.slots[0]!, columns: [{ ...data.slots[0]!.columns[0]!, clips: [], review: [prediction] }] }] }} />);
+  expect(screen.getByText(/ML-classified synthetic evidence/)).toBeInTheDocument();
+  fireEvent.click(screen.getByText(/Review queue/));
+  fireEvent.click(screen.getByRole("button", { name: /SYNTHETIC Clip 1/ }));
+  const evidence = screen.getByRole("region", { name: "Classifier evidence" });
+  expect(evidence).toHaveTextContent("Abstained: insufficient confidence");
+  expect(evidence).toHaveTextContent("52.0%");
+  expect(evidence).toHaveTextContent("frozen-model-v1");
+  expect(evidence).toHaveTextContent("snapshot-sha256");
+});
 const row = { id: "fixture-1", title: "SYNTHETIC Clip 1", synthetic: true,
   published_at: "2024-06-20T14:00:00Z", observed_at: "2024-06-21T09:00:00Z",
   duration_seconds: 180, views: 100, classification: "clip", included: true,

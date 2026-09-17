@@ -27,7 +27,11 @@ for (const slot of data.slots) for (const column of slot.columns) {
     sources.set(row.id, rows.length + 5);
     rows.push([row.id, column.channel, column.program, slot.label, literal(row.title),
       excelDate(row.published_at), row.duration_seconds, row.views, excelDate(row.observed_at),
-      row.classification, row.included ? 'Included' : 'Excluded', row.reason]);
+      row.classification, row.included ? 'Included' : 'Excluded', row.reason,
+      row.confidence ?? null, row.prediction_details?.decision_type ?? null,
+      row.prediction_details?.model_version ?? null, row.prediction_details?.feature_version ?? null,
+      row.prediction_details?.feature_hash ?? null, excelDate(row.prediction_details?.predicted_at),
+      row.prediction_details ? JSON.stringify(row.prediction_details.probabilities) : null]);
   }
 }
 for (const sheet of [report, evidence]) sheet.showGridLines = false;
@@ -36,7 +40,8 @@ evidence.getRange('A1').values = [['Synthetic upload evidence. Source: isolated 
 evidence.getRange('A2:L2').merge();
 evidence.getRange('A2').values = [['Template labels GNN / Geo / ARY / Samaa / Dunya are display aliases only. Actual fictional identities are listed below; no real broadcaster figures.']];
 evidence.getRange('A4:L4').values = [['Video ID', 'Synthetic channel', 'Program', 'Slot', 'Title', 'Published (PKT)', 'Duration (seconds)', 'Views', 'Observed (PKT)', 'Upload type', 'Included?', 'Reason']];
-if (rows.length) evidence.getRange(`A5:L${rows.length + 4}`).values = rows;
+evidence.getRange('M4:S4').values = [['Maximum class probability', 'Decision type', 'Model version', 'Feature version', 'Feature hash', 'Predicted (PKT)', 'Class probabilities']];
+if (rows.length) evidence.getRange(`A5:S${rows.length + 4}`).values = rows;
 const end = Math.max(5, rows.length + 4);
 evidence.getRange(`A1:L${end}`).format.font = { name: 'Arial', size: 10, color: '#202020' };
 evidence.getRange(`A1:L${end}`).format.rowHeight = 28;
@@ -56,6 +61,10 @@ evidence.getRange(`F5:F${end}`).setNumberFormat('dd mmm yyyy hh:mm');
 evidence.getRange(`I5:I${end}`).setNumberFormat('dd mmm yyyy hh:mm');
 evidence.getRange(`G5:H${end}`).setNumberFormat('#,##0');
 evidence.getRange('A4:L4').format = { fill: '#D9D9D9', font: { bold: true }, wrapText: true, rowHeight: 34 };
+evidence.getRange(`M4:S${end}`).format = { columnWidth: 32, wrapText: true, font: { name: 'Arial', size: 10 } };
+evidence.getRange('M4:S4').format.fill = '#D9D9D9';
+evidence.getRange(`M5:M${end}`).setNumberFormat('0.0%');
+evidence.getRange(`R5:R${end}`).setNumberFormat('dd mmm yyyy hh:mm');
 evidence.freezePanes.freezeRows(4);
 
 // Author data/formulas with Artifact Tool. Native template styling/charts are preserved

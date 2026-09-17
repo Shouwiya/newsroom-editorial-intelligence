@@ -10,6 +10,8 @@ export interface ProgramEvidence {
   duration_seconds: number | null; views: number | null; observed_at: string | null;
   classification: string; included: boolean; reason: string; method: string; episode_date: string;
   history?: { observed_at: string; views: number | null }[]; curve?: string;
+  confidence?: number;
+  prediction_details?: { decision_type: string; model_version: string; feature_version: string; feature_hash: string; predicted_at: string; probabilities: Record<string, number> } | null;
 }
 export interface ProgramReportColumn {
   channel: string; channel_id?: string; program: string; clips: ProgramEvidence[]; full: ProgramEvidence[];
@@ -20,6 +22,7 @@ export interface BetaProgramReportData {
   synthetic: boolean; report_date: string; timezone: string; observation_cutoff: string;
   available_dates?: string[];
   can_manage_slots?: boolean;
+  classification_source?: string;
   slots: { label: string; columns: ProgramReportColumn[]; custom?: boolean }[];
 }
 const number = (value: number | null) => value === null ? "—" : value.toLocaleString("en-US");
@@ -95,6 +98,7 @@ export function BetaProgramReport({ data: initial }: { data: BetaProgramReportDa
           onClick={() => { setAddingSlot(!addingSlot); setSlotError(""); }}>+ <span>Add time</span></button>}
       </div>
       <p>Chunks = separately uploaded clips. Select any value to inspect its evidence.</p>
+      {data.classification_source === "calibrated_ml" && <p role="status">ML-classified synthetic evidence · calibrated predictions, not generator labels. Unknowns and ambiguous program mappings stay outside totals. Title dates or publication-day fallback group uploads; they do not prove episode identity.</p>}
     </div>
     {addingSlot && <form onSubmit={addSlot} className={styles.slotForm} aria-label="New report time slot">
       <h3>Add a broadcast time</h3>
@@ -115,12 +119,18 @@ export function BetaProgramReport({ data: initial }: { data: BetaProgramReportDa
         <button onClick={() => setSelected(null)}>Close evidence</button></div>
       <strong>{selected.title}</strong>
       <dl><div><dt>Published · PKT</dt><dd>{timestamp(selected.published_at)}</dd></div>
-        <div><dt>Episode date from title</dt><dd>{selected.episode_date}</dd></div>
+        <div><dt>Report grouping date</dt><dd>{selected.episode_date}</dd></div>
         <div><dt>Duration</dt><dd>{selected.duration_seconds === null ? "Unavailable" :
           `${Math.floor(selected.duration_seconds / 60)}m ${selected.duration_seconds % 60}s`}</dd></div>
         <div><dt>Views at observation</dt><dd>{number(selected.views)}</dd></div>
         <div><dt>Observed · PKT</dt><dd>{selected.observed_at ? timestamp(selected.observed_at) : "Not observed"}</dd></div>
-        <div><dt>Rule decision</dt><dd>{selected.classification.replaceAll("_", " ")}</dd></div></dl>
+        <div><dt>{selected.prediction_details ? "ML prediction" : "Rule decision"}</dt><dd>{selected.classification.replaceAll("_", " ")}</dd></div></dl>
+      {selected.prediction_details && <section aria-label="Classifier evidence">
+        <p>{selected.prediction_details.decision_type === "abstained" ? "Abstained: insufficient confidence" : "Model prediction"} · maximum class probability {((selected.confidence ?? 0) * 100).toFixed(1)}%</p>
+        <p>{Object.entries(selected.prediction_details.probabilities).map(([label, probability]) => `${label.replaceAll("_", " ")}: ${(probability * 100).toFixed(1)}%`).join(" · ")}</p>
+        <p>Model {selected.prediction_details.model_version} · {selected.prediction_details.feature_version} · predicted {timestamp(selected.prediction_details.predicted_at)}</p>
+        <small>Feature snapshot: {selected.prediction_details.feature_hash}</small>
+      </section>}
       <p>{selected.included ? "Included" : "Excluded / review required"}: {selected.reason}</p>
       <small>Method: {selected.method.replaceAll("_", " ")}. No real YouTube video exists for this fixture.</small>
       {selected.history && <>
@@ -133,15 +143,15 @@ export function BetaProgramReport({ data: initial }: { data: BetaProgramReportDa
     </section>}
     <details className={styles.review}>
       <summary>Review queue · {pending.length} excluded uploads</summary>
-      <p>These records do not contribute to the matrix or totals. Rule-based suggestions are not model confidence.</p>
+      <p>These records do not contribute to the matrix or totals. Inspect each row for its classification and separate exclusion reason.</p>
       {pending.map(row => <button key={row.id} onClick={() => setSelected(row)}>
         <strong>{row.title}</strong><span>{row.reason}</span></button>)}
     </details>
     <details className={styles.review}>
       <summary>Methodology and public reference examples</summary>
-      <p>Program identity, episode date and upload type are separate decisions. Existing channel-scoped
+      {data.classification_source === "calibrated_ml" ? <p>Program identity, grouping date and upload type are separate decisions. A frozen metadata classifier supplies calibrated clip/full-program/unknown predictions. Low-confidence decisions abstain. Program/date ambiguity and duplicate full candidates are separate report exclusions. These synthetic results are not validated accuracy on real news videos.</p> : <p>Program identity, episode date and upload type are separate decisions. Existing channel-scoped
         program and upload rules run on stored synthetic records. Dates come from explicit title dates;
-        duration is only a consistency check. No trained episode classifier is enabled.</p>
+        duration is only a consistency check. No trained episode classifier is enabled.</p>}
       <p>“Full not observed” does not mean it was never uploaded. Clips can belong to a dated program
         without a stored parent video. Chunk numbering is publication order within each channel, not
         a shared scene or a matched segment across channels.</p>

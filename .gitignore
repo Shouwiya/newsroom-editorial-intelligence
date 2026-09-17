@@ -47,6 +47,12 @@ temp/
 *.db
 celerybeat-schedule*
 
+# ML benchmark outputs and hidden supervision must never ship with the app
+evaluation-private/
+artifacts/upload-classifier/
+outputs/
+artifacts/ui-review/
+
 # Editors / OS
 .idea/
 .vscode/
