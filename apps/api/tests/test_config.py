@@ -53,6 +53,7 @@ def test_freshness_multipliers_are_environment_configurable_and_ordered(
     ("field", "value"),
     [
         ("demo_mode", True),
+        ("auto_create_schema", True),
         ("cookie_secure", False),
         ("secret_key", "CHANGE_ME_generate_at_least_32_random_bytes"),
         ("database_url", "postgresql://gnn:CHANGE_ME@postgres/gnn"),

@@ -329,7 +329,19 @@ class ProgramScheduleInput(StrictModel):
         return self
 
 
-class ProgramCreate(StrictModel):
+class ProgramDurationInput(StrictModel):
+    typical_duration_min_minutes: int | None = Field(default=None, ge=1, le=1440, strict=True)
+    typical_duration_max_minutes: int | None = Field(default=None, ge=1, le=1440, strict=True)
+
+    @model_validator(mode="after")
+    def validate_duration_range(self) -> ProgramDurationInput:
+        lower, upper = self.typical_duration_min_minutes, self.typical_duration_max_minutes
+        if lower is not None and upper is not None and lower > upper:
+            raise ValueError("Typical duration minimum cannot exceed maximum")
+        return self
+
+
+class ProgramCreate(ProgramDurationInput):
     channel_id: str = Field(min_length=1, max_length=36)
     canonical_name: str = Field(min_length=1, max_length=240)
     aliases: list[ProgramAliasInput] = Field(default_factory=list, max_length=100)
@@ -341,7 +353,7 @@ class ProgramCreate(StrictModel):
     notes: str | None = Field(default=None, max_length=10_000)
 
 
-class ProgramUpdate(StrictModel):
+class ProgramUpdate(ProgramDurationInput):
     canonical_name: str | None = Field(default=None, min_length=1, max_length=240)
     aliases: list[ProgramAliasInput] | None = Field(default=None, max_length=100)
     hosts: list[ProgramHostInput] | None = Field(default=None, max_length=50)
@@ -383,6 +395,8 @@ class ProgramPublic(ORMModel):
     canonical_name: str
     official_youtube_playlist_id: str | None
     official_youtube_playlist_url: str | None
+    typical_duration_min_minutes: int | None
+    typical_duration_max_minutes: int | None
     is_active: bool
     notes: str | None
     created_by_id: str | None
@@ -422,7 +436,7 @@ class ProgramCandidatePublic(StrictModel):
     sample_videos: list[ProgramCandidateSample]
 
 
-class ProgramCandidateApproval(StrictModel):
+class ProgramCandidateApproval(ProgramDurationInput):
     canonical_name: str | None = Field(default=None, min_length=1, max_length=240)
     aliases: list[ProgramAliasInput] = Field(default_factory=list, max_length=100)
     hosts: list[ProgramHostInput] = Field(default_factory=list, max_length=50)

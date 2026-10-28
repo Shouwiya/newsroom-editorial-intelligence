@@ -16,13 +16,15 @@ _SENSITIVE_KEY_PARTS = frozenset(
     {"authorization", "cookie", "password", "secret", "token", "api_key", "oauth_code"}
 )
 _SENSITIVE_TEXT = re.compile(
-    r"(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|password|client[_-]?secret)"
+    r"(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|password|client[_-]?secret|"
+    r"(?<=[?&])(?:key|code|token))"
     r"([=:]\s*|%3[dD])([^&\s,}\]]+)"
 )
+_URL_CREDENTIALS = re.compile(r"(\b[a-z][a-z0-9+.-]*://)[^/\s@]+@", re.IGNORECASE)
 
 
 def _redact_text(value: str) -> str:
-    return _SENSITIVE_TEXT.sub(r"\1\2[REDACTED]", value)
+    return _URL_CREDENTIALS.sub(r"\1[REDACTED]@", _SENSITIVE_TEXT.sub(r"\1\2[REDACTED]", value))
 
 
 def _safe_log_value(key: str, value: Any) -> Any:

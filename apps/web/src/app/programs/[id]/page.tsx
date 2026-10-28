@@ -102,6 +102,10 @@ export default async function EditProgramPage({
               items={[
                 { label: "Program", value: program.canonical_name },
                 { label: "Channel", value: program.channel_name },
+                { label: "Typical full-episode duration", value:
+                  program.typical_duration_min_minutes != null || program.typical_duration_max_minutes != null
+                    ? `${program.typical_duration_min_minutes ?? "Unspecified"} to ${program.typical_duration_max_minutes ?? "unspecified"} minutes`
+                    : "Not configured" },
                 {
                   label: "State",
                   value: <StateTag state={program.is_active ? "active" : "inactive"} />

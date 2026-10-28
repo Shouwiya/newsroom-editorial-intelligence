@@ -265,6 +265,8 @@ def approve_program_candidate_endpoint(
             schedules=schedules,
             official_youtube_playlist_id=payload.official_youtube_playlist_id,
             official_youtube_playlist_url=payload.official_youtube_playlist_url,
+            typical_duration_min_minutes=payload.typical_duration_min_minutes,
+            typical_duration_max_minutes=payload.typical_duration_max_minutes,
             is_active=payload.is_active,
             notes=payload.notes,
         ),

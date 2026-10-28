@@ -98,6 +98,9 @@ export function BetaProgramReport({ data: initial }: { data: BetaProgramReportDa
           onClick={() => { setAddingSlot(!addingSlot); setSlotError(""); }}>+ <span>Add time</span></button>}
       </div>
       <p>Chunks = separately uploaded clips. Select any value to inspect its evidence.</p>
+      {data.can_manage_slots && <p><Link href="/programs#new-program">+ Add program / identification setup</Link>
+        {" · "}Save channel, aliases, schedule, typical duration and playlist in the Program Registry.
+        Add time above changes report grouping only.</p>}
       {data.classification_source === "calibrated_ml" && <p role="status">ML-classified synthetic evidence · calibrated predictions, not generator labels. Unknowns and ambiguous program mappings stay outside totals. Title dates or publication-day fallback group uploads; they do not prove episode identity.</p>}
     </div>
     {addingSlot && <form onSubmit={addSlot} className={styles.slotForm} aria-label="New report time slot">

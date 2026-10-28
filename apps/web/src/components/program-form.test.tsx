@@ -41,7 +41,7 @@ const program: Program = {
 };
 
 describe("ProgramForm", () => {
-  it("keeps advanced multilingual evidence collapsed until requested", () => {
+  it("shows existing identification evidence without hiding it behind advanced settings", () => {
     const { container } = render(
       <ProgramForm
         action={mutationAction}
@@ -54,13 +54,9 @@ describe("ProgramForm", () => {
     expect(screen.getByRole("textbox", { name: "Program name" })).toHaveValue(
       "Report Card"
     );
-    expect(screen.getByLabelText("Broadcast slot (optional)")).toHaveValue("19:00");
-    const advanced = container.querySelector("details");
-    expect(advanced).not.toHaveAttribute("open");
-
-    fireEvent.click(screen.getByText("Advanced details"));
-    expect(advanced).toHaveAttribute("open");
-    expect(screen.getByRole("textbox", { name: /^Approved aliases/ })).toHaveValue(
+    expect(screen.getByLabelText("Broadcast slot")).toHaveValue("19:00");
+    expect(screen.getByRole("region", { name: "Identification setup" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: /^Alternative program names/ })).toHaveValue(
       "[ur] رپورٹ کارڈ"
     );
     expect(container.querySelector('input[name="program_id"]')).toHaveValue(
@@ -83,7 +79,12 @@ describe("ProgramForm", () => {
     );
     expect(screen.getByRole("combobox", { name: "Channel" })).toBeRequired();
     expect(screen.getByRole("textbox", { name: "Program name" })).toBeRequired();
-    expect(screen.getByLabelText("Broadcast slot (optional)")).not.toBeRequired();
+    expect(screen.getByLabelText("Minimum minutes")).not.toBeRequired();
+    expect(screen.getByLabelText("Minimum minutes")).toHaveAttribute("min", "1");
+    expect(screen.getByLabelText("Maximum minutes")).toHaveAttribute("max", "1440");
+    fireEvent.click(screen.getByRole("button", { name: "Add schedule period" }));
+    expect(screen.getByLabelText("Broadcast slot")).toBeRequired();
+    expect(screen.getByRole("checkbox", { name: "MON" })).not.toBeChecked();
     expect(screen.getByRole("button", { name: "Create program" })).toBeVisible();
   });
 
@@ -112,9 +113,20 @@ describe("ProgramForm", () => {
     expect(screen.getByRole("textbox", { name: "Program name" })).toHaveValue(
       "Capital Talk"
     );
-    expect(screen.getByLabelText("Broadcast slot (optional)")).toHaveValue("20:00");
+    fireEvent.click(screen.getByRole("button", { name: "Add schedule period" }));
+    expect(screen.getByLabelText("Broadcast slot")).toHaveValue("20:00");
     expect(container.querySelector('input[name="candidate_id"]')).toHaveValue(
       "candidate-1"
     );
+  });
+
+  it("prefills duration bounds and preserves an existing timezone outside the common options", () => {
+    render(<ProgramForm action={mutationAction} channels={[]} program={{ ...program,
+      typical_duration_min_minutes: 25, typical_duration_max_minutes: 55,
+      schedules: [{ ...program.schedules[0]!, timezone: "Asia/Tokyo" }]
+    }} />);
+    expect(screen.getByLabelText("Minimum minutes")).toHaveValue(25);
+    expect(screen.getByLabelText("Maximum minutes")).toHaveValue(55);
+    expect(screen.getByLabelText("Timezone")).toHaveValue("Asia/Tokyo");
   });
 });

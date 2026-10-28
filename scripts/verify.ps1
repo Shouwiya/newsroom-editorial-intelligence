@@ -1,6 +1,7 @@
 param(
     [switch]$SkipE2E,
-    [switch]$SkipComposeValidation
+    [switch]$SkipComposeValidation,
+    [string]$ApiPython = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -17,23 +18,29 @@ function Invoke-Checked {
     }
 }
 
-$ApiPython = if (Test-Path ".venv\Scripts\python.exe") {
-    (Resolve-Path ".venv\Scripts\python.exe").Path
-} else {
-    "python"
+if ([string]::IsNullOrWhiteSpace($ApiPython)) {
+    $ApiPython = if (Test-Path ".venv\Scripts\python.exe") {
+        (Resolve-Path ".venv\Scripts\python.exe").Path
+    } else {
+        "python"
+    }
 }
 
-Write-Host "Dependencies: npm production audit"
-Invoke-Checked { npm.cmd audit --package-lock-only --omit=dev --audit-level=high }
+Write-Host "Dependencies: npm audit (including development tooling)"
+Invoke-Checked { npm.cmd audit --package-lock-only --audit-level=high }
+Write-Host "Dependencies: standalone Docker web lockfile audit"
+Invoke-Checked { npm.cmd --prefix apps/web audit --package-lock-only --workspaces=false --audit-level=high }
 Write-Host "Dependencies: Python environment consistency"
 Invoke-Checked { & $ApiPython -m pip check }
+Write-Host "Dependencies: Python vulnerability audit (install apps/api[security])"
+Invoke-Checked { & $ApiPython -m pip_audit --progress-spinner off }
 
 Write-Host "Web: lint"
 Invoke-Checked { npm.cmd run lint }
 Write-Host "Web: typecheck"
 Invoke-Checked { npm.cmd run typecheck }
 Write-Host "Web: unit tests"
-Invoke-Checked { npm.cmd run test }
+Invoke-Checked { npm.cmd run test --workspace @gnn/web -- --maxWorkers=2 }
 Write-Host "Web: production build"
 Invoke-Checked { npm.cmd run build }
 

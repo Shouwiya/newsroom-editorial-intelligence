@@ -275,7 +275,10 @@ def stored_program_report(
 
     def report_day(video: Video) -> date | None:
         # Missing title dates use a clearly labelled publication-day grouping in ML beta.
-        return episode_date_from_title(video.title)[0] or (
+        title_date = episode_date_from_title(video.title)[0]
+        if title_date is not None and ml_only:
+            title_date += timedelta(days=video.source_audit.get("demo_date_shift_days", 0))
+        return title_date or (
             ensure_utc(video.published_at).astimezone(PKT).date() if ml_only else None
         )
 

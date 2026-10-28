@@ -196,15 +196,17 @@ def get_program_for_org(db: Session, organization_id: str, program_id: str) -> P
 
 
 def _replace_aliases(program: Program, aliases: list[tuple[str, str | None]]) -> None:
-    program.aliases.clear()
-    program.aliases.extend(
-        ProgramAlias(
-            alias=alias,
-            normalized_alias=normalize_registry_text(alias),
-            language=language,
-        )
-        for alias, language in aliases
-    )
+    # Retain matching rows: insert-before-delete flush ordering otherwise violates
+    # the (program_id, normalized_alias) unique key on an ordinary form save.
+    existing = {item.normalized_alias: item for item in program.aliases}
+    updated = []
+    for alias, language in aliases:
+        normalized = normalize_registry_text(alias)
+        item = existing.get(normalized) or ProgramAlias(normalized_alias=normalized)
+        item.alias = alias
+        item.language = language
+        updated.append(item)
+    program.aliases = updated
 
 
 def _replace_hosts(program: Program, hosts: Sequence[ProgramHostInput | ProgramHost]) -> None:
@@ -212,11 +214,13 @@ def _replace_hosts(program: Program, hosts: Sequence[ProgramHostInput | ProgramH
     for item in hosts:
         name = _clean_text(item.name, field="Host name")
         deduplicated.setdefault(normalize_registry_text(name), name)
-    program.hosts.clear()
-    program.hosts.extend(
-        ProgramHost(name=name, normalized_name=normalized)
-        for normalized, name in deduplicated.items()
-    )
+    existing = {item.normalized_name: item for item in program.hosts}
+    updated = []
+    for normalized, name in deduplicated.items():
+        item = existing.get(normalized) or ProgramHost(normalized_name=normalized)
+        item.name = name
+        updated.append(item)
+    program.hosts = updated
 
 
 def _replace_schedules(program: Program, schedules: list[ProgramScheduleInput]) -> None:
@@ -261,6 +265,8 @@ def create_program(db: Session, *, actor: User, payload: ProgramCreate) -> Progr
         normalized_name=normalize_registry_text(canonical_name),
         official_youtube_playlist_id=playlist_id,
         official_youtube_playlist_url=playlist_url,
+        typical_duration_min_minutes=payload.typical_duration_min_minutes,
+        typical_duration_max_minutes=payload.typical_duration_max_minutes,
         is_active=payload.is_active,
         notes=payload.notes,
         created_by_id=actor.id,
@@ -278,6 +284,15 @@ def update_program(
     db: Session, *, actor: User, program: Program, payload: ProgramUpdate
 ) -> list[str]:
     changes = payload.model_dump(exclude_unset=True)
+    # PATCH validation must include the retained endpoint of a partial range edit.
+    lower = changes.get("typical_duration_min_minutes", program.typical_duration_min_minutes)
+    upper = changes.get("typical_duration_max_minutes", program.typical_duration_max_minutes)
+    if lower is not None and upper is not None and lower > upper:
+        raise AppError(
+            "invalid_program_duration",
+            "Typical duration minimum cannot exceed maximum.",
+            status_code=422,
+        )
     canonical_name = (
         _clean_text(payload.canonical_name, field="Canonical program name")
         if payload.canonical_name is not None
@@ -318,6 +333,10 @@ def update_program(
         program.is_active = bool(payload.is_active)
     if "notes" in changes:
         program.notes = payload.notes
+    if "typical_duration_min_minutes" in changes:
+        program.typical_duration_min_minutes = payload.typical_duration_min_minutes
+    if "typical_duration_max_minutes" in changes:
+        program.typical_duration_max_minutes = payload.typical_duration_max_minutes
     program.updated_by_id = actor.id
     db.flush()
     return sorted(changes)
@@ -332,6 +351,8 @@ def present_program(program: Program) -> dict[str, object]:
         "canonical_name": program.canonical_name,
         "official_youtube_playlist_id": program.official_youtube_playlist_id,
         "official_youtube_playlist_url": program.official_youtube_playlist_url,
+        "typical_duration_min_minutes": program.typical_duration_min_minutes,
+        "typical_duration_max_minutes": program.typical_duration_max_minutes,
         "is_active": program.is_active,
         "notes": program.notes,
         "created_by_id": program.created_by_id,

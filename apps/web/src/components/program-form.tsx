@@ -38,7 +38,7 @@ function newSchedule(editorKey: string): EditableSchedule {
   return {
     editorKey,
     broadcast_time: "19:00",
-    broadcast_days: ["monday", "tuesday", "wednesday", "thursday"],
+    broadcast_days: [],
     effective_start: null,
     effective_end: null,
     expected_upload_start: null,
@@ -94,9 +94,6 @@ export function ProgramForm({
   );
   const editing = Boolean(program);
   const candidateSetup = Boolean(candidate && !program);
-  const simpleBroadcastTime = timeValue(
-    program?.schedules.at(-1)?.broadcast_time ?? candidate?.likely_slot
-  );
 
   return (
     <form className="program-form" action={formAction}>
@@ -105,7 +102,7 @@ export function ProgramForm({
         <input type="hidden" name="candidate_id" value={candidate?.id} />
       ) : null}
       <fieldset>
-        <legend>{editing ? "Program" : "Simple setup"}</legend>
+        <legend>{editing ? "Program" : "Add program"}</legend>
         <div className="field-grid">
           <label>
             <span>Channel</span>
@@ -139,34 +136,34 @@ export function ProgramForm({
               required
             />
           </label>
-          <label>
-            <span>Broadcast slot (optional)</span>
-            <input
-              name="simple_broadcast_time"
-              type="time"
-              defaultValue={simpleBroadcastTime}
-            />
-            <input
-              type="hidden"
-              name="original_simple_broadcast_time"
-              value={simpleBroadcastTime}
-            />
-          </label>
         </div>
         <p className="form-help">
           Channel and program name are the only required fields. The program name
-          automatically becomes an approved exact alias.
+          automatically becomes an approved exact alias. Configure the evidence below
+          once; a program name alone does not identify a full episode.
         </p>
       </fieldset>
 
-      <details className="program-advanced-details">
-        <summary>Advanced details</summary>
+      <section className="program-advanced-details" aria-label="Identification setup">
         <div className="program-advanced-details__body">
+          <fieldset>
+            <legend>Typical full-episode duration (optional)</legend>
+            <div className="field-grid">
+              <label><span>Minimum minutes</span><input name="typical_duration_min_minutes"
+                type="number" min={1} max={1440} step={1}
+                defaultValue={program?.typical_duration_min_minutes ?? ""} /></label>
+              <label><span>Maximum minutes</span><input name="typical_duration_max_minutes"
+                type="number" min={1} max={1440} step={1}
+                defaultValue={program?.typical_duration_max_minutes ?? ""} /></label>
+            </div>
+            <p className="form-help">Leave unknown limits blank. These are saved setup hints,
+              not clip/full-program rules; this step does not change classifier predictions.</p>
+          </fieldset>
           <fieldset>
             <legend>Identity and state</legend>
             <div className="field-grid">
               <label>
-                <span>Approved aliases</span>
+                <span>Alternative program names / spellings</span>
                 <textarea
                   name="aliases"
                   rows={5}
@@ -226,10 +223,11 @@ export function ProgramForm({
           </fieldset>
 
           <fieldset>
-            <legend>Effective-dated schedules</legend>
+            <legend>Broadcast schedule</legend>
             <p className="form-help">
-              Use detailed periods only when broadcast days, upload windows, or
-              schedule history are known. Overlapping periods are rejected.
+              Choose the actual broadcast days, local time and timezone. Optional date
+              ranges preserve schedule changes. Upload windows may cross midnight.
+              Do not guess missing details. Overlapping periods are rejected.
             </p>
             {schedules.length ? (
               <div className="program-schedule-list">
@@ -255,7 +253,10 @@ export function ProgramForm({
               onClick={() => {
                 const key = `new-${nextScheduleKey.current}`;
                 nextScheduleKey.current += 1;
-                setSchedules((current) => [...current, newSchedule(key)]);
+                setSchedules((current) => [...current, {
+                  ...newSchedule(key),
+                  broadcast_time: timeValue(candidate?.likely_slot) || "19:00"
+                }]);
               }}
             >
               <CalendarPlus aria-hidden="true" />
@@ -271,7 +272,7 @@ export function ProgramForm({
             </label>
           </fieldset>
         </div>
-      </details>
+      </section>
 
       <div className="form-footer">
         <SubmitProgramButton editing={editing} />
@@ -330,6 +331,11 @@ function ScheduleEditor({
           >
             <option value="Asia/Karachi">Asia/Karachi (PKT)</option>
             <option value="UTC">UTC</option>
+            <option value="Asia/Dubai">Asia/Dubai</option>
+            <option value="Europe/London">Europe/London</option>
+            <option value="America/New_York">America/New_York</option>
+            {!["Asia/Karachi", "UTC", "Asia/Dubai", "Europe/London", "America/New_York"].includes(schedule.timezone) &&
+              <option value={schedule.timezone}>{schedule.timezone}</option>}
           </select>
         </label>
         <label>

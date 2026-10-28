@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from sqlalchemy import func, select
 
 from app.enums import ChannelKind, PriorityTier, Provenance, Role
@@ -9,6 +10,7 @@ from app.models import (
     AppSetting,
     AuditLog,
     Channel,
+    Organization,
     Program,
     ProgramAlias,
     ProgramMatchRule,
@@ -78,7 +80,83 @@ def _program_payload(channel_id: str) -> dict[str, object]:
             "https://www.youtube.com/playlist?list=PLprogramregistry01"
         ),
         "notes": "Editable newsroom registry entry.",
+        "typical_duration_min_minutes": 25,
+        "typical_duration_max_minutes": 55,
     }
+
+
+@pytest.mark.parametrize("minimum", [0, -1, 1441, 1.5, "30", True, 60])
+def test_invalid_duration_does_not_create_program(harness: AppHarness, minimum: object) -> None:
+    seeded = _seed_registry_users(harness)
+    csrf = login(harness.client, "program-admin@example.test")
+    payload = {**_program_payload(seeded["channel_id"]), "typical_duration_min_minutes": minimum}
+    response = harness.client.post("/api/programs", json=payload, headers={"X-CSRF-Token": csrf})
+    assert response.status_code == 422
+    with harness.session() as db:
+        assert db.scalar(select(func.count(Program.id))) == 0
+
+
+def test_duration_patch_retains_bounds_and_failed_update_is_atomic(harness: AppHarness) -> None:
+    seeded = _seed_registry_users(harness)
+    csrf = login(harness.client, "program-admin@example.test")
+    headers = {"X-CSRF-Token": csrf}
+    program = harness.client.post(
+        "/api/programs", json=_program_payload(seeded["channel_id"]), headers=headers
+    ).json()
+    url = f"/api/programs/{program['id']}"
+    invalid = harness.client.patch(
+        url,
+        json={"canonical_name": "Must not persist", "typical_duration_min_minutes": 56},
+        headers=headers,
+    )
+    assert invalid.status_code == 422
+    saved = harness.client.get(url).json()
+    assert saved["canonical_name"] == program["canonical_name"]
+    assert saved["typical_duration_min_minutes"] == 25
+    assert saved["typical_duration_max_minutes"] == 55
+    updated = harness.client.patch(url, json={"typical_duration_max_minutes": 60}, headers=headers)
+    assert updated.status_code == 200
+    assert updated.json()["typical_duration_min_minutes"] == 25
+    assert harness.client.get(url).json()["typical_duration_max_minutes"] == 60
+    cleared = harness.client.patch(
+        url,
+        json={"typical_duration_min_minutes": None, "typical_duration_max_minutes": None},
+        headers=headers,
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["typical_duration_min_minutes"] is None
+    assert cleared.json()["typical_duration_max_minutes"] is None
+    with harness.session() as db:
+        audit = db.scalars(
+            select(AuditLog).where(
+                AuditLog.object_id == program["id"], AuditLog.action == "program.update"
+            )
+        ).all()
+        assert audit
+
+
+def test_full_form_resubmission_preserves_alias_and_host_identity(harness: AppHarness) -> None:
+    seeded = _seed_registry_users(harness)
+    csrf = login(harness.client, "program-admin@example.test")
+    headers = {"X-CSRF-Token": csrf}
+    payload = _program_payload(seeded["channel_id"])
+    created = harness.client.post("/api/programs", json=payload, headers=headers).json()
+    url = f"/api/programs/{created['id']}"
+    payload.pop("channel_id")
+    for _ in range(2):
+        saved = harness.client.patch(url, json=payload, headers=headers)
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["aliases"] == created["aliases"]
+        assert saved.json()["hosts"] == created["hosts"]
+    payload["aliases"] = [{"alias": "An alternate title", "language": "en"}]
+    payload["hosts"] = [{"name": "Another Host"}]
+    changed = harness.client.patch(url, json=payload, headers=headers)
+    assert changed.status_code == 200, changed.text
+    assert {row["alias"] for row in changed.json()["aliases"]} == {
+        created["canonical_name"],
+        "An alternate title",
+    }
+    assert [row["name"] for row in changed.json()["hosts"]] == ["Another Host"]
 
 
 def test_program_crud_filters_audit_and_schedule_history(harness: AppHarness) -> None:
@@ -96,6 +174,8 @@ def test_program_crud_filters_audit_and_schedule_history(harness: AppHarness) ->
     assert program["official_youtube_playlist_id"] == "PLprogramregistry01"
     assert {item["language"] for item in program["aliases"]} == {None, "en", "ur"}
     assert program["schedules"][0]["broadcast_time"] == "20:00:00"
+    assert program["typical_duration_min_minutes"] == 25
+    assert program["typical_duration_max_minutes"] == 55
 
     by_slot = harness.client.get("/api/programs?slot=20%3A00&active=true")
     assert by_slot.status_code == 200
@@ -404,3 +484,53 @@ def test_program_mutations_require_administrator_and_csrf(harness: AppHarness) -
         json=_program_payload(seeded["channel_id"]),
     )
     assert missing_csrf.status_code == 403
+
+
+def test_duration_settings_are_tenant_scoped_and_write_protected(harness: AppHarness) -> None:
+    seeded = _seed_registry_users(harness)
+    csrf = login(harness.client, "program-admin@example.test")
+    created = harness.client.post(
+        "/api/programs", json=_program_payload(seeded["channel_id"]), headers={"X-CSRF-Token": csrf}
+    )
+    assert created.status_code == 201
+    url = f"/api/programs/{created.json()['id']}"
+    assert harness.client.patch(url, json={"typical_duration_max_minutes": 60}).status_code == 403
+    assert (
+        harness.client.patch(
+            url, json={"typical_duration_max_minutes": 60}, headers={"X-CSRF-Token": "invalid"}
+        ).status_code
+        == 403
+    )
+    with harness.session() as db:
+        other = create_organization(db, slug="other-registry")
+        create_user(db, other, email="other-admin@example.test", role=Role.ADMINISTRATOR)
+        for role in (Role.ANALYST, Role.EDITOR, Role.EXECUTIVE):
+            org = db.get(Organization, seeded["organization_id"])
+            assert org is not None
+            create_user(db, org, email=f"registry-{role.value}@example.test", role=role)
+        db.commit()
+    other_csrf = login(harness.client, "other-admin@example.test")
+    assert harness.client.get(url).status_code == 404
+    assert harness.client.get("/api/programs").json()["items"] == []
+    assert (
+        harness.client.patch(
+            url, json={"typical_duration_max_minutes": 60}, headers={"X-CSRF-Token": other_csrf}
+        ).status_code
+        == 404
+    )
+    for email in [
+        "program-viewer@example.test",
+        *[
+            f"registry-{role.value}@example.test"
+            for role in (Role.ANALYST, Role.EDITOR, Role.EXECUTIVE)
+        ],
+    ]:
+        role_csrf = login(harness.client, email)
+        assert (
+            harness.client.patch(
+                url, json={"typical_duration_max_minutes": 60}, headers={"X-CSRF-Token": role_csrf}
+            ).status_code
+            == 403
+        )
+    login(harness.client, "program-admin@example.test")
+    assert harness.client.get(url).json()["typical_duration_max_minutes"] == 55

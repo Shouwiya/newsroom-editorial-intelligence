@@ -17,6 +17,10 @@ test("light theme survives scope navigation and chart fills resized workspace", 
   const canvas = page.locator("#nei-newsroom-canvas");
   const surface = canvas.locator(".nei-app");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  // Capture the settled theme, not an intermediate colour from the login transition.
+  await surface.evaluate(async (element) => {
+    await Promise.all(element.getAnimations().map((animation) => animation.finished.catch(() => {})));
+  });
   const lightBackground = await surface.evaluate((element) => getComputedStyle(element).backgroundColor);
   expect(lightBackground).not.toBe("rgba(0, 0, 0, 0)");
   // A remounted shell may still carry its server default before its effect runs.

@@ -34,6 +34,9 @@ incident process.
   administrative writes have configurable per-process rate limits. These are
   conservative abuse controls, not shared distributed enforcement or DDoS
   protection; Cloudflare rate limiting remains required at the public edge.
+- Public invitation inspection/acceptance share a per-client limit of 30 requests
+  per minute (`INVITATION_RATE_LIMIT_PER_MINUTE`). Invitation creation/revocation
+  use the administrative-write limit. These limits do not replace the edge limiter.
 - The API re-checks active user, role, organization, and object ownership on
   every request.
 - Administrator, executive, editor, analyst, and viewer permissions have unit
@@ -137,12 +140,14 @@ docker compose build
 docker compose config
 ```
 
-The verification script runs the npm production audit and `pip check`; it does
-not itself run a Python vulnerability database scanner, secret scanner, or
-container scanner. A fresh one-off `pip-audit` in the 2026-07-30 handoff found
-no known dependency vulnerabilities (the local, unpublished project package
-was skipped as expected). Before production, add a reviewed, pinned Python
-scanner to repeat this in CI. Also run a secret scan, authenticated
+The verification script runs npm audits on both the workspace and standalone
+Docker lockfiles, including development dependencies, plus `pip check` and
+`pip-audit`. Install `apps/api[dev,security]` in a fresh Python environment first;
+`scripts/verify.ps1 -ApiPython <path-to-python>` selects that environment. CI also
+runs these dependency scans. The local unpublished project has no advisory
+database entry; its source requires the separate application review/tests.
+The verifier does not itself run a secret scanner or container scanner.
+Also run a secret scan, authenticated
 authorization tests, CSRF/OAuth-state tests, file-abuse tests, final-image
 inspection, and a staging backup restore. Security findings require triage;
 blindly applying dependency upgrades in production is not an acceptable
@@ -157,7 +162,7 @@ operational owner. Hosted-model calls and object storage additionally require
 adapters that are not present in this release. Missing optional credentials
 must produce a clear disabled/not-configured state.
 
-Production startup rejects demo mode, SQLite, an ambiguous or missing queue topology/report storage,
+Production startup rejects demo mode, automatic schema creation, SQLite, an ambiguous or missing queue topology/report storage,
 insecure cookies, placeholder/short secrets, wildcard or non-HTTPS CORS,
 partial OAuth configuration, non-HTTPS OAuth redirects, an incomplete SMTP
 host/sender or username/password pair, and configured SMTP without TLS. SMTP

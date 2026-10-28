@@ -698,6 +698,20 @@ export async function saveProgram(
     "original_simple_broadcast_time"
   );
   const schedules = programSchedules(formData);
+  const durationFields = ["typical_duration_min_minutes", "typical_duration_max_minutes"] as const;
+  const durations: Partial<Record<typeof durationFields[number], number | null>> = {};
+  for (const field of durationFields) {
+    if (!formData.has(field)) continue;
+    const raw = requiredString(formData, field);
+    if (raw !== null && (!/^\d+$/.test(raw) || Number(raw) < 1 || Number(raw) > 1440)) {
+      return { status: "error", message: "Typical durations must be whole minutes between 1 and 1440." };
+    }
+    durations[field] = raw === null ? null : Number(raw);
+  }
+  if (durations.typical_duration_min_minutes != null && durations.typical_duration_max_minutes != null &&
+    durations.typical_duration_min_minutes > durations.typical_duration_max_minutes) {
+    return { status: "error", message: "Typical duration minimum cannot exceed maximum." };
+  }
   if (!canonicalName || (!programId && !candidateId && !channelId)) {
     return { status: "error", message: "Channel and canonical program name are required." };
   }
@@ -735,6 +749,7 @@ export async function saveProgram(
   }
   const body = {
     ...(programId || candidateId ? {} : { channel_id: channelId }),
+    ...durations,
     canonical_name: canonicalName,
     aliases: programAliases(requiredString(formData, "aliases")),
     hosts: (requiredString(formData, "hosts") ?? "")
@@ -766,6 +781,7 @@ export async function saveProgram(
   if (!result.ok) return failureMessage(result);
   revalidatePath("/programs");
   if (programId) revalidatePath(`/programs/${encodeURIComponent(programId)}`);
+  revalidatePath("/reports");
   return {
     status: "success",
     message: programId

@@ -96,6 +96,7 @@ class Settings(BaseSettings):
         ),
     )
     login_rate_limit_attempts: int = Field(default=8, ge=2, le=100)
+    invitation_rate_limit_per_minute: int = Field(default=30, ge=1, le=300)
     login_rate_limit_ip_attempts: int = Field(default=32, ge=4, le=1_000)
     login_rate_limit_window_seconds: int = Field(default=300, ge=30, le=3_600)
     login_rate_limit_lockout_seconds: int = Field(default=900, ge=30, le=86_400)
@@ -532,6 +533,8 @@ class Settings(BaseSettings):
                 errors.append("REDIS_URL must configure Redis unless DATABASE_WORKER_MODE is true")
             if self.demo_mode:
                 errors.append("DEMO_MODE must be false")
+            if self.auto_create_schema:
+                errors.append("AUTO_CREATE_SCHEMA must be false; use reviewed migrations")
             if not self.cookie_secure:
                 errors.append("SESSION_COOKIE_SECURE must be true")
             if not self.report_storage_path:

@@ -87,7 +87,7 @@ export default async function ProgramsPage({
         title="Program Registry"
         description={
           canManageRegistry
-            ? "Add known shows with a channel and name. Schedule details remain available when needed."
+            ? "Configure each known show's channel, names, schedule, typical duration and playlist."
             : "Review the newsroom's manually maintained program identities and schedules."
         }
         actions={
@@ -127,8 +127,8 @@ export default async function ProgramsPage({
           and 10 PM groups only for channels that are already configured.
         </Notice>
         <Notice tone="neutral" title="Reference workbook unchanged">
-          Workbook import is unavailable in this runtime, so no spreadsheet columns
-          or rows have been inferred or imported.
+          Known groups are preset newsroom configuration, not an automatic workbook
+          importer. Confirm current schedules and alternative names before relying on them.
         </Notice>
         {derivedEnabled && candidateResult.ok ? (
           candidates.length ? (
@@ -312,7 +312,7 @@ export default async function ProgramsPage({
       </Section>
       {canManageRegistry ? <Section
         title="Add program"
-        description="Start with the simple fields. Open Advanced details only when more evidence is known."
+        description="Choose a channel and program name, then add the schedule and identification evidence you know. Unknown details can stay blank."
         className="program-create-section"
       >
         <div id="new-program" />

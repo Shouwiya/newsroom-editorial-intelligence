@@ -319,6 +319,8 @@ export interface Program {
   schedules: ProgramSchedule[];
   official_youtube_playlist_id?: string | null;
   official_youtube_playlist_url?: string | null;
+  typical_duration_min_minutes?: number | null;
+  typical_duration_max_minutes?: number | null;
   is_active: boolean;
   notes?: string | null;
   created_by_id?: string | null;

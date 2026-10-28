@@ -106,6 +106,34 @@ describe("report generation mutation", () => {
 });
 
 describe("Program Registry mutations", () => {
+  it("sends duration bounds, preserves optional blanks and refreshes Reports", async () => {
+    const form = new FormData();
+    form.set("channel_id", "channel-42");
+    form.set("canonical_name", "Evening Show");
+    form.set("typical_duration_min_minutes", "25");
+    form.set("typical_duration_max_minutes", "55");
+    expect((await saveProgram(idle, form)).status).toBe("success");
+    expect(apiMutationMock).toHaveBeenLastCalledWith("/programs", "POST", expect.objectContaining({
+      typical_duration_min_minutes: 25, typical_duration_max_minutes: 55
+    }));
+    expect(revalidatePathMock).toHaveBeenCalledWith("/reports");
+    form.set("typical_duration_min_minutes", "");
+    form.set("typical_duration_max_minutes", "");
+    await saveProgram(idle, form);
+    expect(apiMutationMock).toHaveBeenLastCalledWith("/programs", "POST", expect.objectContaining({
+      typical_duration_min_minutes: null, typical_duration_max_minutes: null
+    }));
+  });
+
+  it.each(["0", "-1", "1441", "1.5", "abc", "60"])("rejects invalid duration %s before a write", async value => {
+    const form = new FormData();
+    form.set("channel_id", "channel-42");
+    form.set("canonical_name", "Evening Show");
+    form.set("typical_duration_min_minutes", value);
+    form.set("typical_duration_max_minutes", "50");
+    expect((await saveProgram(idle, form)).status).toBe("error");
+    expect(apiMutationMock).not.toHaveBeenCalled();
+  });
   it("submits structured aliases, hosts, and effective-dated schedules", async () => {
     const form = new FormData();
     form.set("channel_id", "channel-42");

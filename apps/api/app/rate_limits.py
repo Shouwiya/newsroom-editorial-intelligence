@@ -52,6 +52,11 @@ def _policy_for(scope: Scope, settings: Settings) -> RateLimitPolicy | None:
     path = str(scope.get("path", ""))
     query = parse_qs(bytes(scope.get("query_string", b"")).decode("latin-1"))
 
+    if method == "POST" and path.rstrip("/") in {
+        "/api/invitation-access/inspect",
+        "/api/invitation-access/accept",
+    }:
+        return RateLimitPolicy("invitation-access", settings.invitation_rate_limit_per_minute, 60)
     if method == "GET" and path == "/api/videos" and query.get("q"):
         return RateLimitPolicy("video-search", settings.search_rate_limit_per_minute, 60)
     if path.startswith("/api/reports") and (
@@ -72,6 +77,7 @@ def _policy_for(scope: Scope, settings: Settings) -> RateLimitPolicy | None:
         (
             "/api/settings",
             "/api/users",
+            "/api/invitations",
             "/api/system",
             "/api/models",
             "/api/programs",

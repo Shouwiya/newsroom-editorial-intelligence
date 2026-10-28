@@ -291,6 +291,8 @@ class Program(TimestampMixin, Base):
     search_name_normalized: Mapped[str] = mapped_column(Text, nullable=False)
     official_youtube_playlist_id: Mapped[str | None] = mapped_column(String(128))
     official_youtube_playlist_url: Mapped[str | None] = mapped_column(String(2048))
+    typical_duration_min_minutes: Mapped[int | None] = mapped_column(Integer)
+    typical_duration_max_minutes: Mapped[int | None] = mapped_column(Integer)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, index=True)
     notes: Mapped[str | None] = mapped_column(Text)
     created_by_id: Mapped[str | None] = mapped_column(
