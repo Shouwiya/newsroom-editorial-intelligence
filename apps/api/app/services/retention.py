@@ -215,6 +215,35 @@ def _increment(counts: defaultdict[str, int], key: str, amount: int = 1) -> None
     counts[key] += amount
 
 
+RETENTION_ID_BATCH_SIZE = 500
+
+
+def _retention_rows(
+    session: Session,
+    model: Any,
+    id_column: Any,
+    identifiers: Iterable[str],
+    *criteria: Any,
+) -> list[Any]:
+    """Bound expanding IN parameters, preserving the caller's transaction and scope.
+
+    500 leaves room for filters even on SQLite's older 999-parameter builds.
+    Deduplicate before splitting so counts and mutations cannot double-process rows.
+    Never truncate: every batch participates in the same retention cycle.
+    """
+    ids = sorted(set(identifiers))
+    rows: list[Any] = []
+    for start in range(0, len(ids), RETENTION_ID_BATCH_SIZE):
+        rows.extend(
+            session.scalars(
+                select(model).where(
+                    id_column.in_(ids[start : start + RETENTION_ID_BATCH_SIZE]), *criteria
+                )
+            ).all()
+        )
+    return rows
+
+
 def _delete_rows(
     session: Session,
     rows: Iterable[Any],
@@ -461,11 +490,9 @@ def _redact_linked_derived_records(
 ) -> None:
     if not expired_video_ids:
         return
-    match_history = session.scalars(
-        select(VideoProgramMatchHistory).where(
-            VideoProgramMatchHistory.video_id.in_(expired_video_ids)
-        )
-    ).all()
+    match_history = _retention_rows(
+        session, VideoProgramMatchHistory, VideoProgramMatchHistory.video_id, expired_video_ids
+    )
     automatic_match_history = [
         row for row in match_history if row.method not in MANUAL_DECISION_METHODS
     ]
@@ -487,9 +514,9 @@ def _redact_linked_derived_records(
                 "redacted_at": now.isoformat(),
             }
 
-    matches = session.scalars(
-        select(VideoProgramMatch).where(VideoProgramMatch.video_id.in_(expired_video_ids))
-    ).all()
+    matches = _retention_rows(
+        session, VideoProgramMatch, VideoProgramMatch.video_id, expired_video_ids
+    )
     automatic_matches = [row for row in matches if row.method not in MANUAL_DECISION_METHODS]
     manual_matches = [
         row for row in matches if row.method in MANUAL_DECISION_METHODS and row.evidence
@@ -509,11 +536,12 @@ def _redact_linked_derived_records(
                 "redacted_at": now.isoformat(),
             }
 
-    classification_history = session.scalars(
-        select(VideoUploadClassificationHistory).where(
-            VideoUploadClassificationHistory.video_id.in_(expired_video_ids)
-        )
-    ).all()
+    classification_history = _retention_rows(
+        session,
+        VideoUploadClassificationHistory,
+        VideoUploadClassificationHistory.video_id,
+        expired_video_ids,
+    )
     automatic_classification_history = [
         row for row in classification_history if row.method not in MANUAL_DECISION_METHODS
     ]
@@ -541,11 +569,9 @@ def _redact_linked_derived_records(
                 "redacted_at": now.isoformat(),
             }
 
-    classifications = session.scalars(
-        select(VideoUploadClassification).where(
-            VideoUploadClassification.video_id.in_(expired_video_ids)
-        )
-    ).all()
+    classifications = _retention_rows(
+        session, VideoUploadClassification, VideoUploadClassification.video_id, expired_video_ids
+    )
     automatic_classifications = [
         row for row in classifications if row.method not in MANUAL_DECISION_METHODS
     ]
@@ -571,20 +597,17 @@ def _redact_linked_derived_records(
                 "redacted_at": now.isoformat(),
             }
 
-    automatic_review_items = session.scalars(
-        select(ReviewItem).where(
-            ReviewItem.organization_id == organization_id,
-            ReviewItem.video_id.in_(expired_video_ids),
-            ReviewItem.source.in_(AUTOMATIC_REVIEW_SOURCES),
-        )
-    ).all()
+    automatic_review_items = _retention_rows(
+        session,
+        ReviewItem,
+        ReviewItem.video_id,
+        expired_video_ids,
+        ReviewItem.organization_id == organization_id,
+        ReviewItem.source.in_(AUTOMATIC_REVIEW_SOURCES),
+    )
     review_ids = {row.id for row in automatic_review_items}
-    review_history = (
-        session.scalars(
-            select(ReviewItemHistory).where(ReviewItemHistory.review_item_id.in_(review_ids))
-        ).all()
-        if review_ids
-        else []
+    review_history = _retention_rows(
+        session, ReviewItemHistory, ReviewItemHistory.review_item_id, review_ids
     )
     _delete_rows(
         session,
@@ -615,11 +638,7 @@ def _redact_linked_derived_records(
         row.topic_id for row in all_topic_links if row.id not in automatic_link_ids
     }
     orphan_topic_ids = candidate_topic_ids - remaining_topic_ids
-    orphan_topics = (
-        session.scalars(select(Topic).where(Topic.id.in_(orphan_topic_ids))).all()
-        if orphan_topic_ids
-        else []
-    )
+    orphan_topics = _retention_rows(session, Topic, Topic.id, orphan_topic_ids)
     _delete_rows(
         session,
         automatic_topic_links,
@@ -635,30 +654,26 @@ def _redact_linked_derived_records(
         dry_run=dry_run,
     )
 
-    recommendations = session.scalars(
-        select(Recommendation).where(
-            Recommendation.organization_id == organization_id,
-            Recommendation.linked_video_id.in_(expired_video_ids),
-        )
-    ).all()
+    recommendations = _retention_rows(
+        session,
+        Recommendation,
+        Recommendation.linked_video_id,
+        expired_video_ids,
+        Recommendation.organization_id == organization_id,
+    )
     _increment(counts, "recommendations_redacted", len(recommendations))
     recommendation_ids = {row.id for row in recommendations}
-    outcomes = (
-        session.scalars(
-            select(RecommendationOutcome).where(
-                RecommendationOutcome.recommendation_id.in_(recommendation_ids)
-            )
-        ).all()
-        if recommendation_ids
-        else []
+    outcomes = _retention_rows(
+        session, RecommendationOutcome, RecommendationOutcome.recommendation_id, recommendation_ids
     )
     _increment(counts, "recommendation_outcomes_redacted", len(outcomes))
-    alerts = session.scalars(
-        select(Alert).where(
-            Alert.organization_id == organization_id,
-            Alert.video_id.in_(expired_video_ids),
-        )
-    ).all()
+    alerts = _retention_rows(
+        session,
+        Alert,
+        Alert.video_id,
+        expired_video_ids,
+        Alert.organization_id == organization_id,
+    )
     _increment(counts, "alerts_redacted", len(alerts))
     if not dry_run:
         tombstone = {"retention_action": "source_metadata_expired", "redacted_at": now.isoformat()}
@@ -710,11 +725,7 @@ def enforce_youtube_retention(
             session.scalars(select(Channel).where(Channel.organization_id == organization.id)).all()
         )
         channel_ids = {channel.id for channel in channels}
-        videos = (
-            list(session.scalars(select(Video).where(Video.channel_id.in_(channel_ids))).all())
-            if channel_ids
-            else []
-        )
+        videos = _retention_rows(session, Video, Video.channel_id, channel_ids)
         public_videos = [
             video for video in videos if classify_video_data(video) == YouTubeDataClass.PUBLIC_API
         ]
@@ -731,23 +742,14 @@ def enforce_youtube_retention(
         ]
         public_channel_ids = {channel.id for channel in public_channels}
 
-        video_snapshots = (
-            list(
-                session.scalars(
-                    select(VideoStatisticSnapshot).where(
-                        VideoStatisticSnapshot.video_id.in_(public_video_ids)
-                    )
-                ).all()
-            )
-            if public_video_ids
-            else []
+        stale_public_video_snapshots = _retention_rows(
+            session,
+            VideoStatisticSnapshot,
+            VideoStatisticSnapshot.video_id,
+            public_video_ids,
+            VideoStatisticSnapshot.observed_at < public_cutoff,
+            VideoStatisticSnapshot.source.in_({Provenance.YOUTUBE_PUBLIC, Provenance.MANUAL}),
         )
-        stale_public_video_snapshots = [
-            row
-            for row in video_snapshots
-            if ensure_utc(row.observed_at) < public_cutoff
-            and row.source in {Provenance.YOUTUBE_PUBLIC, Provenance.MANUAL}
-        ]
         _delete_rows(
             session,
             stale_public_video_snapshots,
@@ -756,23 +758,14 @@ def enforce_youtube_retention(
             dry_run=dry_run,
         )
 
-        channel_snapshots = (
-            list(
-                session.scalars(
-                    select(ChannelStatisticSnapshot).where(
-                        ChannelStatisticSnapshot.channel_id.in_(public_channel_ids)
-                    )
-                ).all()
-            )
-            if public_channel_ids
-            else []
+        stale_public_channel_snapshots = _retention_rows(
+            session,
+            ChannelStatisticSnapshot,
+            ChannelStatisticSnapshot.channel_id,
+            public_channel_ids,
+            ChannelStatisticSnapshot.observed_at < public_cutoff,
+            ChannelStatisticSnapshot.source.in_({Provenance.YOUTUBE_PUBLIC, Provenance.MANUAL}),
         )
-        stale_public_channel_snapshots = [
-            row
-            for row in channel_snapshots
-            if ensure_utc(row.observed_at) < public_cutoff
-            and row.source in {Provenance.YOUTUBE_PUBLIC, Provenance.MANUAL}
-        ]
         _delete_rows(
             session,
             stale_public_channel_snapshots,
@@ -781,27 +774,21 @@ def enforce_youtube_retention(
             dry_run=dry_run,
         )
 
-        all_video_snapshots = (
-            session.scalars(
-                select(VideoStatisticSnapshot).where(
-                    VideoStatisticSnapshot.video_id.in_({video.id for video in videos}),
-                    VideoStatisticSnapshot.source == Provenance.GNN_AUTHORIZED,
-                    VideoStatisticSnapshot.observed_at < authorized_cutoff,
-                )
-            ).all()
-            if videos
-            else []
+        all_video_snapshots = _retention_rows(
+            session,
+            VideoStatisticSnapshot,
+            VideoStatisticSnapshot.video_id,
+            (video.id for video in videos),
+            VideoStatisticSnapshot.source == Provenance.GNN_AUTHORIZED,
+            VideoStatisticSnapshot.observed_at < authorized_cutoff,
         )
-        all_channel_snapshots = (
-            session.scalars(
-                select(ChannelStatisticSnapshot).where(
-                    ChannelStatisticSnapshot.channel_id.in_(channel_ids),
-                    ChannelStatisticSnapshot.source == Provenance.GNN_AUTHORIZED,
-                    ChannelStatisticSnapshot.observed_at < authorized_cutoff,
-                )
-            ).all()
-            if channel_ids
-            else []
+        all_channel_snapshots = _retention_rows(
+            session,
+            ChannelStatisticSnapshot,
+            ChannelStatisticSnapshot.channel_id,
+            channel_ids,
+            ChannelStatisticSnapshot.source == Provenance.GNN_AUTHORIZED,
+            ChannelStatisticSnapshot.observed_at < authorized_cutoff,
         )
         owned_snapshots = session.scalars(
             select(OwnedAnalyticsSnapshot).where(
@@ -866,15 +853,12 @@ def enforce_youtube_retention(
             for channel in expired_channels:
                 _redact_public_channel(channel)
 
-        playlist_rows = (
-            session.scalars(
-                select(VideoPlaylistMembership).where(
-                    VideoPlaylistMembership.video_id.in_(public_video_ids),
-                    VideoPlaylistMembership.observed_at < metadata_cutoff,
-                )
-            ).all()
-            if public_video_ids
-            else []
+        playlist_rows = _retention_rows(
+            session,
+            VideoPlaylistMembership,
+            VideoPlaylistMembership.video_id,
+            public_video_ids,
+            VideoPlaylistMembership.observed_at < metadata_cutoff,
         )
         _delete_rows(
             session,
@@ -883,12 +867,8 @@ def enforce_youtube_retention(
             key="playlist_memberships_deleted",
             dry_run=dry_run,
         )
-        metrics = (
-            session.scalars(
-                select(DerivedVideoMetric).where(DerivedVideoMetric.video_id.in_(public_video_ids))
-            ).all()
-            if public_video_ids
-            else []
+        metrics = _retention_rows(
+            session, DerivedVideoMetric, DerivedVideoMetric.video_id, public_video_ids
         )
         expired_metrics = [
             metric
@@ -903,12 +883,8 @@ def enforce_youtube_retention(
             key="derived_metrics_deleted",
             dry_run=dry_run,
         )
-        thumbnails = (
-            session.scalars(
-                select(ThumbnailAnalysis).where(ThumbnailAnalysis.video_id.in_(public_video_ids))
-            ).all()
-            if public_video_ids
-            else []
+        thumbnails = _retention_rows(
+            session, ThumbnailAnalysis, ThumbnailAnalysis.video_id, public_video_ids
         )
         expired_thumbnails = [
             thumbnail
@@ -1028,21 +1004,23 @@ def purge_authorized_youtube_data(
     )
     if video_ids:
         authorized_rows.extend(
-            session.scalars(
-                select(VideoStatisticSnapshot).where(
-                    VideoStatisticSnapshot.video_id.in_(video_ids),
-                    VideoStatisticSnapshot.source == Provenance.GNN_AUTHORIZED,
-                )
-            ).all()
+            _retention_rows(
+                session,
+                VideoStatisticSnapshot,
+                VideoStatisticSnapshot.video_id,
+                video_ids,
+                VideoStatisticSnapshot.source == Provenance.GNN_AUTHORIZED,
+            )
         )
     if channel_ids:
         authorized_rows.extend(
-            session.scalars(
-                select(ChannelStatisticSnapshot).where(
-                    ChannelStatisticSnapshot.channel_id.in_(channel_ids),
-                    ChannelStatisticSnapshot.source == Provenance.GNN_AUTHORIZED,
-                )
-            ).all()
+            _retention_rows(
+                session,
+                ChannelStatisticSnapshot,
+                ChannelStatisticSnapshot.channel_id,
+                channel_ids,
+                ChannelStatisticSnapshot.source == Provenance.GNN_AUTHORIZED,
+            )
         )
     _delete_rows(
         session,

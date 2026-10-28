@@ -7,6 +7,7 @@ import {
   Gauge,
   LayoutDashboard,
   LockKeyhole,
+  LogOut,
   Menu,
   Moon,
   Search,
@@ -19,7 +20,7 @@ import {
   X
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { isDemoBuild } from "@/lib/api";
 import {
@@ -187,6 +188,7 @@ export function AppShell({
   derivedAnalyticsEnabled?: boolean;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [tenantOverride, setTenantOverride] = useState<({
     sourceTenantId?: string | number | null;
     sourceOrganizationName?: string | null;
@@ -216,6 +218,10 @@ export function AppShell({
   const [mobileNavigation, setMobileNavigation] = useState(false);
   const [theme, setTheme] = useState<"dark" | "light">(defaultAppearance);
   const [channelAvatar, setChannelAvatar] = useState<{ key: string; url: string } | null>(null);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+  const profileControlRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const navigationRef = useRef<HTMLElement>(null);
 
@@ -262,6 +268,54 @@ export function AppShell({
     applyThemePreference(document.documentElement, tenantDefault, tenantDefault === "dark");
     document.documentElement.dataset.themePreference = "organization";
   }, [tenantInput.defaultAppearance]);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (event.target instanceof Node && !profileControlRef.current?.contains(event.target)) {
+        setProfileMenuOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setProfileMenuOpen(false);
+      profileControlRef.current?.querySelector<HTMLButtonElement>(".nei-avatar")?.focus();
+    };
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsidePointer);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [profileMenuOpen]);
+
+  async function logOut() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    setLogoutError("");
+    const csrfCookie = document.cookie
+      .split(";")
+      .map((value) => value.trim())
+      .find((value) => value.startsWith("gnn_csrf_token="))
+      ?.slice("gnn_csrf_token=".length);
+    if (!csrfCookie) {
+      setLogoutError("We could not verify this sign-out request. Refresh the page and try again.");
+      setLoggingOut(false);
+      return;
+    }
+    try {
+      const response = await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "x-csrf-token": decodeURIComponent(csrfCookie) }
+      });
+      if (!response.ok) throw new Error("Sign-out request failed.");
+      router.replace("/login");
+    } catch {
+      setLogoutError("We could not sign you out. Check your connection and try again.");
+      setLoggingOut(false);
+    }
+  }
 
   useEffect(() => {
     const query = window.matchMedia?.("(max-width: 56.25rem)");
@@ -477,26 +531,49 @@ export function AppShell({
               <span>{theme === "dark" ? "Light mode" : "Dark mode"}</span>
             </button>
 
-            <Link
-              className="nei-avatar"
-              href="/settings"
-              aria-label={`Open ${accountName} account and organization settings`}
-              title={accountName}
-            >
-              {identityLogoUrl ? (
-                <img
-                  className="nei-avatar-image"
-                  src={identityLogoUrl}
-                  alt=""
-                  width={28}
-                  height={28}
-                  loading="eager"
-                  referrerPolicy="no-referrer"
-                />
-              ) : (
-                tenant.initials
-              )}
-            </Link>
+            <div className="nei-profile-control" ref={profileControlRef}>
+              <button
+                className="nei-avatar"
+                type="button"
+                aria-label={`Open ${accountName} account and organization settings`}
+                aria-haspopup="true"
+                aria-expanded={profileMenuOpen}
+                aria-controls="nei-profile-menu"
+                title={accountName}
+                onClick={() => {
+                  setLogoutError("");
+                  setProfileMenuOpen((open) => !open);
+                }}
+              >
+                {identityLogoUrl ? (
+                  <img
+                    className="nei-avatar-image"
+                    src={identityLogoUrl}
+                    alt=""
+                    width={28}
+                    height={28}
+                    loading="eager"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  tenant.initials
+                )}
+              </button>
+              {profileMenuOpen ? (
+                <div className="nei-profile-menu" id="nei-profile-menu" aria-label="Account menu">
+                  <span className="nei-profile-menu__account">{accountName}</span>
+                  <Link href="/settings" onClick={() => setProfileMenuOpen(false)}>
+                    <Settings aria-hidden="true" />
+                    <span>Settings</span>
+                  </Link>
+                  <button type="button" onClick={logOut} disabled={loggingOut}>
+                    <LogOut aria-hidden="true" />
+                    <span>{loggingOut ? "Signing out…" : "Log out"}</span>
+                  </button>
+                  {logoutError ? <p role="alert">{logoutError}</p> : null}
+                </div>
+              ) : null}
+            </div>
           </div>
         </header>
 

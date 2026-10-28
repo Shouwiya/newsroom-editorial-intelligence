@@ -236,8 +236,10 @@ test("competitive board uses a shared bloom, optional owned loop, and policy-saf
     .poll(() => page.locator(".cb-map-event-bloom-layer").evaluate((element) =>
       element.getAnimations().map((animation) => (animation as CSSAnimation).animationName)
     ))
-    .toContain("cb-motion-diagonal-bloom");
-  await page.locator(".cb-map-events-layer, .cb-map-event-bloom-layer").evaluateAll((elements) => {
+    .toContain("cb-motion-soft-bloom-reveal");
+  await expect(page.locator(".cb-map-event-bloom-layer")).toHaveAttribute("mask", /url\(#.+\)/);
+  await expect(page.locator(".cb-map-initial-mask-window")).toHaveCSS("animation-name", "cb-motion-initial-mask-sweep");
+  await page.locator(".cb-map-events-layer, .cb-map-event-bloom-layer, .cb-map-initial-mask-window").evaluateAll((elements) => {
     elements.forEach((element) => {
       const animation = element.getAnimations()[0];
       if (animation) {

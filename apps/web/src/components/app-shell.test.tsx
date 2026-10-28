@@ -3,9 +3,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "@/components/app-shell";
 import { TENANT_IDENTITY_UPDATED_EVENT } from "@/lib/tenant-branding";
 
-const { pathnameState } = vi.hoisted(() => ({ pathnameState: { value: "/" } }));
+const { pathnameState, routerState } = vi.hoisted(() => ({
+  pathnameState: { value: "/" },
+  routerState: { replace: vi.fn() }
+}));
 
-vi.mock("next/navigation", () => ({ usePathname: () => pathnameState.value }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => pathnameState.value,
+  useRouter: () => routerState
+}));
 
 const originalMatchMedia = window.matchMedia;
 
@@ -138,7 +144,13 @@ describe("AppShell Version C shell", () => {
     expect(screen.getByRole("link", { name: "Editorial Intelligence Newsroom decision system" })).toBeVisible();
     expect(screen.getByText("Example Newsroom")).toBeVisible();
     expect(screen.getByText("GNN")).toBeVisible();
-    expect(screen.getByRole("link", { name: "Open GNN account and organization settings" })).toBeVisible();
+    const accountButton = screen.getByRole("button", { name: "Open GNN account and organization settings" });
+    expect(accountButton).toBeVisible();
+    expect(accountButton).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(accountButton);
+    expect(accountButton).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
+    expect(screen.getByRole("button", { name: "Log out" })).toBeVisible();
   });
 
   it("uses the tenant appearance default and renders a safe custom mark and accent", async () => {
@@ -190,7 +202,7 @@ describe("AppShell Version C shell", () => {
 
     expect(screen.getByText("Updated Workspace")).toBeVisible();
     expect(
-      screen.getByRole("link", {
+      screen.getByRole("button", {
         name: "Open Updated Brand account and organization settings"
       })
     ).toBeVisible();
@@ -207,7 +219,7 @@ describe("AppShell Version C shell", () => {
     );
     expect(screen.getByText("Tenant B Workspace")).toBeVisible();
     expect(
-      screen.getByRole("link", {
+      screen.getByRole("button", {
         name: "Open Tenant B account and organization settings"
       })
     ).toBeVisible();

@@ -257,6 +257,7 @@ function ActivityMap({
   const ownedBloomFilterId = useId().replaceAll(":", "");
   const ownedBloomGradientId = useId().replaceAll(":", "");
   const ownedBloomMaskId = useId().replaceAll(":", "");
+  const initialBloomMaskId = useId().replaceAll(":", "");
   const inspected = useMemo(
     () => scoped.find((video) => String(video.id) === inspectedId) ?? scoped[0] ?? null,
     [inspectedId, scoped]
@@ -381,7 +382,7 @@ function ActivityMap({
               <filter id={bloomFilterId} x="-10%" y="-30%" width="120%" height="160%" colorInterpolationFilters="sRGB">
                 <feGaussianBlur className="cb-map-bloom-blur" in="SourceGraphic" stdDeviation={bloomStdDeviation} result="blur" />
                 <feComponentTransfer in="blur" result="glow">
-                  <feFuncA type="linear" slope="1.8" />
+                  <feFuncA type="linear" slope="1.45" />
                 </feComponentTransfer>
                 <feMerge>
                   <feMergeNode in="glow" />
@@ -409,6 +410,16 @@ function ActivityMap({
               <mask id={ownedBloomMaskId} x="0" y="0" width={width} height={height} maskUnits="userSpaceOnUse">
                 <rect
                   className="cb-map-owned-mask-window"
+                  x="-320"
+                  y="0"
+                  width="320"
+                  height={height}
+                  fill={`url(#${ownedBloomGradientId})`}
+                />
+              </mask>
+              <mask id={initialBloomMaskId} x="0" y="0" width={width} height={height} maskUnits="userSpaceOnUse">
+                <rect
+                  className="cb-map-initial-mask-window"
                   x="-320"
                   y="0"
                   width="320"
@@ -447,6 +458,7 @@ function ActivityMap({
               className="cb-map-event-bloom-layer"
               data-window={first?.scope.window.key ?? "24h"}
               filter={`url(#${bloomFilterId})`}
+              mask={`url(#${initialBloomMaskId})`}
               aria-hidden="true"
             >
               {bloomNodes}

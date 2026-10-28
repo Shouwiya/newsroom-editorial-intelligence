@@ -67,6 +67,21 @@ test.describe("authenticated newsroom smoke", () => {
     }
   });
 
+  test("account avatar opens Settings and Log out instead of navigating directly", async ({ page }) => {
+    await signIn(page);
+    const accountButton = page.getByRole("button", { name: /account and organization settings/ });
+    await accountButton.click();
+    await expect(accountButton).toHaveAttribute("aria-expanded", "true");
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+
+    await page.getByRole("button", { name: /account and organization settings/ }).click();
+    await page.getByRole("button", { name: "Log out" }).click();
+    await expect(page).toHaveURL(/\/login/);
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  });
+
   test("Video Explorer preserves its view through public-observation detail", async ({
     page
   }) => {
