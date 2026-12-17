@@ -84,8 +84,7 @@
   .team-table { min-width: 690px; }
 }
 
-/* First daisyUI-backed dashboard refresh: make the four key decisions scan as
-   separate, compact metric cards while preserving the existing responsive grid. */
+/* Dashboard metrics */
 #nei-newsroom-canvas .nei-metric-band.d-stats {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
@@ -171,7 +170,7 @@
   #nei-newsroom-canvas .nei-metric-band .nei-metric.d-stat { transition: none; }
 }
 
-/* Today Intelligence v3: production Version C composition over truthful stored data. */
+/* Today workspace */
 .today-intelligence {
   --today-panel: color-mix(in srgb, var(--color-surface) 94%, var(--color-context-bar));
   --today-panel-raised: color-mix(in srgb, var(--color-surface-raised) 92%, var(--color-surface));
@@ -5959,7 +5958,7 @@ textarea::placeholder {
   }
 }
 
-/* Tenant branding stays restrained: one accessible accent and one organization mark. */
+/* Tenant branding */
 #nei-newsroom-canvas .nei-org-logo:has(.nei-org-logo-image) {
   overflow: hidden;
   padding: 0;
@@ -6522,8 +6521,7 @@ textarea::placeholder {
   }
 }
 
-/* Responsive hardening: keep page-level overflow contained while preserving
-   intentional horizontal scrolling inside data regions. */
+/* Keep horizontal scrolling inside data regions. */
 html,
 body {
   max-width: 100%;
@@ -7515,7 +7513,7 @@ summary {
   }
 }
 
-/* Version C analytical parity pass: Today composition + navigation IA. */
+/* Analytical workspace */
 .today-intelligence {
   --today-series-1: var(--color-tenant-accent);
   --today-series-2: #5c9fe8;
@@ -8313,10 +8311,7 @@ summary {
   }
 }
 
-/* ========================================================================== */
-/* Version C pixel-parity shell + Today workspace                             */
-/* Ported from the approved newsroom-intelligence-canvas-version-c prototype. */
-/* ========================================================================== */
+/* Workspace shell */
 
 #nei-newsroom-canvas {
   --nei-brand: #c95522;
@@ -8356,7 +8351,6 @@ summary {
   --nei-series-ary: #765cc0;
   --nei-series-samaa: #a26f1f;
   --nei-series-dunya: #377e9f;
-  /* Keep established components on the same palette as the Version C shell. */
   --color-canvas: var(--nei-canvas);
   --color-surface: var(--nei-surface);
   --color-surface-subtle: var(--nei-surface-raised);
@@ -8389,8 +8383,7 @@ summary {
   font-variant-numeric: tabular-nums;
 }
 
-/* The bootstrapped document theme is authoritative during streamed navigation;
-   the shell's React state can still contain the organization's initial default. */
+/* During navigation, the document theme takes precedence over stale React state. */
 :root[data-theme="dark"] #nei-newsroom-canvas {
   color-scheme: dark;
   --nei-brand: #f28c34;
@@ -8960,11 +8953,7 @@ summary {
 }
 
 
-/* ========================================================================== */
-/* EXACT VERSION C SOURCE CASCADE                                             */
-/* Verbatim visual rules from the approved Version C prototype.               */
-/* React still owns state/data; this layer only owns presentation.             */
-/* ========================================================================== */
+/* Base canvas styles */
 
     #nei-newsroom-canvas {
       --nei-brand: #e66d2e;
@@ -10875,7 +10864,7 @@ summary {
       }
     }
 
-    /* Final visual-craft pass: Apple-like dark materials, stronger tenant presence, and newsroom density. */
+    /* Dark surfaces */
     #nei-newsroom-canvas {
       --nei-navigation-base: #111318;
       --nei-floating: #ffffff;
@@ -11278,7 +11267,7 @@ summary {
       }
     }
 
-    /* Newsroom Intelligence Canvas refinement: semantic surfaces, staged density, and legible type. */
+    /* Canvas surfaces */
     #nei-newsroom-canvas {
       --nei-canvas: #eef1f5;
       --nei-workspace: #f7f8fa;
@@ -11686,7 +11675,7 @@ summary {
       #nei-newsroom-canvas .nei-pagination { width: 100%; justify-content: space-between; }
     }
 
-    /* Authoritative craft layer. The added root attribute keeps this pass above earlier prototype experiments. */
+    /* Scoped canvas overrides */
     #nei-newsroom-canvas[data-craft="final"] {
       --nei-canvas: #eef1f5;
       --nei-workspace: #f7f8fa;
@@ -11849,7 +11838,7 @@ summary {
       #nei-newsroom-canvas[data-craft="final"] .nei-org-context > div:last-child { display: none; }
     }
 
-    /* 19:05 controlling refinement: production-like editorial restraint over decorative premium effects. */
+    /* Editorial variant */
     #nei-newsroom-canvas[data-refinement="editorial"] {
       --nei-workspace: #f6f7f8;
       --nei-surface: #ffffff;
@@ -12049,7 +12038,7 @@ summary {
       #nei-newsroom-canvas[data-refinement="editorial"] .nei-briefing-facts b { font-size: 21px; line-height: 27px; }
     }
 
-    /* Version B: restored Observation Workspace composition on the refined near-black system. */
+    /* Analytical variant */
     #nei-newsroom-canvas[data-variant="analytical"] {
       --nei-series-gnn: var(--nei-brand);
       --nei-series-geo: #5c9fe8;
@@ -12251,7 +12240,7 @@ summary {
       #nei-newsroom-canvas[data-variant="analytical"] .nei-chart-canvas { min-height: 270px; }
     }
 
-    /* Version C: graphite/slate material system. Composition and analytical behavior are unchanged. */
+    /* Graphite/slate palette */
     #nei-newsroom-canvas[data-color-system="graphite-slate"] {
       --nei-brand: #c75b12;
       --nei-brand-strong: #9f4209;
@@ -12471,9 +12460,7 @@ summary {
     }
   
 
-/* ========================================================================== */
-/* Production bridge: keep Version C visuals while rendering live evidence.   */
-/* ========================================================================== */
+/* Evidence thumbnails */
 
 #nei-newsroom-canvas .nei-thumbnail {
   position: relative;
@@ -12537,13 +12524,13 @@ summary {
 #nei-newsroom-canvas .nei-channel-logo[data-network="samaa"] { color: #68d2ca; }
 #nei-newsroom-canvas .nei-channel-logo[data-network="dunya"] { color: #91b9e8; }
 
-/* Keep real thumbnails vivid; the prototype's placeholder art was deliberately muted. */
+/* Apply placeholder filters only to placeholders. */
 #nei-newsroom-canvas[data-refinement="editorial"] .nei-thumbnail:has(.nei-thumbnail-image) {
   filter: none;
 }
 
 
-/* Production behavior that preserves Version C while making shell columns independent. */
+/* Independent shell scrolling */
 #nei-newsroom-canvas[data-craft="final"] .nei-app { overflow: visible; }
 #nei-newsroom-canvas .nei-topbar { position: sticky; top: 0; z-index: 40; }
 #nei-newsroom-canvas .nei-body {
@@ -12572,9 +12559,7 @@ summary {
 #nei-newsroom-canvas .nei-thumbnail:has(.nei-thumbnail-image)::before { display: none; }
 
 
-/* ========================================================================== */
-/* Version C chart behavior parity: fixed visual height + prototype hover.    */
-/* ========================================================================== */
+/* Chart sizing and hover */
 
 #nei-newsroom-canvas[data-variant="analytical"] .nei-chart-canvas {
   min-height: 360px;
@@ -12695,7 +12680,7 @@ summary {
   }
 }
 
-/* Product-wide newsroom grammar: operational facts lead into dense ledgers. */
+/* Operational summaries */
 #nei-newsroom-canvas .operational-strip {
   margin: 0 0 1rem;
   overflow: hidden;
@@ -12831,7 +12816,7 @@ summary {
   #nei-newsroom-canvas .operational-strip dd { font-size: 20px; line-height: 25px; }
 }
 
-/* Competitive Board: a channel-led investigation surface, deliberately distinct from Today. */
+/* Competitive board */
 #nei-newsroom-canvas .competitive-board-page {
   --cb-line: color-mix(in srgb, var(--color-border) 84%, transparent);
   min-width: 0;
@@ -13246,7 +13231,7 @@ summary {
   #nei-newsroom-canvas .cb-lane-activity small { grid-column: 2; }
 }
 
-/* Product motion vocabulary: restrained hierarchy, state continuity, and data presence. */
+/* Motion states */
 #main-content[data-motion-ready="true"] [data-motion-state="pending"] {
   opacity: 0.01;
   transform: translateY(-12px);
@@ -13951,7 +13936,7 @@ summary {
   }
 }
 
-/* Final cascade: tenant tokens override the shared light/dark product palette only. */
+/* Tenant accent overrides */
 #nei-newsroom-canvas[data-tenant-accent="custom"] {
   --nei-brand: var(--tenant-accent-light);
   --nei-brand-strong: var(--tenant-accent-light-hover);
@@ -13999,7 +13984,7 @@ summary {
   --color-on-accent: var(--tenant-on-accent-dark);
 }
 
-/* Video Explorer shares the dashboard canvas, with a visual research mode. */
+/* Video Explorer */
 .video-workspace { display: grid; gap: 1rem; min-width: 0; }
 .video-workspace > .page-header { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
 .video-workspace .section { margin-top: 0; padding-top: 0; min-width: 0; }

@@ -427,8 +427,7 @@ def train(root: Path, output: Path, encoder: Any) -> dict[str, Any]:
     (artifact / "manifest.json").write_text(
         json.dumps(frozen, indent=2), encoding="utf-8"
     )
-    # Held-out model scoring starts only after model and gate are frozen. Readiness
-    # inspects label support, but test performance never selects/calibrates/tunes a model.
+    # Freeze model and gate before test scoring; readiness checks label support only.
     test_keys = splits["test"]
     test_x = pipeline.transform([records[key] for key in test_keys], history=[])
     test_y = np.array([label_index(reviews[key]) for key in test_keys])

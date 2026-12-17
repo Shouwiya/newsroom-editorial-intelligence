@@ -309,8 +309,7 @@ export function AppShell({
         headers: { "x-csrf-token": decodeURIComponent(csrfCookie) }
       });
       if (!response.ok) throw new Error("Sign-out request failed.");
-      // A completed sign-out must win over any in-flight workspace navigation
-      // and discard the authenticated client-router cache.
+      // A full navigation discards authenticated router state after logout.
       window.location.replace("/login");
     } catch {
       setLogoutError("We could not sign you out. Check your connection and try again.");

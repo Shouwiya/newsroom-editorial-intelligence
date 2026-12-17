@@ -141,7 +141,6 @@ def preserve_template(
                 row = int(_match(r"\d+", address)[0])
                 row_match = _match(rf'<row\b(?=[^>]*\br="{row}")[^>]*>.*?</row>', source)
 
-                # Insert in column order; all requested rows already exist in the template.
                 def col_num(a: str) -> int:
                     result = 0
                     for char in _match(r"[A-Z]+", a)[0]:
@@ -216,7 +215,6 @@ def preserve_template(
 
         evidence = re.sub(r"<c\b[^>]*?(?:/>|>.*?</c>)", evidence_cell, evidence, flags=re.S)
         parts["xl/worksheets/sheet2.xml"] = evidence.encode()
-        # One appended date style; every original style entry remains untouched.
         styles = (
             parts["xl/styles.xml"].decode().replace('<numFmts count="2">', '<numFmts count="3">')
         )
@@ -453,8 +451,7 @@ def _research_evidence_styles(parts: dict[str, bytes]) -> None:
             f'<alignment vertical="center" wrapText="1"{alignment}/></xf>'
         )
     base = append("cellXfs", formats)
-    # Artifact Tool can emit either default or explicitly prefixed spreadsheet
-    # namespaces. Parse the new evidence sheet rather than matching XML prefixes.
+    # Parse namespace URIs; Artifact Tool may vary the XML prefixes.
     evidence = E.fromstring(parts["xl/worksheets/sheet2.xml"])
     for cell in evidence.iter(S + "c"):
         address = cell.attrib["r"]
@@ -473,8 +470,7 @@ def _research_evidence_styles(parts: dict[str, bytes]) -> None:
         if cell.get("t") == "d":
             value = cell.find(S + "v")
             if value is not None and value.text:
-                # The authoring step already expresses dates as timezone-less PKT.
-                # Keep that clock value, using native Excel serials for compatibility.
+                # Preserve the timezone-less PKT clock when converting to Excel serials.
                 date = datetime.fromisoformat(value.text.replace("Z", "+00:00"))
                 date = date.replace(tzinfo=UTC) if date.tzinfo is None else date
                 value.text = str(
@@ -536,8 +532,7 @@ def _append_custom_sheets(
             flags=re.S,
         )
         source = re.sub(r'<dimension ref="[^"]*"/>', '<dimension ref="A1:X18"/>', source)
-        # Expand before transplanting calculated cells, so new clip rows and the
-        # displaced full/total/summary rows receive the same styles as the preview.
+        # Expand first so displaced rows retain their reference styles.
         if plan["inserts"]:
             source = expand_sheet(source, plan)
             source = re.sub(r"<c\b[^>]*?(?:/>|>.*?</c>)", cell_content, source, flags=re.S)
@@ -577,8 +572,7 @@ def _append_custom_sheets(
                 return match[1] + remap_refs(match[2], plan) + match[3]
 
             chart = re.sub(r"(<c:f>)(.*?)(</c:f>)", chart_formula, chart)
-        # Retain the reference chart's outer dimensions, but reserve title/label
-        # clearance for the longer custom-slot heading inside that rectangle.
+        # Leave room for custom titles without changing the chart dimensions.
         chart = chart.replace('c:y val="0.10224009575490182"', 'c:y val="0.23"')
         chart = chart.replace('c:h val="0.67549224191499024"', 'c:h val="0.547732337669892"')
 
@@ -606,8 +600,7 @@ def _append_custom_sheets(
 
         chart = re.sub(r"<c:(?:strRef|numRef)>.*?</c:(?:strRef|numRef)>", cache, chart, flags=re.S)
         parts[f"xl/charts/chart{chart_number}.xml"] = chart.encode()
-        # Excel requires chart-owned style/color parts rather than sharing these
-        # relationships with the reference chart (well-formed XML alone is insufficient).
+        # Excel requires each chart to own its style/color parts.
         parts[f"xl/charts/_rels/chart{chart_number}.xml.rels"] = (
             template.read("xl/charts/_rels/chart1.xml.rels")
             .replace(b"style1.xml", f"style{chart_number}.xml".encode())

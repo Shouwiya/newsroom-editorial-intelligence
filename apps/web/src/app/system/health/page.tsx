@@ -52,8 +52,7 @@ export default async function SystemHealthPage() {
     if (embeddedCollection) {
       collectionResult = embeddedCollection;
     } else {
-      // Preserve the safe collection view if an older or failed status response
-      // cannot provide the embedded collection contract.
+      // Older status responses may lack the embedded collection contract.
       collectionResult = await apiGet<CollectionStatus>("/system/collection-status");
     }
   } else {
@@ -231,9 +230,7 @@ function CollectionOverview({ collection }: { collection: CollectionStatus }) {
 function collectionResultFromSystemStatus(
   result: ApiResult<SystemStatus>
 ): ApiResult<CollectionStatus> | null {
-  // A transport/API failure is shared instead of starting a second 12-second
-  // request after the first timeout. The lightweight collection endpoint is
-  // only a compatibility fallback for a successful older status contract.
+  // Fall back only for older successful responses; do not retry failed requests here.
   if (!result.ok) return result;
   if (!isCompleteCollectionStatus(result.data.collection)) return null;
   return {

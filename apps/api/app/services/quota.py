@@ -340,10 +340,7 @@ class QuotaService:
                 reset_at=status.reset_at,
             )
 
-        # Ordinary work stops at the usable budget so the protected reserve is
-        # preserved for discovery, bounded retries, and administrator emergency
-        # work. Report this as a deferral even when the same request would also
-        # cross the hard-stop projection; that keeps reserve behavior explicit.
+        # Defer ordinary work at the usable budget, preserving the protected reserve.
         if effective_class not in RESERVE_QUOTA_CLASSES and projected > status.usable_budget:
             raise AppError(
                 "job_deferred_for_quota",

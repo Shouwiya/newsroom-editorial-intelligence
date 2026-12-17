@@ -40,8 +40,7 @@ export default async function ReportsPage({
   if (process.env.NEI_AI_BETA === "true") {
     if (getSearchValue(params, "demo") === "classifier") {
       const view = getSearchValue(params, "view");
-      // Old links must not keep a programme worksheet on publication-day totals.
-      // Deliberate upload-day inspection has its own explicit view below.
+      // Legacy daily links use episode dates; publication-day evidence has its own view.
       if (view === "daily" && getSearchValue(params, "basis") === "publication") {
         const canonical = new URLSearchParams({ demo: "classifier", view: "daily", basis: "episode" });
         const reportDate = getSearchValue(params, "report_date");

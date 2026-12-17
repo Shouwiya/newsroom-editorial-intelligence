@@ -172,8 +172,7 @@ def geo_metadata(
         and "full" not in typed
         and not (title_full or conflict or type_conflict or short)
     )
-    # A broad long-form collection can overlap the actual TV full/clip lists.
-    # Never turn a supported TV full into a chunk or count overlapping memberships twice.
+    # Long-form overlaps must not reclassify TV fulls or duplicate counts.
     content_format = (
         "youtube_exclusive"
         if long_form and vlog
@@ -193,8 +192,7 @@ def geo_metadata(
         and any(playlist_month(s["title"]) == (published.year, published.month) for s in sources)
         and not (conflict or type_conflict or short or non_programme)
     )
-    # Playlist + independent own-video show evidence supplies a labelled publisher
-    # convention, never a model probability. Missing playlists retain ML uncertainty.
+    # Publisher evidence is a reporting convention, not model confidence.
     report_type = None
     if content_format:
         report_type = "clip"  # Compatibility bucket for the reference worksheet's Chunks.
@@ -223,8 +221,7 @@ def geo_metadata(
         elif not invalid_title and len(description_dates) == 1 and not invalid_description:
             day, method = next(iter(description_dates)), "geo_description_header"
         elif not invalid_title and not invalid_description and not description_dates:
-            # Only a supported FULL upload receives the user's publication-date
-            # fallback. An undated clip is not silently joined to today's episode.
+            # Publication-date fallback applies only to fulls, never undated clips.
             if report_type == "full_program":
                 day = (
                     aware(row["published_at"])
@@ -372,8 +369,7 @@ def link_geo_programmes(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 ).days
                 != 1
             ):
-                # A short upload interval can still span a missing episode when
-                # a channel is catching up. Never bridge that day using an older full.
+                # A short upload interval must not bridge missing episode dates.
                 previous, following, reason = (
                     None,
                     None,

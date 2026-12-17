@@ -96,7 +96,6 @@ def daily_report(
                         "publisher rule supplies the report type, not a model confidence score."
                     )
                     if row["channel"] == "Dunya" and row["program"] == "On the Front":
-                        # Keep the separate show/episode reasoning in evidence exports too.
                         reason += (
                             f" Show evidence: {row.get('program_basis', 'stored proposal')}. "
                             f"Episode evidence: {row.get('date_basis', 'unresolved')}."

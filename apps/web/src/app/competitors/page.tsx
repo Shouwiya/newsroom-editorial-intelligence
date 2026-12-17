@@ -27,9 +27,7 @@ import {
 export const metadata: Metadata = { title: "Competitors" };
 
 const allowedQuery = ["q", "priority", "momentum", "freshness", "cursor"] as const;
-// Keep the route responsive while retaining a truthful, explicitly bounded
-// publication map. Aggregate upload totals continue to come from the complete
-// per-channel dashboard summaries rather than this evidence sample.
+// The map is sampled; upload totals use complete per-channel summaries.
 const ACTIVITY_LIMIT = 1_000;
 
 function first(value: string | string[] | undefined): string | undefined {

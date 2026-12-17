@@ -292,8 +292,7 @@ class Retriever:
         ):
             raise ValueError("Index tenant, corpus, or model mismatch; rebuild required")
         self.check_fresh()
-        # Safe, inspectable NPY persistence; rebuild exact FAISS structure in memory.
-        # Never deserialize an arbitrary native FAISS/pickle artifact.
+        # Rebuild FAISS from safe NPY vectors; never deserialize FAISS/pickle artifacts.
         faiss = importlib.import_module("faiss")
         faiss.omp_set_num_threads(min(4, os.cpu_count() or 1))
         values = _vectors(index, self.manifest)

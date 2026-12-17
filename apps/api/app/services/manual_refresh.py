@@ -290,9 +290,7 @@ def _estimated_cost(
     now: datetime,
     historical_lookback_hours: int | None = None,
 ) -> tuple[int, list[str]]:
-    # Demo and manual providers never call the public YouTube Data API. Keeping
-    # them outside the quota budget is important for onboarding and tests, and
-    # prevents synthetic work from blocking real collection.
+    # Non-API providers must not consume the YouTube quota budget.
     if provider_name != "youtube_official" or channel.provenance != Provenance.YOUTUBE_PUBLIC:
         return 0, []
 

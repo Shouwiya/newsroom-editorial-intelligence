@@ -270,8 +270,7 @@ def due_public_video_refresh_ids(
                 Video.event_state.in_((EventState.UPCOMING, EventState.IN_PROGRESS)),
             ),
         )
-        # Within the active observation horizon, work from the least recently
-        # observed records so the bounded scan stays fair across recent uploads.
+        # Least-recently observed first keeps the bounded scan fair.
         .order_by(
             latest_valid_snapshot.c.last_valid_observed_at.asc().nulls_first(),
             Video.published_at.desc(),
@@ -305,8 +304,7 @@ def due_public_video_refresh_ids(
             and provenance == Provenance.YOUTUBE_PUBLIC
             and classification_version(source_audit) != VIDEO_FORMAT_CLASSIFICATION_VERSION
         )
-        # An invalid observation must not postpone the next valid-statistics
-        # attempt. Use the latest valid snapshot as the scheduling watermark.
+        # Invalid observations must not advance the scheduling watermark.
         refresh_due = last_valid_observed_at is None or (
             observed_now - ensure_utc(last_valid_observed_at) >= timedelta(minutes=interval_minutes)
         )
@@ -642,9 +640,7 @@ def _apply_batch(
         digest = metadata_digest(item)
         if video is None:
             if item.availability_status != AvailabilityStatus.AVAILABLE:
-                # A metadata-free tombstone is useful only for a video already
-                # known to the inventory. Do not create placeholder records for
-                # arbitrary or newly discovered unavailable IDs.
+                # Tombstones apply only to known videos, not newly discovered unavailable IDs.
                 continue
             classification_values = (
                 {

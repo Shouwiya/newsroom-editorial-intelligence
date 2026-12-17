@@ -206,7 +206,7 @@ function useChannelLogos() {
         setLogos(next);
       } catch (error) {
         if (disposed || isAbortError(error)) return;
-        // Channel art is optional, but an unexpected provider/API failure must remain visible.
+        // Optional artwork must not hide API failures.
         console.error("Unable to load channel logos", error);
       }
     }
@@ -430,8 +430,7 @@ function useComparisonSeries(dashboard: TodayDashboardV2) {
 
   useEffect(() => {
     if (dashboard.scope.channel_id || initialIds.length === 0) return;
-    // Let response bodies drain, including devtools' cloned streams. Cleanup
-    // invalidates this scope instead of aborting a stream another reader owns.
+    // Invalidate stale results without aborting streams shared with devtools.
     let disposed = false;
     const base = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").replace(/\/+$/, "");
 
@@ -623,9 +622,7 @@ function TodayPrimaryChart({
   const longWindow = dashboard.scope.window.key === "7d";
   const selected = buckets.find((bucket) => bucket.id === selectedBucketId) ?? null;
 
-  // Each comparison request can finish its stored observation buckets at a slightly
-  // different timestamp. Draw and hit-test movement points by their real timestamps
-  // instead of pretending bucket[3] in every channel is the same moment.
+  // Align channels by observation timestamps, not bucket indices.
   const movementPointsBySeries = new Map<string, MovementPoint[]>();
 
   for (const item of series) {
@@ -699,10 +696,7 @@ function TodayPrimaryChart({
     return nearestDistance <= movementMatchTolerance ? nearest : null;
   };
 
-  // Comparison requests for the same collection cycle can differ by seconds or a
-  // few minutes. Collapse those near-identical timestamps into one hover anchor so
-  // the pointer targets the visible observation cycle rather than a single channel's
-  // exact request completion time.
+  // Group near-simultaneous observations into a shared hover anchor.
   const hoverClusterTolerance = Math.min(
     movementMatchTolerance,
     Math.max(60_000, Math.min(10 * 60_000, dashboard.chart.bucket_minutes * 6_000))
@@ -727,9 +721,7 @@ function TodayPrimaryChart({
       Math.max(0, Math.floor(((pointerX - margin.left) / innerWidth) * buckets.length))
     );
 
-  // Use the rendered SVG rectangle as the single source of truth for pointer
-  // coordinates. Handling this on the root SVG makes hover work over lines, points,
-  // grid cells, and empty chart space alike and avoids competing invisible hitboxes.
+  // Root SVG coordinates keep hover consistent across chart elements.
   const chartXFromClientX = (svg: SVGSVGElement, clientX: number): number | null => {
     const bounds = svg.getBoundingClientRect();
     if (!Number.isFinite(bounds.left) || !Number.isFinite(bounds.width) || bounds.width <= 0) {
@@ -1127,8 +1119,6 @@ function TodayThumbnail({ row, timezone }: { row: TodayEvidenceRowV2; timezone: 
   return (
     <span className={`nei-thumbnail${row.thumbnail_url ? "" : " nei-thumbnail--placeholder"}`}>
       {row.thumbnail_url ? (
-        // A normal img preserves the real thumbnail source exposed by the evidence API.
-        // The network code is an overlay, not a replacement for the image.
         <img
           className="nei-thumbnail-image"
           src={row.thumbnail_url}

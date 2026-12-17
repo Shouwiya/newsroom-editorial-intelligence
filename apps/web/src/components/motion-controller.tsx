@@ -35,8 +35,7 @@ export function MotionController({ routeKey }: { routeKey: string }) {
     function reveal(target: HTMLElement) {
       if (!pending.delete(target)) return;
       intersectionObserver?.unobserve(target);
-      // WAAPI does not rewrite server-rendered attributes or inline styles.
-      // Descendants may still be selectively hydrating when this effect runs.
+      // WAAPI avoids changing DOM attributes while descendants hydrate.
       if (typeof target.animate !== "function") return;
       const cells = Array.from(target.querySelectorAll<HTMLElement>("[data-motion-stagger] > *"));
       if (target.hasAttribute("data-motion-stagger")) cells.push(...Array.from(target.children) as HTMLElement[]);
@@ -86,7 +85,6 @@ export function MotionController({ routeKey }: { routeKey: string }) {
         }, { rootMargin: "0px 0px -8%", threshold: 0.08 });
       }
 
-      // Keep offscreen content accessible; animate once when it enters the viewport.
       targets.forEach((target) => {
         pending.add(target);
         intersectionObserver?.observe(target);

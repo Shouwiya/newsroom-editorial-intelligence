@@ -71,8 +71,7 @@ evidence.getRange(`M5:M${end}`).setNumberFormat('0.0%');
 evidence.getRange(`R5:R${end}`).setNumberFormat('dd mmm yyyy hh:mm');
 evidence.freezePanes.freezeRows(4);
 
-// Author data/formulas with Artifact Tool. Native template styling/charts are preserved
-// by the backend's package-preservation adapter after this calculated workbook is exported.
+// Author cells here; the backend restores native template styling and charts.
 const resolved = resolveReferenceLayout(layout, data.slots);
 const sheetLayouts = { 1: referenceLayoutManifest(resolved) };
 for (const cell of resolved.cells) if (cell.value !== null && !cell.formula) report.getRange(cell.address).values = [[cell.value]];

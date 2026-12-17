@@ -115,9 +115,7 @@ class YouTubeOfficialProvider:
         initial_lookback_hours: int | None = None,
         derived_analytics_approved: bool = False,
     ) -> None:
-        # Celery configures the process root logger independently of FastAPI.
-        # Keep dependency request logging below INFO in workers so query-string
-        # API keys cannot be emitted.
+        # Celery configures logging separately; suppress URL logs that expose API keys.
         logging.getLogger("httpx").setLevel(logging.WARNING)
         logging.getLogger("httpcore").setLevel(logging.WARNING)
         self.api_key = api_key
@@ -409,9 +407,7 @@ class YouTubeOfficialProvider:
                 status_code=502,
             )
 
-        # Page tokens are short-lived traversal state, not durable cursors. Every
-        # cycle starts at the newest page and walks until the last committed video
-        # boundary. This prevents a multi-page channel from hiding fresh uploads.
+        # Restart from the newest page; persist video boundaries, not short-lived page tokens.
         historical_override = initial_lookback_hours is not None
         lookback_hours = (
             initial_lookback_hours
@@ -482,8 +478,7 @@ class YouTubeOfficialProvider:
                                     cutoff_reached = True
                                     continue
                             except ValueError:
-                                # Preserve an item with malformed provider metadata so
-                                # videos.list can establish its authoritative timestamp.
+                                # Resolve malformed timestamps through videos.list.
                                 pass
                         eligible_items.append(page_item)
                     playlist_items.extend(eligible_items)
@@ -513,10 +508,7 @@ class YouTubeOfficialProvider:
                         len(page_published_at) == len(page_items)
                         and max(page_published_at) <= boundary_published_at
                     ):
-                        # A confirmed unavailable/private/deleted cursor video can no
-                        # longer appear in the public uploads playlist. A complete page
-                        # at or before its stored publication time proves that traversal
-                        # crossed the missing boundary without skipping newer uploads.
+                        # A complete older page proves traversal crossed an unavailable cursor.
                         boundary_found = True
                         unavailable_boundary_recovered = True
                         break

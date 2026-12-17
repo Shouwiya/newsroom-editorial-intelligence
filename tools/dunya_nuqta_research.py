@@ -55,8 +55,7 @@ def description_evidence(
         if re.search(config.hashtag_pattern, prefix)
         else None
     )
-    # On the Front uses a generic 'In this episode, ...' paragraph. It can
-    # corroborate an already established show, but never establish one itself.
+    # A generic episode intro can corroborate, but not establish, the show.
     if program == "On the Front" and not intro:
         intro = re.search(r"(?im)^\s*In this episode\s*[, :]", prefix)
     synopsis = None
@@ -179,8 +178,7 @@ def propose_from_descriptions(
             )
         if re.search(r"(?i)#(?:shorts?|shortvideo|shortsfeed|reels)\b", row["title"]):
             row["description_scope_exclusion"] = "short_form"
-        # A political topic can contain an event date (e.g. Kashmir in 1947).
-        # Without a show-name heading that date is NOT an episode date.
+        # Event dates without a show heading are not episode dates.
         if full_playlist not in row.get("playlist_ids", []) and row["episode_date"]:
             if not research_show_matches("Dunya", program, row["title"]):
                 row.update(
@@ -189,8 +187,7 @@ def propose_from_descriptions(
                     date_basis="Topic-title event date is not an explicit show episode heading",
                 )
         evidence[row["video_id"]] = info
-        # Only full-playlist members get a date from a dated show heading.
-        # Historical event dates in the synopsis/hashtags are never parsed.
+        # Parse show-heading dates only for full-playlist members.
         if full_playlist in row.get("playlist_ids", []):
             if set(row.get("playlist_kinds", [])) >= {"full", "clips"}:
                 row.update(
@@ -235,8 +232,7 @@ def propose_from_descriptions(
                     episode_method="unresolved",
                     date_basis=f"Conflicting {label} description show-header dates",
                 )
-    # Check ALL loaded full members, not just today's nearest upload. A reused
-    # synopsis or duplicate full upload defeats uniqueness and must abstain.
+    # Check all fulls; reused synopses or duplicate uploads defeat uniqueness.
     anchors: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for row in result["items"]:
         if (
@@ -255,8 +251,7 @@ def propose_from_descriptions(
             continue
         synopsis = row.get("synopsis_sha256")
         choices = anchors.get(synopsis, []) if synopsis else []
-        # User-approved priority: establish the show first, then chronology.
-        # An exact synopsis is corroboration, not a prerequisite for this rule.
+        # Establish show, then chronology; synopsis matches only corroborate.
         previous, following, sequence_reason = sequence_window(
             row["published_at"], sequence_anchors or []
         )

@@ -70,8 +70,7 @@ def playlist_show_matches(program: str, title: str, channel: str) -> bool:
     candidate = monthly_playlist_candidate(title, channel, {month} if month else set())
     if candidate and candidate["kind"] == "long_form":
         return bool(candidate["program"] == program)
-    # Candidate-only typo handling for explicit Geo full/clip lists, never video
-    # titles, episode dates or unrelated host collections.
+    # Fuzzy matching applies only to Geo full/clip playlist candidates.
     return (
         channel == "Geo"
         and research_playlist_kind(title) in {"full", "clips"}
@@ -340,8 +339,7 @@ def enrich(
         row["playlist_kinds"] = kinds
         typed = set(kinds) & {"full", "clips"}
         prediction = row["classification"]["prediction"]
-        # This turn audits ARY/SAMAA. Do not retroactively change GNN/Geo's
-        # existing worksheet inclusion from their unaudited playlist labels.
+        # Only audited ARY/SAMAA sources may change worksheet inclusion here.
         row["playlist_type_conflict"] = (
             channel in {"ARY", "Samaa"}
             or channel == "Dunya"
@@ -356,8 +354,7 @@ def enrich(
         if row["episode_date"]:
             continue  # Explicit title dates are never overwritten by an upload-time guess.
         if channel != "GNN":
-            # Geo's monthly/person-specific lists establish show context only.
-            # GNN's observed upload sequence is NOT a universal broadcaster rule.
+            # Geo lists establish context; GNN upload-order rules do not apply.
             unresolved["episode_requires_explicit_evidence"] += 1
             continue
         if row["classification"]["prediction"] != "clip":
@@ -600,8 +597,7 @@ def collect_geo(
     if discovery_cache is None:
         discovery = discover(reader, channel="Geo", months=months)
     else:
-        # Reuse only a recent, same-scope inventory. Each selected playlist still
-        # gets its own live ownership/title/count verification during collection.
+        # Reused inventories still require live verification of each selected playlist.
         saved = json.loads(
             (discovery_cache / "manifest.json").read_text(encoding="utf-8")
         )
@@ -630,8 +626,7 @@ def collect_geo(
         if (cached_geo / "manifest.json").is_file():
             cached_sources, _ = load_evidence_collection(cached_geo)
         else:
-            # A stopped scan has no collection manifest. Reuse only individually
-            # complete observations, never the failed/missing playlist.
+            # A failed scan permits reuse only of individually complete observations.
             cached_sources = []
             for directory in sorted(cached_geo.iterdir()):
                 if not re.fullmatch(r"playlist-\d{2,3}", directory.name):
@@ -1017,8 +1012,7 @@ def enrich_channel(
     sources: list[dict[str, Any]],
     channel: str,
 ) -> dict[str, Any]:
-    # A fixed parser must also repair saved title-only proposals. Reading an old
-    # cache cannot leave explicit dates blank just because no playlist matched.
+    # Reparse cached title dates even when no playlist matched.
     if channel not in RESEARCH_SHOW_ALIASES or any(
         s.get("channel") != channel for s in sources
     ):

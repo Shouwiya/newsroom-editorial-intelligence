@@ -1,5 +1,4 @@
-/* Today Studio owns its composition instead of inheriting the legacy full-width
-   dashboard bands. Shared chart internals remain unchanged and scoped below. */
+/* Studio-scoped layout and chart styles */
 :global(#nei-newsroom-canvas[data-design="signal"]) .studio {
   --studio-hero: #ffe4ce;
   --studio-hero-ink: #482e20;

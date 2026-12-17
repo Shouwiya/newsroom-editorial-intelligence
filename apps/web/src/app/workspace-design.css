@@ -1,5 +1,4 @@
-/* Signal: the shared shell and stage-one Today workspace.
-   A named design scope deliberately isolates this migration from legacy pages. */
+/* Signal-scoped shell styles */
 #nei-newsroom-canvas[data-design="signal"] {
   --nei-canvas: #f2f5f7;
   --nei-workspace: #f2f5f7;
@@ -119,7 +118,7 @@
 #nei-newsroom-canvas[data-design="signal"] .nei-legal-links a { display: inline-flex; align-items: center; min-height: 32px; font-size: 12px; }
 #nei-newsroom-canvas[data-design="signal"] .nei-main { background: var(--nei-workspace); }
 
-/* Today has its own comfortable composition; later stages adopt it per route. */
+/* Today layout */
 #nei-newsroom-canvas[data-design="signal"] .nei-today-view { padding: 32px var(--signal-gutter); }
 #nei-newsroom-canvas[data-design="signal"] .nei-today-view .nei-page-head { gap: 24px; margin: 0; padding: 0 0 28px; }
 #nei-newsroom-canvas[data-design="signal"] .nei-page-head .nei-eyebrow { font-size: 14px; line-height: 20px; text-transform: none; color: var(--nei-brand-strong); letter-spacing: 0; }

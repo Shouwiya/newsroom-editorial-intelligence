@@ -100,8 +100,7 @@ def publisher_report_policy(
         and NUQTA_FULL_PLAYLIST in row.get("playlist_ids", [])
         and kinds & {"mixed", "full"}
     ):
-        # The playlist is titled 'Nuqta e Nazar', without the word 'full'.
-        # This is the user's explicit source convention, not a title heuristic.
+        # This approved full-programme playlist lacks 'full' in its title.
         playlist, name = NUQTA_FULL_PLAYLIST, "Dunya Nuqta e Nazar full-programme"
     else:
         return None
@@ -109,8 +108,7 @@ def publisher_report_policy(
     date_method = "upload_date_pkt"
     date_reason = f"report date {day} uses the upload date in PKT, not verified broadcast date. "
     if basis == "episode":
-        # Existing SAMAA convention is publication-only. For Nuqta, a full upload
-        # with an explicit show-header date can also appear in the episode proposal.
+        # SAMAA stays publication-only; Nuqta permits explicit episode dates.
         if (
             playlist != NUQTA_FULL_PLAYLIST
             or not row.get("episode_date")

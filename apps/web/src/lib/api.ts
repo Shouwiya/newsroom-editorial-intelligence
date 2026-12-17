@@ -199,9 +199,7 @@ function queryFromSerialized(value: string): Record<string, QueryValue> | undefi
   return entries.length ? Object.fromEntries(entries) : undefined;
 }
 
-// React's server cache is scoped to one render/request. It coalesces identical
-// layout/page reads without changing no-store behavior or sharing session data
-// between requests.
+// Deduplicate within one render/request; never share session data across requests.
 const cachedServerGet = cache(
   (path: string, serializedQuery: string): Promise<ApiResult<unknown>> =>
     apiRequest<unknown>(path, {

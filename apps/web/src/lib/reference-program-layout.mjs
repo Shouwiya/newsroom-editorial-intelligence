@@ -1,5 +1,4 @@
-// Shared by the browser preview and the Artifact Tool exporter. Row numbers are
-// one-based; rowSources records which reference row supplies each row's styling.
+// Shared one-based rows; rowSources identifies each row's reference styling.
 export function resolveReferenceLayout(template, slots, custom = null) {
   const baseBlocks = custom ? template.blocks.slice(0, 1) : template.blocks;
   const inserts = baseBlocks.map(block => {
@@ -36,8 +35,7 @@ export function resolveReferenceLayout(template, slots, custom = null) {
     cells, merges: template.merges.filter(range => Number(range.match(/\d+$/)[0]) <= limit).map(address), charts };
 }
 
-// The native preservation adapter consumes the same resolved row plan, not a
-// separately implemented Python layout algorithm.
+// The native adapter reuses this row plan.
 export function referenceLayoutManifest(layout) {
   return Object.fromEntries(['blocks', 'inserts', 'rowSources', 'rowMap', 'rows', 'charts'].map(key => [key, layout[key]]));
 }

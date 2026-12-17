@@ -131,8 +131,7 @@ def normalize_items(
             raise ValueError("Invalid ISO 8601 video duration")
         if seconds is not None and seconds > 2**63 - 1:
             raise ValueError("Duration exceeds the SQLite integer range")
-        # Explicit allowlist: tags, hidden labels, IDs/templates and arbitrary extras
-        # never become classifier features. Missing counts remain null, not zero.
+        # Allowlisted features only; missing counts remain null.
         row = dict(
             video_id=identifier,
             channel=channel,
@@ -216,7 +215,7 @@ def import_export(
         raw = stream.read(MAX_INPUT_BYTES + 1)
     if len(raw) > MAX_INPUT_BYTES:
         raise ValueError("JSON export exceeds the 20 MiB input limit")
-    # Validate the entire file before any DB write or directory creation.
+    # Validate before creating files or writing to the database.
     rows = normalize_items(
         json.loads(raw.decode("utf-8-sig")),
         channel=channel,

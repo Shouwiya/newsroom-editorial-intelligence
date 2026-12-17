@@ -144,7 +144,6 @@ def load_chunk(
         if not row["published_at"] or aware(row["published_at"]) > actual:
             raise ValueError("Missing or inconsistent publication timestamp")
         row["observed_at"] = actual.isoformat()
-        # Recompute after replacing the file-level time with the actual batch time.
         row["record_hash"] = hashlib.sha256(
             json.dumps(
                 {k: v for k, v in row.items() if k != "record_hash"},
@@ -317,8 +316,7 @@ def episode_candidate(title: str, published: datetime) -> tuple[str | None, str]
             except ValueError:
                 return None, "Invalid title date"
         remainder = re.sub(pattern, " ", remainder)
-    # An unsupported/partial second date blocks any otherwise valid date, and
-    # cannot later be treated as a completely undated clip by the sequence join.
+    # Invalid extra dates block both explicit assignment and undated-sequence fallback.
     if re.search(
         rf"(?<!\w)\d{{1,2}}[ ,/.-]*(?:{month})|(?:{month})[ ,/.-]*\d{{1,2}}(?!\d)\b"
         r"|(?<!\w)\d{1,4}[/.-]\d{1,2}[/.-]\d+(?!\w)"

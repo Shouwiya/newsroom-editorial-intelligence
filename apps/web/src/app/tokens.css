@@ -1,7 +1,7 @@
 :root {
   color-scheme: light;
 
-  /* Version C light theme: cool, low-chroma surfaces tuned independently. */
+  /* Light surfaces */
   --color-canvas: #f3f5f7;
   --color-surface: #ffffff;
   --color-surface-subtle: #edf1f4;
@@ -16,7 +16,7 @@
   --color-interactive-hover: #e8edf2;
   --color-interactive-selected: #e3eaf1;
 
-  /* Tenant emphasis is intentionally independent from charts and status. */
+  /* Tenant accent; separate from chart and status colors. */
   --color-tenant-accent: #b63a0d;
   --color-tenant-accent-hover: #913008;
   --color-tenant-accent-soft: #fff0e8;
@@ -93,7 +93,7 @@
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-reveal: cubic-bezier(0.16, 1, 0.3, 1);
 
-  /* Compatibility for older selectors during the staged system migration. */
+  /* Legacy selector aliases */
   --text-muted: var(--color-text-muted);
 }
 

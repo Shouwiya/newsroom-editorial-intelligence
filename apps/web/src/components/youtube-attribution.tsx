@@ -35,7 +35,6 @@ export function YouTubeAttribution() {
         rel="noreferrer"
         aria-label="Open YouTube"
       >
-        {/* This is the unmodified, officially hosted attribution asset. */}
         <img src={OFFICIAL_DEVELOPED_WITH_YOUTUBE_LOGO} alt="Developed with YouTube" />
       </a>
       <p>

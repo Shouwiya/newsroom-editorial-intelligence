@@ -61,9 +61,7 @@ class JsonFormatter(logging.Formatter):
 
 
 def configure_logging(level: str) -> logging.Logger:
-    # httpx logs full request URLs at INFO, including the server-side YouTube
-    # API key query parameter. Provider failures are logged through our own
-    # structured, credential-free error fields instead.
+    # httpx INFO logs expose API keys in URLs; use credential-free error fields instead.
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
     logger = logging.getLogger("gnn.api")

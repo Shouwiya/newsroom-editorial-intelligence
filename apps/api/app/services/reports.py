@@ -78,9 +78,7 @@ def _is_basic_stored_report(report: Report) -> bool:
 
 
 def report_requires_live_policy(report: Report) -> bool:
-    # Only the current, explicitly raw-only schema is safe without approval.
-    # Legacy and externally created reports fail closed because their payloads
-    # cannot be proven free of stored derived classifications or rankings.
+    # Unapproved legacy/external payloads may contain derived data; require the raw-only schema.
     return not _is_basic_stored_report(report)
 
 

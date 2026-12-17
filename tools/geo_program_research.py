@@ -53,8 +53,7 @@ def enrich_geo(
         raise ValueError("Rebuild from the original pre-Geo-description baseline")
     if not sources or any(source["channel"] != "Geo" for source in sources):
         raise ValueError("Geo-owned complete playlist evidence required")
-    # The existing verifier checks ownership, completeness, retention and duplicate
-    # member publication/owner conflicts. Preserve every original observed_at.
+    # Revalidate membership without refreshing original observation timestamps.
     merged = {
         program: merge_program_evidence([s for s in sources if s["program"] == program])
         for program in {s["program"] for s in sources}
