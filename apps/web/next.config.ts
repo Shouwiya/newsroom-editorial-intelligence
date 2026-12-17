@@ -8,6 +8,7 @@ const turbopackRoot = existsSync(resolve(monorepoRoot, "package-lock.json"))
   : process.cwd();
 
 const nextConfig: NextConfig = {
+  ...(process.env.NEI_METADATA_DEMO === "true" ? { distDir: ".next-real-metadata" } : {}),
   ...(process.env.NEI_AI_BETA === "true" ? { distDir: ".next-ai-beta" } : {}),
   ...(process.env.NEI_STRESS_TEST === "true" ? { distDir: ".next-stress" } : {}),
   ...(process.env.E2E_NEXT_DEV === "true" ? { distDir: ".next/e2e-dev" } : {}),
@@ -16,7 +17,7 @@ const nextConfig: NextConfig = {
     : { output: "standalone" as const }),
   poweredByHeader: false,
   reactStrictMode: true,
-  allowedDevOrigins: ["127.0.0.1", "localhost", ...(process.env.NEI_AI_BETA === "true" ? ["127.0.0.3"] : []), ...(process.env.NEI_STRESS_TEST === "true" ? ["127.0.0.2"] : [])],
+  allowedDevOrigins: ["127.0.0.1", "localhost", ...(process.env.NEI_METADATA_DEMO === "true" ? ["127.0.0.4"] : []), ...(process.env.NEI_AI_BETA === "true" ? ["127.0.0.3"] : []), ...(process.env.NEI_STRESS_TEST === "true" ? ["127.0.0.2"] : [])],
   turbopack: {
     root: turbopackRoot
   },

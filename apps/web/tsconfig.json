@@ -46,7 +46,9 @@
     ".next-stress/types/**/*.ts",
     ".next-stress/dev/types/**/*.ts",
     ".next-ai-beta/types/**/*.ts",
-    ".next-ai-beta/dev/types/**/*.ts"
+    ".next-ai-beta/dev/types/**/*.ts",
+    ".next-real-metadata/types/**/*.ts",
+    ".next-real-metadata/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

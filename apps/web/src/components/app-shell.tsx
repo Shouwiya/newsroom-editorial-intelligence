@@ -20,7 +20,7 @@ import {
   X
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { isDemoBuild } from "@/lib/api";
 import {
@@ -188,7 +188,6 @@ export function AppShell({
   derivedAnalyticsEnabled?: boolean;
 }) {
   const pathname = usePathname();
-  const router = useRouter();
   const [tenantOverride, setTenantOverride] = useState<({
     sourceTenantId?: string | number | null;
     sourceOrganizationName?: string | null;
@@ -310,7 +309,9 @@ export function AppShell({
         headers: { "x-csrf-token": decodeURIComponent(csrfCookie) }
       });
       if (!response.ok) throw new Error("Sign-out request failed.");
-      router.replace("/login");
+      // A completed sign-out must win over any in-flight workspace navigation
+      // and discard the authenticated client-router cache.
+      window.location.replace("/login");
     } catch {
       setLogoutError("We could not sign you out. Check your connection and try again.");
       setLoggingOut(false);
@@ -411,7 +412,7 @@ export function AppShell({
       <div className="auth-shell">
         {isDemoBuild ? (
           <div className="demo-ribbon" role="status">
-            <span className="demo-ribbon__label">Synthetic demo</span>
+            <span className="demo-ribbon__label">{process.env.NEXT_PUBLIC_AI_BETA === "true" ? "Isolated AI beta" : "Synthetic demo"}</span>
             <span>Sign in to the isolated demo organization.</span>
           </div>
         ) : null}
@@ -457,6 +458,7 @@ export function AppShell({
       className={open && mobileNavigation ? "is-nav-open" : undefined}
       data-theme={theme}
       data-craft="final"
+      data-design="signal"
       data-refinement="editorial"
       data-variant="analytical"
       data-color-system="graphite-slate"
@@ -470,19 +472,19 @@ export function AppShell({
       style={brandingStyle}
     >
       <div className="nei-app">
-        <header className="nei-topbar">
+        <header className="nei-topbar d-navbar">
           <Link className="nei-product" href="/" onClick={closeNavigation} aria-label="Editorial Intelligence Newsroom decision system">
             <span className="nei-product-mark" aria-hidden="true">NEI</span>
             <span className="nei-product-copy">
-              <b>Editorial Intelligence</b>
-              <span>Newsroom decision system</span>
+              <b>Newsroom</b>
+              <span>Editorial intelligence</span>
             </span>
           </Link>
 
           <div className="nei-contextbar">
             <button
               ref={menuButtonRef}
-              className="nei-menu-toggle"
+              className="nei-menu-toggle d-btn d-btn-square"
               type="button"
               aria-label={open ? "Close navigation" : "Open navigation"}
               aria-expanded={open}
@@ -506,7 +508,7 @@ export function AppShell({
               </div>
               <div>
                 <span className="nei-eyebrow">Organization</span>
-                <b>{topbarName}</b>
+                <b title={topbarName}>{topbarName}</b>
               </div>
             </div>
 
@@ -515,13 +517,12 @@ export function AppShell({
             <Link className="nei-command-search" href="/videos" aria-label="Search newsroom">
               <Search aria-hidden="true" />
               <span>Search newsroom</span>
-              <kbd>⌘ K</kbd>
             </Link>
 
-            <span className="nei-sample-state">{isDemoBuild ? "Sample data" : "Live data"}</span>
+            <span className="nei-sample-state">{process.env.NEXT_PUBLIC_AI_BETA === "true" ? "Local AI beta" : process.env.NEXT_PUBLIC_METADATA_DEMO === "true" ? "Stored API data" : isDemoBuild ? "Sample data" : "Live data"}</span>
 
             <button
-              className="nei-theme-toggle"
+              className="nei-theme-toggle d-btn"
               type="button"
               aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
               aria-pressed={theme === "dark"}
@@ -607,31 +608,32 @@ export function AppShell({
                 );
                 if (!visibleItems.length) return null;
                 return (
-                  <div className="nei-nav-group" key={group.label}>
+                  <nav className="nei-nav-group" key={group.label} aria-label={group.label}>
                     <div className="nei-nav-label">{group.label}</div>
+                    <ul className="nei-nav-list d-menu">
                     {visibleItems.map((item) => {
                       const Icon = item.icon;
                       const current = isCurrent(pathname, item);
                       return (
-                        <Link
+                        <li key={item.href}><Link
                           className={`nei-nav-item${current ? " is-active" : ""}`}
                           href={item.href}
                           aria-current={current ? "page" : undefined}
-                          key={item.href}
                           onClick={closeNavigation}
                         >
                           <Icon aria-hidden="true" />
                           <span>{item.label}</span>
-                        </Link>
+                        </Link></li>
                       );
                     })}
-                  </div>
+                    </ul>
+                  </nav>
                 );
               })}
             </div>
 
             <div className="nei-sidebar-foot">
-              <div className="nei-service-state"><ShellYouTubeMark /><span>{process.env.NEXT_PUBLIC_AI_BETA === "true" ? "Synthetic beta data" : "YouTube public data"}</span></div>
+              <div className="nei-service-state"><ShellYouTubeMark /><span>{process.env.NEXT_PUBLIC_AI_BETA === "true" ? "Isolated beta · see tab data source" : "YouTube public data"}</span></div>
               <p><LockKeyhole aria-hidden="true" /> Advanced Intelligence remains locked until external approval.</p>
               <nav className="nei-legal-links" aria-label="Legal and data controls">
                 <Link href="/privacy" onClick={closeNavigation}>Privacy</Link>

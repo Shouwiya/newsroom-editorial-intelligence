@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
+import { renderToString } from "react-dom/server";
 import { VideoTable } from "@/components/data-views";
 import {
   VideoExplorerControls,
@@ -303,6 +304,16 @@ describe("Video Explorer controls", () => {
 });
 
 describe("Video Explorer list table", () => {
+  it("does not accept view-toggle clicks before hydration", () => {
+    const props = { videos: [video], sort: "-published_at" as const, sortLinks: {}, derivedEnabled: false, returnTo: "/videos" };
+    const server = new DOMParser().parseFromString(renderToString(<VideoExplorerTable {...props} />), "text/html");
+    const serverToggles = server.querySelectorAll(".video-view-switch button");
+    expect(serverToggles).toHaveLength(2);
+    serverToggles.forEach((button) => expect(button.hasAttribute("disabled")).toBe(true));
+    render(<VideoExplorerTable {...props} />);
+    expect(screen.getByRole("button", { name: "Table" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Gallery" })).toBeEnabled();
+  });
   it("defaults to a truthful gallery and switches to the table without losing the evidence URL", () => {
     render(<VideoExplorerTable videos={[video]} sort="-published_at" sortLinks={{}} derivedEnabled={false} returnTo="/videos?window=48h&q=bulletin" />);
     const gallery = screen.getByRole("region", { name: "Video Explorer gallery" });

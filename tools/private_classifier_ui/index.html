@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Newsroom · Private AI research</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/daisyui.css">
+  <link rel="stylesheet" href="/demo.css">
+  <script src="/demo.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#workspace">Skip to results</a>
+  <header class="topbar">
+    <div><strong>Newsroom / AI lab</strong><span class="muted">Private laptop experiment</span></div>
+    <button class="btn" id="theme" type="button">Light mode</button>
+  </header>
+  <main id="workspace">
+    <section class="intro">
+      <div><p class="eyebrow">REAL METADATA · EXPERIMENTAL PREDICTIONS</p>
+        <h1>From uploads to episodes.</h1>
+        <p class="lede">Inspect what the model calls a clip or a full program, then explore proposed episode groups.</p>
+      </div>
+      <a class="btn btn-primary" href="/predictions.csv" download>Download predictions + blank review columns</a>
+    </section>
+    <section class="notice card card-border" aria-label="Research limitations">
+      <div class="card-body"><strong>Working demo, not a validated automatic report.</strong>
+        <p>Real saved uploads. Frozen model trained on synthetic examples. Program and date matches are separate metadata proposals. Scores are not real-world accuracy. Nothing here updates the official site.</p>
+        <details><summary>What the model sees, and what it cannot know</summary><ul id="limitations"></ul>
+          <p id="model-info"></p><p id="collection-info"></p></details>
+      </div>
+    </section>
+    <section id="stats" class="stats-grid" aria-label="Dataset summary"></section>
+    <section class="filters card card-border" aria-label="Filter predictions">
+      <label>Channel<select id="channel" class="select"><option value="">All five channels</option></select></label>
+      <label>Program<select id="program" class="select"><option value="">All proposed programs</option></select></label>
+      <label>Model prediction<select id="prediction" class="select"><option value="">All classes</option><option value="full_program">Full program</option><option value="clip">Clip</option><option value="unknown">Unknown</option></select></label>
+      <label>Search titles<input id="search" type="search" class="input" placeholder="Program, topic, or phrase"></label>
+    </section>
+    <div class="results-header">
+      <div><h2 id="results-title">Proposed episode groups</h2><p class="muted" id="result-count" role="status" aria-live="polite">Loading saved predictions…</p></div>
+      <div class="view-buttons" role="group" aria-label="Results view">
+        <button class="btn" id="groups-view" aria-pressed="true">Episode groups</button>
+        <button class="btn" id="uploads-view" aria-pressed="false">All uploads</button>
+        <button class="btn" id="unassigned-view" aria-pressed="false">Unassigned</button>
+      </div>
+    </div>
+    <p class="muted" id="group-help">Episode grouping needs a channel-specific program name and a unique explicit title date. Undated uploads stay in program inboxes, not attached to a full upload. Missing full uploads and duplicate candidates stay visible.</p>
+    <div id="results" class="results"></div>
+    <div class="pagination-controls"><button class="btn" id="previous">Previous</button><span id="page-label"></span><button class="btn" id="next">Next</button></div>
+    <footer>Local research only. No live collection, external LLM, synthetic videos, or automatic training labels. Review source evidence before relying on a prediction.</footer>
+  </main>
+</body>
+</html>

@@ -3,16 +3,22 @@
 import {
   Activity,
   Archive,
+  ArrowUpRight,
   BarChart3,
-  Download,
   Ellipsis,
   ExternalLink,
   FileChartColumn,
-  Info,
   LockKeyhole,
+  LayoutGrid,
+  List,
+  Radio,
+  ScanLine,
+  ShieldCheck,
   Send,
   Settings2,
-  SlidersHorizontal
+  SlidersHorizontal,
+  TrendingUp,
+  Video
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
@@ -22,6 +28,7 @@ import type {
   TodayDashboardV2,
   TodayEvidenceRowV2
 } from "@/lib/types";
+import styles from "./today-studio.module.css";
 
 type ChartMode = "movement" | "uploads";
 type EvidenceDensity = "comfortable" | "compact";
@@ -224,10 +231,10 @@ function TodayScopeControls({ dashboard }: { dashboard: TodayDashboardV2 }) {
   };
 
   return (
-    <form className="nei-filterbar" action="/" method="get" aria-label="Today scope controls" data-motion-reveal="controls">
-      <div className="nei-filter">
+    <form className={styles.controls} action="/" method="get" aria-label="Today scope controls" data-motion-reveal="controls">
+      <div className={styles.control}>
         <label htmlFor="nei-time-range">Time range</label>
-        <select id="nei-time-range" name="window" defaultValue={dashboard.scope.window.key} onChange={autoSubmit}>
+        <select className="d-select" id="nei-time-range" name="window" defaultValue={dashboard.scope.window.key} onChange={autoSubmit}>
           <option value="6h">Last 6 hours</option>
           <option value="12h">Last 12 hours</option>
           <option value="24h">Last 24 hours</option>
@@ -236,9 +243,9 @@ function TodayScopeControls({ dashboard }: { dashboard: TodayDashboardV2 }) {
         </select>
       </div>
 
-      <div className="nei-filter is-wide">
-        <label htmlFor="nei-entity-scope">Entity scope</label>
-        <select id="nei-entity-scope" name="channel" defaultValue={dashboard.scope.channel_id ?? ""} onChange={autoSubmit}>
+      <div className={styles.control}>
+        <label htmlFor="nei-entity-scope">Channels</label>
+        <select className="d-select" id="nei-entity-scope" name="channel" defaultValue={dashboard.scope.channel_id ?? ""} onChange={autoSubmit}>
           <option value="">All monitored channels</option>
           {[...dashboard.scope.channel_options]
             .sort((left, right) => networkSortRank(left.name) - networkSortRank(right.name))
@@ -248,24 +255,16 @@ function TodayScopeControls({ dashboard }: { dashboard: TodayDashboardV2 }) {
         </select>
       </div>
 
-      <div className="nei-filter">
-        <label>Source</label>
-        <div className="nei-source-readout"><TodayYouTubeMark />{sourceLabel(dashboard)}</div>
-      </div>
-
-      <div className="nei-filter">
-        <label htmlFor="nei-freshness-filter">Freshness</label>
-        <select id="nei-freshness-filter" name="freshness" defaultValue={dashboard.scope.freshness} onChange={autoSubmit}>
+      <div className={styles.control}>
+        <label htmlFor="nei-freshness-filter">Evidence freshness</label>
+        <select className="d-select" id="nei-freshness-filter" name="freshness" defaultValue={dashboard.scope.freshness} onChange={autoSubmit}>
           <option value="all">All evidence</option>
           <option value="fresh">Fresh only</option>
           <option value="attention">Needs attention</option>
         </select>
       </div>
 
-      <div className="nei-scope-note">
-        <span data-scope-text>{dashboard.scope.window.key} · {dashboard.scope.channel_id ? "Selected channel" : "All monitored channels"}</span>
-        <br />Inherited by every chart and table below
-      </div>
+      <span className={styles.scopeCaption}>One view for every number below.</span>
     </form>
   );
 }
@@ -274,26 +273,31 @@ function TodayMetricStrip({ dashboard }: { dashboard: TodayDashboardV2 }) {
   const summary = dashboard.summary;
   const collectionValue = summary.channels_included ? `${summary.fresh_channels} / ${summary.channels_included}` : "Unavailable";
   return (
-    <div className="nei-metric-band" aria-label="Decision information" data-motion-reveal="summary" data-motion-stagger="metrics">
-      <div className="nei-metric">
-        <span className="nei-metric-label">Uploads observed</span>
-        <span className="nei-metric-value">{formatNumber(summary.uploads_observed)}</span>
-        <span className="nei-metric-note">{formatNumber(summary.channels_included)} monitored public channel{summary.channels_included === 1 ? "" : "s"}</span>
+    <div className={`${styles.summaryGrid} d-stats`} aria-label="Decision information" data-testid="today-summary" data-motion-reveal="summary" data-motion-stagger="metrics">
+      <div className={`${styles.metric} ${styles.heroMetric} d-stat`} data-metric="uploads">
+        <div className={styles.heroTop}><span>{dashboard.scope.window.label}</span><Video aria-hidden="true" /></div>
+        <span className={`${styles.metricLabel} d-stat-title`}>Uploads observed</span>
+        <span className={`${styles.metricValue} d-stat-value`}>{formatNumber(summary.uploads_observed)}</span>
+        <span className={`${styles.metricNote} d-stat-desc`}>Across {formatNumber(summary.channels_included)} monitored public channel{summary.channels_included === 1 ? "" : "s"}</span>
+        <span className={styles.heroSource}><TodayYouTubeMark />{sourceLabel(dashboard)}</span>
       </div>
-      <div className="nei-metric">
-        <span className="nei-metric-label">Views added · selected scope</span>
-        <span className="nei-metric-value">{signedMetricValue(summary.views_added)}</span>
-        <span className="nei-metric-note">Simple stored-snapshot difference</span>
+      <div className={`${styles.metric} ${styles.movementMetric} d-stat`} data-metric="movement">
+        <TrendingUp className={styles.metricIcon} aria-hidden="true" />
+        <span className={`${styles.metricLabel} d-stat-title`}>Views added</span>
+        <span className={`${styles.metricValue} d-stat-value`} data-unavailable={summary.views_added === null ? "true" : undefined}>{signedMetricValue(summary.views_added)}</span>
+        <span className={`${styles.metricNote} d-stat-desc`}>Between stored observations</span>
       </div>
-      <div className="nei-metric">
-        <span className="nei-metric-label">Observation coverage</span>
-        <span className="nei-metric-value">{coverageValue(summary.observation_coverage_percent)}</span>
-        <span className="nei-metric-note">{formatNumber(summary.videos_with_comparable_observations)} of {formatNumber(summary.uploads_observed)} comparable</span>
+      <div className={`${styles.metric} ${styles.coverageMetric} d-stat`} data-metric="coverage">
+        <ScanLine className={styles.metricIcon} aria-hidden="true" />
+        <span className={`${styles.metricLabel} d-stat-title`}>Observation coverage</span>
+        <span className={`${styles.metricValue} d-stat-value`} data-unavailable={summary.observation_coverage_percent === null ? "true" : undefined}>{coverageValue(summary.observation_coverage_percent)}</span>
+        <span className={`${styles.metricNote} d-stat-desc`}>{formatNumber(summary.videos_with_comparable_observations)} of {formatNumber(summary.uploads_observed)} comparable</span>
       </div>
-      <div className="nei-metric">
-        <span className="nei-metric-label">Collection state</span>
-        <span className="nei-metric-value">{collectionValue}</span>
-        <span className={`nei-metric-note${summary.attention_channels ? " is-warning" : " is-good"}`}>
+      <div className={`${styles.metric} ${styles.collectionMetric} d-stat`} data-metric="collection">
+        <Radio className={styles.metricIcon} aria-hidden="true" />
+        <span className={`${styles.metricLabel} d-stat-title`}>Collection state</span>
+        <span className={`${styles.metricValue} d-stat-value`} data-unavailable={!summary.channels_included ? "true" : undefined}>{collectionValue}</span>
+        <span className={`${styles.metricNote} d-stat-desc`}>
           {summary.attention_channels
             ? `${summary.attention_channels} channel${summary.attention_channels === 1 ? "" : "s"} need attention`
             : summary.channels_included
@@ -832,7 +836,7 @@ function TodayPrimaryChart({
               <rect className="nei-chart-evidence-gap" x={left} y={margin.top} width={gapWidth} height={innerHeight} />
               <line className="nei-chart-gap-edge" x1={left} x2={left} y1={margin.top} y2={margin.top + innerHeight} />
               <line className="nei-chart-gap-edge" x1={right} x2={right} y1={margin.top} y2={margin.top + innerHeight} />
-              {gapWidth >= 98 ? (
+              {gapWidth >= 132 ? (
                 <text className="nei-chart-gap-label" x={left + gapWidth / 2} y={margin.top + 14} textAnchor="middle">
                   No stored comparison
                 </text>
@@ -1100,18 +1104,18 @@ function timelineEvents(dashboard: TodayDashboardV2): TimelineEvent[] {
 function TodayActivityTimeline({ dashboard }: { dashboard: TodayDashboardV2 }) {
   const events = timelineEvents(dashboard);
   return (
-    <aside className="nei-activity-rail" aria-label="Newsroom activity timeline" data-motion-reveal="activity">
-      <div className="nei-rail-head"><b>Activity timeline</b><button className="nei-icon-button" type="button" aria-label="Activity timeline information"><Info aria-hidden="true" /></button></div>
+    <aside className={`${styles.feedCard} d-card`} aria-label="Newsroom activity timeline" data-motion-reveal="activity">
+      <div className={styles.panelHeading}><div><span className={styles.kicker}>The latest</span><h2>Newsroom updates</h2></div><Radio aria-hidden="true" /></div>
       {events.length ? (
-      <ol className="nei-timeline" data-motion-stagger="activity">
+      <ol className={styles.feedList} data-motion-stagger="activity">
           {events.map((event) => (
             <li key={event.id}>
-              <time dateTime={event.at}>{formatClock(event.at, dashboard.scope.window.timezone)}</time>
-              <div><b dir="auto">{event.title}</b><span>{event.meta}</span></div>
+              <span className={styles.feedMarker} aria-hidden="true">{event.kind === "upload" ? <Video /> : event.kind === "refresh" ? <Radio /> : <TrendingUp />}</span>
+              <div><time dateTime={event.at}>{formatClock(event.at, dashboard.scope.window.timezone)}</time><b dir="auto">{event.title}</b><span>{event.meta}</span></div>
             </li>
           ))}
         </ol>
-      ) : <div className="nei-rail-empty"><span>No factual stored activity is available in this scope.</span></div>}
+      ) : <p className={styles.empty}>No factual stored activity is available in this scope.</p>}
     </aside>
   );
 }
@@ -1197,11 +1201,11 @@ function TodayEvidenceTable({
   channelLogos: Record<string, string>;
 }) {
   return (
-    <div className="nei-table-responsive">
+    <div className="nei-table-responsive" role="region" aria-label="Upload table" tabIndex={0}>
       <table className={`nei-data-table${density === "compact" ? " is-compact" : ""}`} aria-label="Recent public upload evidence">
         <thead>
           <tr>
-            <th>Video</th><th>Channel</th><th>Published ↕</th><th className="nei-number">Views ↕</th><th>Movement</th><th className="nei-number">Likes</th><th className="nei-number">Comments</th><th>Freshness</th><th>Source</th>
+            <th scope="col">Video</th><th scope="col">Channel</th><th scope="col">Published</th><th scope="col" className="nei-number">Views</th><th scope="col">Movement</th><th scope="col" className="nei-number">Likes</th><th scope="col" className="nei-number">Comments</th><th scope="col">Freshness</th><th scope="col">Source</th>
           </tr>
         </thead>
         <tbody>
@@ -1213,20 +1217,77 @@ function TodayEvidenceTable({
                   <span className="nei-video-copy"><b dir="auto">{row.title}</b><span>Published {formatClock(row.published_at, dashboard.scope.window.timezone)} · {row.observation_count} stored observation{row.observation_count === 1 ? "" : "s"}</span></span>
                 </Link>
               </td>
-              <td><TodayChannelIdentity row={row} channelLogos={channelLogos} /></td>
-              <td>{formatClock(row.published_at, dashboard.scope.window.timezone)}</td>
-              <td className="nei-number">{metricValue(row.views)}</td>
-              <td><MovementGlyph value={row.view_movement} /></td>
-              <td className="nei-number">{metricValue(row.likes)}</td>
-              <td className="nei-number">{metricValue(row.comments)}</td>
-              <td><span className={`nei-fresh${row.freshness_state === "fresh" ? "" : " is-attention"}`}>● {row.freshness_state === "fresh" ? "Fresh" : "Attention"}</span></td>
-              <td><a className="nei-icon-button" href={row.source_url} target="_blank" rel="noreferrer" aria-label={`Open ${row.title} on YouTube`}><ExternalLink aria-hidden="true" /></a></td>
+              <td data-label="Channel"><TodayChannelIdentity row={row} channelLogos={channelLogos} /></td>
+              <td data-label="Published">{formatClock(row.published_at, dashboard.scope.window.timezone)}</td>
+              <td data-label="Views" className="nei-number">{metricValue(row.views)}</td>
+              <td data-label="Movement"><MovementGlyph value={row.view_movement} /></td>
+              <td data-label="Likes" className="nei-number">{metricValue(row.likes)}</td>
+              <td data-label="Comments" className="nei-number">{metricValue(row.comments)}</td>
+              <td data-label="Freshness"><span className={`nei-fresh${row.freshness_state === "fresh" ? "" : " is-attention"}`}>● {row.freshness_state === "fresh" ? "Fresh" : "Attention"}</span></td>
+              <td data-label="Source"><a className="nei-icon-button" href={row.source_url} target="_blank" rel="noreferrer" aria-label={`Open ${row.title} on YouTube`}><ExternalLink aria-hidden="true" /></a></td>
             </tr>
           ))}
           {!rows.length ? <tr><td colSpan={9}><div className="nei-table-empty">No uploads match the current evidence filter.</div></td></tr> : null}
         </tbody>
       </table>
     </div>
+  );
+}
+
+function TodayUploadCards({ dashboard, rows, channelLogos }: {
+  dashboard: TodayDashboardV2;
+  rows: TodayEvidenceRowV2[];
+  channelLogos: Record<string, string>;
+}) {
+  return (
+    <div className={styles.uploadList} data-testid="today-upload-cards">
+      {rows.map((row) => (
+        <article className={`${styles.uploadCard} d-card`} key={row.id}>
+          <Link className={styles.uploadMain} href={`/videos/${encodeURIComponent(row.id)}`} aria-label={`${row.title} · ${row.observation_count} stored observation${row.observation_count === 1 ? "" : "s"}`}>
+            <TodayThumbnail row={row} timezone={dashboard.scope.window.timezone} />
+            <div className={styles.uploadCopy}>
+              <TodayChannelIdentity row={row} channelLogos={channelLogos} />
+              <h3 dir="auto">{row.title}</h3>
+              <span>Published {formatClock(row.published_at, dashboard.scope.window.timezone)} · {row.observation_count} stored observation{row.observation_count === 1 ? "" : "s"}</span>
+            </div>
+            <ArrowUpRight className={styles.uploadArrow} aria-hidden="true" />
+          </Link>
+          <div className={styles.uploadBottom}>
+            <dl className={styles.uploadStats}>
+              <div><dt>Views</dt><dd>{row.views === null ? "Not available" : metricValue(row.views)}</dd></div>
+              <div><dt>Movement</dt><dd>{row.view_movement === null ? "Not available" : signedMetricValue(row.view_movement)}</dd></div>
+              <div><dt>Likes</dt><dd>{row.likes === null ? "Not available" : metricValue(row.likes)}</dd></div>
+              <div><dt>Comments</dt><dd>{row.comments === null ? "Not available" : metricValue(row.comments)}</dd></div>
+            </dl>
+            <div className={styles.uploadSource}>
+              <span className={row.freshness_state === "fresh" ? styles.fresh : styles.attention}>{row.freshness_state === "fresh" ? "Fresh" : "Attention"}</span>
+              <a className={`${styles.sourceButton} d-btn d-btn-square`} href={row.source_url} target="_blank" rel="noreferrer" aria-label={`Open ${row.title} on YouTube`}><ExternalLink aria-hidden="true" /></a>
+            </div>
+          </div>
+        </article>
+      ))}
+      {!rows.length ? <p className={styles.empty}>No uploads match the current evidence filter.</p> : null}
+    </div>
+  );
+}
+
+function TodayEvidenceCheck({ dashboard }: { dashboard: TodayDashboardV2 }) {
+  return (
+    <section className={`${styles.qualityCard} d-card`} aria-labelledby="today-evidence-check">
+      <div className={styles.panelHeading}><div><span className={styles.kicker}>Behind the numbers</span><h2 id="today-evidence-check">Evidence check</h2></div><ShieldCheck aria-hidden="true" /></div>
+      <p>Only stored evidence. No filled-in gaps.</p>
+      <dl className={styles.qualityStats}>
+        <div><dt>Comparable uploads</dt><dd>{formatNumber(dashboard.summary.videos_with_comparable_observations)} / {formatNumber(dashboard.summary.uploads_observed)}</dd></div>
+        <div><dt>Channels needing attention</dt><dd>{formatNumber(dashboard.summary.attention_channels)}</dd></div>
+      </dl>
+      {dashboard.data_quality.exceptions.length ? (
+        <ul className={styles.exceptionList}>{dashboard.data_quality.exceptions.map((item) => <li key={item.code}><span>{item.title}</span><b>{formatNumber(item.count)}</b></li>)}</ul>
+      ) : <p className={styles.qualityNote}>No specific exceptions reported for this scope.</p>}
+      <details className={styles.methodology}>
+        <summary><Archive aria-hidden="true" />Calculation &amp; source notes</summary>
+        <div><h3>Calculation</h3><p>{dashboard.chart.calculation_notice}</p><h3>Source</h3><p>{dashboard.source_notice}</p></div>
+      </details>
+    </section>
   );
 }
 
@@ -1252,6 +1313,7 @@ function TodayIntelligenceScope({
   const [selectedBucketId, setSelectedBucketId] = useState<string | null>(null);
   const [evidenceQuery, setEvidenceQuery] = useState("");
   const [density, setDensity] = useState<EvidenceDensity>("comfortable");
+  const [evidenceView, setEvidenceView] = useState<"cards" | "table">("cards");
   const [moreOpen, setMoreOpen] = useState(false);
   const comparison = useComparisonSeries(dashboard);
 
@@ -1281,27 +1343,25 @@ function TodayIntelligenceScope({
   const loadedSeriesCount = comparison.activeIds.filter((id) => comparison.definitions.find((series) => series.id === id)?.dashboard).length;
 
   return (
-    <section className="nei-page nei-today-view" aria-labelledby="nei-today-heading">
-      <div className="nei-page-head" data-motion-reveal="header">
+    <section className={styles.studio} aria-labelledby="nei-today-heading" data-today-design="studio">
+      <div className={styles.pageHeader} data-motion-reveal="header">
         <div>
-          <span className="nei-eyebrow">Morning briefing</span>
+          <span className={styles.kicker}>Your daily workspace</span>
           <h1 id="nei-today-heading">Today</h1>
-          <p>
-            {dateLabel}
-            {lastRefresh ? ` · Last updated ${formatClock(lastRefresh, dashboard.scope.window.timezone)}` : ""}
-            {` · Organization timezone: ${timezoneLabel(dashboard)} · ${sourceLabel(dashboard)} · `}
-            <span className={`nei-inline-${freshnessState === "fresh" ? "fresh" : "attention"}`}>{freshnessState === "fresh" ? "Fresh" : freshnessState === "attention" ? "Needs attention" : "Unavailable"}</span>
+          <p className={styles.headerMeta}>
+            <span>{dateLabel}</span>
+            <span>{lastRefresh ? `Updated ${formatClock(lastRefresh, dashboard.scope.window.timezone)} ${timezoneLabel(dashboard)}` : "No successful stored refresh yet"}</span>
+            <span className={freshnessState === "fresh" ? styles.fresh : styles.attention}>{freshnessState === "fresh" ? "Fresh" : freshnessState === "attention" ? "Needs attention" : "Unavailable"}</span>
           </p>
         </div>
 
-        <div className="nei-page-actions">
-          <Link className="nei-action is-primary" href="/reports"><Send aria-hidden="true" /><span>Generate raw report</span></Link>
-          <div className="nei-overflow-wrap">
-            <button className="nei-action nei-more-button" type="button" aria-expanded={moreOpen} onClick={() => setMoreOpen((value) => !value)}><Ellipsis aria-hidden="true" /><span>More</span></button>
+        <div className={styles.pageActions}>
+          <Link className={`${styles.reportButton} d-btn`} href="/reports"><Send aria-hidden="true" /><span>Generate raw report</span></Link>
+          <div className={styles.moreWrap}>
+            <button className={`${styles.moreButton} d-btn`} type="button" aria-expanded={moreOpen} onClick={() => setMoreOpen((value) => !value)}><Ellipsis aria-hidden="true" /><span>More</span></button>
             {moreOpen ? (
-              <div className="nei-overflow-menu">
+              <div className={styles.moreMenu}>
                 <Link href="/reports"><FileChartColumn aria-hidden="true" />Open reports</Link>
-                <span className="nei-overflow-disabled"><Download aria-hidden="true" />Raw CSV export not implemented</span>
                 <Link href="/system/health"><Activity aria-hidden="true" />Collection Health</Link>
               </div>
             ) : null}
@@ -1310,28 +1370,21 @@ function TodayIntelligenceScope({
       </div>
 
       <TodayScopeControls dashboard={dashboard} />
-      <TodayMetricStrip dashboard={dashboard} />
-
-      <section className="nei-workspace" aria-labelledby="nei-workspace-title" data-motion-reveal="section">
-        <div className="nei-workspace-head">
-          <div className="nei-section-heading"><h2 id="nei-workspace-title">Observation workspace</h2><p>One scope governs the primary chart and direct evidence table.</p></div>
-          <div className="nei-segments" aria-label="Primary chart mode">
-            <button type="button" aria-pressed={mode === "movement"} onClick={() => { setMode("movement"); setSelectedBucketId(null); }}>View movement</button>
-            <button type="button" aria-pressed={mode === "uploads"} onClick={() => { setMode("uploads"); setSelectedBucketId(null); }}>Upload activity</button>
+      <div className={styles.topGrid}>
+        <TodayMetricStrip dashboard={dashboard} />
+        <section className={`${styles.chartCard} d-card`} aria-labelledby="nei-workspace-title" data-motion-reveal="section">
+        <div className={styles.chartHeader}>
+          <div><span className={styles.kicker}>The bigger picture</span><h2 id="nei-workspace-title">Activity over time</h2></div>
+          <div className={styles.switcher} role="group" aria-label="Primary chart mode">
+            <button className="d-btn" type="button" aria-pressed={mode === "movement"} onClick={() => { setMode("movement"); setSelectedBucketId(null); }}>View movement</button>
+            <button className="d-btn" type="button" aria-pressed={mode === "uploads"} onClick={() => { setMode("uploads"); setSelectedBucketId(null); }}>Upload activity</button>
           </div>
         </div>
 
-        <div className="nei-primary-layout">
-          <div className="nei-chart-region" data-motion-update="chart">
-            <div className="nei-chart-head">
-              <div className="nei-chart-title"><b>{mode === "movement" ? "Views added between stored observations" : "Raw public uploads by publication interval"}</b><span>{mode === "movement" ? `${comparison.definitions.filter((item) => comparison.activeIds.includes(item.id)).map((item) => item.name).join(", ") || "Selected entity"} · simple differences from stored public counts · no ranking` : "Selected scope · complete stored upload count by publication interval"}</span></div>
-              <div className="nei-chart-tools">
-                <div className="nei-chart-total">
-                  <b>{mode === "movement" ? `${comparison.activeIds.length} series` : formatNumber(dashboard.summary.uploads_observed)}</b>
-                  <span>{mode === "movement" ? (comparison.failedIds.length ? `${comparison.failedIds.length} stored series unavailable` : loadedSeriesCount === comparison.activeIds.length ? "selected window" : "loading stored series") : "selected window"}</span>
-                </div>
-                <button className="nei-icon-button" type="button" aria-label="Chart information"><Info aria-hidden="true" /></button>
-              </div>
+          <div className={styles.chartBody} data-motion-update="chart">
+            <div className={styles.chartDescription}>
+              <div><h3>{mode === "movement" ? "Views added between stored observations" : "Raw public uploads by publication interval"}</h3><p>{mode === "movement" ? "Saved public counts, not a performance score." : "Stored uploads grouped by publication time."}</p></div>
+              <span className={styles.seriesCount}>{mode === "movement" ? `${comparison.activeIds.length} series` : `${formatNumber(dashboard.summary.uploads_observed)} uploads`}{mode === "movement" && loadedSeriesCount !== comparison.activeIds.length ? <small>{comparison.failedIds.length ? "Some series unavailable" : "Loading…"}</small> : null}</span>
             </div>
 
             {mode === "movement" ? <TodaySeriesSelector activeIds={comparison.activeIds} definitions={comparison.definitions} onToggle={comparison.toggle} /> : null}
@@ -1346,35 +1399,32 @@ function TodayIntelligenceScope({
             />
           </div>
 
-          <TodayActivityTimeline dashboard={dashboard} />
-        </div>
+        </section>
+      </div>
 
-        <div className="nei-evidence" data-motion-reveal="results">
-          <div className="nei-table-toolbar">
-            <div className="nei-table-title"><b>Recent public uploads</b><span>{dashboard.scope.window.key} · {dashboard.scope.channel_id ? "Selected channel" : "All monitored channels"} · {sourceLabel(dashboard)} · Organization timezone: {timezoneLabel(dashboard)}</span></div>
-            <div className="nei-table-search"><label htmlFor="nei-video-search">Search videos</label><input id="nei-video-search" className="nei-search-input" type="search" value={evidenceQuery} onChange={(event) => setEvidenceQuery(event.target.value)} placeholder="Search title or channel" /></div>
-            {selectedBucket ? <button className="nei-table-button" type="button" onClick={() => setSelectedBucketId(null)}>Clear bucket</button> : null}
-            <details className="nei-table-options">
+      <div className={styles.lowerGrid}>
+        <section className={`${styles.uploadsPanel} d-card`} aria-labelledby="nei-evidence-heading" data-motion-reveal="results">
+          <div className={styles.uploadsHeading}>
+            <div><span className={styles.kicker}>Straight from the source</span><h2 id="nei-evidence-heading">Recent public uploads</h2><p>{dashboard.scope.window.label} · {dashboard.scope.channel_id ? "Selected channel" : "All monitored channels"} · {timezoneLabel(dashboard)}</p></div>
+            <div className={styles.switcher} role="group" aria-label="Upload presentation">
+              <button className="d-btn" type="button" aria-pressed={evidenceView === "cards"} onClick={() => setEvidenceView("cards")}><LayoutGrid aria-hidden="true" />Cards</button>
+              <button className="d-btn" type="button" aria-pressed={evidenceView === "table"} onClick={() => setEvidenceView("table")}><List aria-hidden="true" />Table</button>
+            </div>
+          </div>
+          <div className={styles.evidenceToolbar}>
+            <label htmlFor="nei-video-search">Search videos<input id="nei-video-search" className="d-input" type="search" value={evidenceQuery} onChange={(event) => setEvidenceQuery(event.target.value)} placeholder="Search title or channel" /></label>
+            {selectedBucket ? <button className={`${styles.quietButton} d-btn`} type="button" onClick={() => setSelectedBucketId(null)}>Clear bucket</button> : null}
+            {evidenceView === "table" ? <details className="nei-table-options">
               <summary><Settings2 aria-hidden="true" />Table options</summary>
               <div className="nei-table-actions"><button className="nei-table-button" type="button" onClick={() => setDensity((value) => value === "compact" ? "comfortable" : "compact")}><SlidersHorizontal aria-hidden="true" />{density === "compact" ? "Comfortable rows" : "Compact rows"}</button><Link className="nei-table-button" href="/videos">Open Video Explorer</Link></div>
-            </details>
+            </details> : null}
           </div>
 
-          <TodayEvidenceTable dashboard={dashboard} rows={evidenceRows} density={density} channelLogos={channelLogos} />
-          <div className="nei-table-footer"><span>Showing {evidenceRows.length ? `1–${evidenceRows.length}` : "0"} of {formatNumber(dashboard.evidence.total_matching_count)} matching uploads</span><span className="nei-pagination"><button type="button" disabled>Previous</button><span>Page 1</span><button type="button" disabled>Next</button></span></div>
-        </div>
-      </section>
-
-      <details className="nei-deep-dive">
-        <summary><span><Archive aria-hidden="true" />Secondary evidence</span><em>Data quality, calculation notes, and source provenance</em></summary>
-        <div className="nei-deep-dive-body">
-          <div className="nei-secondary-note"><b>Calculation</b><p>{dashboard.chart.calculation_notice}</p></div>
-          <div className="nei-secondary-note"><b>Source</b><p>{dashboard.source_notice}</p></div>
-          {dashboard.data_quality.exceptions.length ? (
-            <div className="nei-secondary-note"><b>Exceptions</b><ul>{dashboard.data_quality.exceptions.map((item) => <li key={item.code}>{item.title} · {formatNumber(item.count)}</li>)}</ul></div>
-          ) : null}
-        </div>
-      </details>
+          {evidenceView === "cards" ? <TodayUploadCards dashboard={dashboard} rows={evidenceRows} channelLogos={channelLogos} /> : <TodayEvidenceTable dashboard={dashboard} rows={evidenceRows} density={density} channelLogos={channelLogos} />}
+          <div className={styles.uploadsFooter}><span>{evidenceQuery.trim() ? `Showing ${evidenceRows.length} search matches in loaded evidence` : `Showing ${evidenceRows.length ? `1–${evidenceRows.length}` : "0"} of ${formatNumber(dashboard.evidence.total_matching_count)} matching uploads`}</span><Link className={`${styles.quietButton} d-btn`} href="/videos">View all uploads<ArrowUpRight aria-hidden="true" /></Link></div>
+        </section>
+        <div className={styles.sideColumn}><TodayActivityTimeline dashboard={dashboard} /><TodayEvidenceCheck dashboard={dashboard} /></div>
+      </div>
     </section>
   );
 }

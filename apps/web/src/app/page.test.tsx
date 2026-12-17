@@ -178,6 +178,29 @@ describe("Today Intelligence workspace", () => {
     vi.restoreAllMocks();
   });
 
+  it("separates readable chart and upload regions without dropping raw evidence", () => {
+    const { container } = render(<TodayIntelligence dashboard={dashboardFixture()} />);
+    expect(container.querySelector('[data-today-design="studio"]')).not.toBeNull();
+    expect(screen.getByRole("region", { name: "Activity over time" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Recent public uploads" })).toBeVisible();
+    expect(screen.getByLabelText("Channels")).toHaveAttribute("name", "channel");
+    expect(screen.getByLabelText("Evidence freshness")).toHaveAttribute("name", "freshness");
+    expect(container.querySelectorAll("[data-metric]")).toHaveLength(4);
+    expect(screen.getByTestId("today-upload-cards")).toBeVisible();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    const firstCard = screen.getAllByRole("article")[0]!;
+    expect(firstCard).toHaveTextContent("Budget briefing");
+    expect(firstCard).toHaveTextContent("110");
+    fireEvent.click(screen.getByRole("button", { name: "Table" }));
+    const table = screen.getByRole("table", { name: "Recent public upload evidence" });
+    expect(table.querySelector('td[data-label="Views"]')).toHaveTextContent("110");
+    expect(table.querySelector('td[data-label="Comments"]')).toHaveTextContent("2");
+    expect(table.querySelector('td[data-label="Source"] a')).toHaveAttribute("href", "https://www.youtube.com/watch?v=youtube-1");
+    expect(table.closest(".nei-workspace")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cards" }));
+    expect(screen.getByTestId("today-upload-cards")).toBeVisible();
+  });
+
   it("renders real metrics, chart data, evidence, and factual exceptions", async () => {
     const dashboard = dashboardFixture();
     apiGetMock.mockResolvedValue({ ok: true, data: dashboard, status: 200 });
@@ -218,6 +241,19 @@ describe("Today Intelligence workspace", () => {
       freshness: "fresh"
     });
     expect(screen.getByRole("form", { name: "Today scope controls" })).toBeVisible();
+  });
+
+  it("keeps search and raw evidence consistent when switching cards and table", () => {
+    render(<TodayIntelligence dashboard={dashboardFixture()} />);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search videos" }), { target: { value: "Budget" } });
+    expect(screen.getAllByRole("article")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Table" }));
+    const table = screen.getByRole("table", { name: "Recent public upload evidence" });
+    expect(table.querySelectorAll("tbody tr")).toHaveLength(1);
+    expect(table).toHaveTextContent("Budget briefing");
+    fireEvent.click(screen.getByRole("button", { name: "Cards" }));
+    expect(screen.getByRole("searchbox", { name: "Search videos" })).toHaveValue("Budget");
+    expect(screen.getAllByRole("article")).toHaveLength(1);
   });
 
   it("connects a selected chart bucket to its bounded direct evidence", () => {

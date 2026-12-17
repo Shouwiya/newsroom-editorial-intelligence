@@ -5,6 +5,7 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
+import { resolveReferenceLayout, referenceLayoutManifest } from '../apps/web/src/lib/reference-program-layout.mjs';
 
 const runtime = process.env.NEI_ARTIFACT_NODE_MODULES || path.join(os.homedir(), '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules');
 const resolveRuntime = createRequire(path.join(runtime, '../package.json'));
@@ -13,7 +14,10 @@ const layout = JSON.parse(await fs.readFile(new URL('../apps/web/src/lib/sm-anal
 let input = '';
 for await (const chunk of process.stdin) input += chunk;
 const data = JSON.parse(input);
-assert.equal(data.synthetic, true);
+const research = data.synthetic === false && data.research_only === true;
+assert.ok(data.synthetic === true || research, 'Only synthetic or explicitly isolated research reports');
+const publication = research && data.report_basis === 'publication';
+const scopeLabel = research ? `RESEARCH PREDICTIONS${publication ? ' - UPLOAD DATE (PKT)' : ''}` : 'SYNTHETIC';
 const workbook = Workbook.create();
 const report = workbook.worksheets.add('M - Th');
 const evidence = workbook.worksheets.add('Upload evidence');
@@ -25,7 +29,7 @@ const excelDate = value => value ? new Date(new Date(value).getTime() + 5 * 3600
 for (const slot of data.slots) for (const column of slot.columns) {
   for (const row of [...column.clips, ...column.full, ...column.review]) {
     sources.set(row.id, rows.length + 5);
-    rows.push([row.id, column.channel, column.program, slot.label, literal(row.title),
+    rows.push([row.id, literal(row.source_channel_name ?? column.channel), column.program, slot.label, literal(row.title),
       excelDate(row.published_at), row.duration_seconds, row.views, excelDate(row.observed_at),
       row.classification, row.included ? 'Included' : 'Excluded', row.reason,
       row.confidence ?? null, row.prediction_details?.decision_type ?? null,
@@ -36,10 +40,10 @@ for (const slot of data.slots) for (const column of slot.columns) {
 }
 for (const sheet of [report, evidence]) sheet.showGridLines = false;
 evidence.getRange('A1:L1').merge();
-evidence.getRange('A1').values = [['Synthetic upload evidence. Source: isolated beta database; all records simulated.']];
+evidence.getRange('A1').values = [[research ? `Real YouTube API metadata. ${publication ? 'Grouped by upload publication date in PKT, NOT broadcast episode. Clip-to-episode membership is not established.' : 'Clip/full and program/episode relationships are unverified research proposals.'} Current observed views, not historical seven-day views.` : 'Synthetic upload evidence. Source: isolated beta database; all records simulated.']];
 evidence.getRange('A2:L2').merge();
-evidence.getRange('A2').values = [['Template labels GNN / Geo / ARY / Samaa / Dunya are display aliases only. Actual fictional identities are listed below; no real broadcaster figures.']];
-evidence.getRange('A4:L4').values = [['Video ID', 'Synthetic channel', 'Program', 'Slot', 'Title', 'Published (PKT)', 'Duration (seconds)', 'Views', 'Observed (PKT)', 'Upload type', 'Included?', 'Reason']];
+evidence.getRange('A2').values = [[research ? `Source: official YouTube API observations. Frozen model ${data.model?.model_sha256?.slice(0,16) || 'not recorded'}. ${data.reporters_research ? 'ARY/The Reporters combines two uploaders. Source channel below is the actual uploader; secondary full copies are excluded. ' : ''}${publication ? 'Missing episode dates remain unknown; publication dates are not episode dates.' : 'Missing program/date evidence stays excluded.'} Video IDs below identify youtube.com/watch?v=ID sources.` : 'Template labels GNN / Geo / ARY / Samaa / Dunya are display aliases only. Actual fictional identities are listed below; no real broadcaster figures.']];
+evidence.getRange('A4:L4').values = [['Video ID', research ? 'Source channel' : 'Synthetic channel', 'Program', 'Slot', 'Title', 'Published (PKT)', 'Duration (seconds)', 'Views', 'Observed (PKT)', data.classification_source === 'publisher_rules_and_unverified_ml' ? 'Report upload type' : research ? 'Predicted upload type' : 'Upload type', 'Included?', 'Reason']];
 evidence.getRange('M4:S4').values = [['Maximum class probability', 'Decision type', 'Model version', 'Feature version', 'Feature hash', 'Predicted (PKT)', 'Class probabilities']];
 if (rows.length) evidence.getRange(`A5:S${rows.length + 4}`).values = rows;
 const end = Math.max(5, rows.length + 4);
@@ -69,18 +73,22 @@ evidence.freezePanes.freezeRows(4);
 
 // Author data/formulas with Artifact Tool. Native template styling/charts are preserved
 // by the backend's package-preservation adapter after this calculated workbook is exported.
-for (const cell of layout.cells) if (cell.value !== null && !cell.formula) report.getRange(cell.address).values = [[cell.value]];
-report.getRange('I1').values = [[`Social Media Analytics- Current Affairs- ${data.report_date}- SYNTHETIC`]];
+const resolved = resolveReferenceLayout(layout, data.slots);
+const sheetLayouts = { 1: referenceLayoutManifest(resolved) };
+for (const cell of resolved.cells) if (cell.value !== null && !cell.formula) report.getRange(cell.address).values = [[cell.value]];
+report.getRange('I1').values = [[`Social Media Analytics- Current Affairs- ${data.report_date}- ${scopeLabel}`]];
 const checks = [];
 const dependencies = [];
-const targets = layout.blocks.map(block => ({ block, slot: data.slots.find(s => s.label === block.label), sheet: report }));
+const targets = resolved.blocks.map(block => ({ block, slot: data.slots.find(s => !s.custom && s.label === block.label), sheet: report }));
 for (const slot of data.slots.filter(s => s.custom)) {
   const sheet = workbook.worksheets.add(`Slot ${slot.label.replace(':', '.')}`);
-  for (const cell of layout.cells) if (Number(cell.address.match(/\d+/)[0]) <= 18 && cell.value !== null && !cell.formula) sheet.getRange(cell.address).values = [[cell.value]];
+  const customLayout = resolveReferenceLayout(layout, data.slots, slot);
+  sheetLayouts[Object.keys(sheetLayouts).length + 2] = referenceLayoutManifest(customLayout);
+  for (const cell of customLayout.cells) if (cell.value !== null && !cell.formula) sheet.getRange(cell.address).values = [[cell.value]];
   sheet.getRange('A1').values = [[slot.label]];
-  sheet.getRange('I1').values = [[`Social Media Analytics- ${slot.label}- ${data.report_date}- SYNTHETIC`]];
+  sheet.getRange('I1').values = [[`Social Media Analytics- ${slot.label}- ${data.report_date}- ${scopeLabel}`]];
   for (let c=0; c<5; c++) sheet.getRange(`${String.fromCharCode(66+c)}1`).values = [[literal(`${['GNN','Geo','ARY','Samaa','Dunya'][c]}\n${slot.columns[c].program}`)]];
-  targets.push({ block: layout.blocks[0], slot, sheet });
+  targets.push({ block: customLayout.blocks[0], slot, sheet });
 }
 for (const { block, slot, sheet: report } of targets) {
   assert.equal(slot?.columns.length, 5, 'The exact template requires five channel columns');
@@ -88,7 +96,7 @@ for (const { block, slot, sheet: report } of targets) {
   report.getRange(`B${first}:F${total}`).clear({ applyTo: 'contents' });
   for (let c = 0; c < slot.columns.length; c++) {
     const col = String.fromCharCode(66 + c), column = slot.columns[c];
-    assert.ok(column.clips.length <= 10, 'Exact template has ten chunk cells; refusing to truncate uploads');
+    assert.ok(column.clips.length <= full - first, 'Resolved rows must contain every included clip');
     for (let i = 0; i < column.clips.length; i++) {
       report.getRange(`${col}${first + i}`).formulas = [[`='Upload evidence'!H${sources.get(column.clips[i].id)}`]];
       dependencies.push([report, `${col}${first + i}`, `H${sources.get(column.clips[i].id)}`]);
@@ -129,3 +137,4 @@ if (process.env.NEI_XLSX_REVIEW_DIRECTORY) {
 }
 const output = await SpreadsheetFile.exportXlsx(workbook);
 await output.save(process.argv[2]);
+await fs.writeFile(`${process.argv[2]}.layout.json`, JSON.stringify(sheetLayouts));

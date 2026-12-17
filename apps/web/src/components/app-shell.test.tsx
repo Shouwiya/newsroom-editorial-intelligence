@@ -50,6 +50,22 @@ afterEach(() => {
 });
 
 describe("AppShell Version C shell", () => {
+  it("does not describe every beta tab as synthetic when the real-data review is available", () => {
+    vi.stubEnv("NEXT_PUBLIC_AI_BETA", "true");
+    try {
+      render(<AppShell role="administrator"><p>Beta reports</p></AppShell>);
+      expect(screen.getByText("Local AI beta")).toBeVisible();
+      expect(screen.getByText("Isolated beta · see tab data source")).toBeVisible();
+      expect(screen.queryByText("Synthetic beta data")).not.toBeInTheDocument();
+    } finally { vi.unstubAllEnvs(); }
+  });
+  it("uses labelled navigation lists and keeps saved tenant identity in the redesigned shell", () => {
+    const { container } = render(<AppShell role="administrator" organizationName="Example News Network" brandingName="Example News"><p>Workspace</p></AppShell>);
+    expect(container.querySelector("#nei-newsroom-canvas")).toHaveAttribute("data-design", "signal");
+    expect(screen.getByRole("navigation", { name: "Content" }).querySelector("ul")).toHaveClass("d-menu");
+    expect(screen.getByRole("link", { name: "Today" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByText("Example News Network")).toHaveAttribute("title", "Example News Network");
+  });
   it("keeps the mobile rail inert while closed and restores trigger focus after Escape", async () => {
     useMobileViewport();
     const { container, rerender } = render(<AppShell><p>Workspace content</p></AppShell>);

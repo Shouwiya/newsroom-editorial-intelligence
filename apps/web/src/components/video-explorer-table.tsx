@@ -26,6 +26,9 @@ import {
 
 const COLUMN_PREFERENCE_KEY = "gnn.video-explorer.columns.v1";
 const COLUMN_CHANGED_EVENT = "gnn-video-explorer-columns-changed";
+const subscribeHydration = () => () => {};
+const hydratedSnapshot = () => true;
+const serverHydrationSnapshot = () => false;
 const OPTIONAL_COLUMNS = [
   "recent_pace_15m",
   "sustained_pace_1h",
@@ -144,6 +147,7 @@ export function VideoExplorerTable({
   emptyTitle?: string;
 }) {
   const [view, setView] = useState<"table" | "gallery">("gallery");
+  const interactive = useSyncExternalStore(subscribeHydration, hydratedSnapshot, serverHydrationSnapshot);
   const savedColumns = useSyncExternalStore(
     subscribeColumns,
     columnSnapshot,
@@ -202,10 +206,10 @@ export function VideoExplorerTable({
     <div className="video-explorer-table" data-motion-reveal="results">
       <div className="video-table-toolbar">
         <div className="video-view-switch" role="group" aria-label="Results presentation">
-          <button type="button" aria-pressed={view === "table"} onClick={() => setView("table")}>
+          <button type="button" disabled={!interactive} aria-pressed={view === "table"} onClick={() => setView("table")}>
             <List aria-hidden="true" /> Table
           </button>
-          <button type="button" aria-pressed={view === "gallery"} onClick={() => setView("gallery")}>
+          <button type="button" disabled={!interactive} aria-pressed={view === "gallery"} onClick={() => setView("gallery")}>
             <LayoutGrid aria-hidden="true" /> Gallery
           </button>
         </div>

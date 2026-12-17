@@ -7,6 +7,7 @@ import { createThemeBootstrapScript } from "@/lib/theme";
 import type { AppSettings, AuthenticatedUser } from "@/lib/types";
 import { youtubeDerivedAnalyticsApproved } from "@/lib/youtube-policy";
 import "./globals.css";
+import "./workspace-design.css";
 
 export const metadata: Metadata = {
   title: {

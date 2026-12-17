@@ -20,8 +20,10 @@ from app.db import Database
 from app.enums import ChannelKind, Provenance
 from app.models import Channel, Organization, Video, VideoStatisticSnapshot
 from app.security import ORGANIZATION_ADMIN_ROLES, CurrentUser, require_csrf
+from app.services.beta_classifier_review import mount_review
 from app.services.beta_ml_classification import import_metadata, refresh_predictions
 from app.services.beta_program_dataset import stored_program_report
+from app.services.beta_programme_discovery import mount_programme_discovery
 from app.services.beta_report_slots import SlotCreate, create_slot
 from app.services.synthetic_reranker import MiniLMScorer, rerank
 from app.services.synthetic_retrieval import LocalBGE, Retriever, build_index
@@ -123,6 +125,8 @@ def create_beta_app() -> FastAPI:
     retriever = Retriever(source, organization, index, encoder)
     scorer = MiniLMScorer(Path("data/synthetic-reranker-model"))
     application = create_app(settings=settings)
+    mount_review(application, organization, root.parent / "private-classifier-demo")
+    mount_programme_discovery(application, organization, root)
     busy = Lock()
 
     @application.get("/api/ai-beta/program-report")

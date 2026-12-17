@@ -67,6 +67,38 @@ test.describe("authenticated newsroom smoke", () => {
     }
   });
 
+  test("Today decision metrics reflow cleanly and follow the selected theme", async ({ page }) => {
+    await signIn(page);
+    const metricBand = page.getByTestId("today-summary");
+    await expect(metricBand.locator("[data-metric]")).toHaveCount(4);
+
+    const width = page.viewportSize()?.width ?? 1280;
+    const expectedColumns = width > 650 && width <= 1190 ? 4 : 2;
+    const columnCount = async () =>
+      metricBand.evaluate((element) =>
+        window.getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length
+      );
+    await expect.poll(columnCount).toBe(expectedColumns);
+    await expect.poll(() =>
+      metricBand.locator("[data-metric]").evaluateAll((elements) =>
+        elements.map((element) => window.getComputedStyle(element).opacity)
+      )
+    ).toEqual(["1", "1", "1", "1"]);
+
+    const initialSurface = await metricBand.locator("[data-metric]").first().evaluate((element) =>
+      window.getComputedStyle(element).backgroundColor
+    );
+    const themeButton = page.getByRole("button", { name: /Switch to (light|dark) mode/ });
+    await themeButton.click();
+    await expect.poll(() => page.locator("html").getAttribute("data-theme")).not.toBeNull();
+    await expect.poll(async () => {
+      const surface = await metricBand.locator("[data-metric]").first().evaluate((element) =>
+        window.getComputedStyle(element).backgroundColor
+      );
+      return surface !== initialSurface;
+    }).toBe(true);
+  });
+
   test("account avatar opens Settings and Log out instead of navigating directly", async ({ page }) => {
     await signIn(page);
     const accountButton = page.getByRole("button", { name: /account and organization settings/ });

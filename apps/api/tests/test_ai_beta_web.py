@@ -38,6 +38,8 @@ def test_web_beta_isolated_and_authenticated(tmp_path, monkeypatch):
     with TestClient(application) as client:
         assert client.get("/api/ai-beta/program-report").status_code == 401
         assert client.get("/api/ai-beta/program-report/export.xlsx").status_code == 401
+        assert client.get("/api/ai-beta/classifier-review").status_code == 401
+        assert client.get("/api/ai-beta/classifier-review/export.csv").status_code == 401
         assert client.post("/api/ai-beta/search", json={"question": "test query"}).status_code in {
             401,
             403,
@@ -54,6 +56,7 @@ def test_web_beta_isolated_and_authenticated(tmp_path, monkeypatch):
         report = client.get("/api/ai-beta/program-report")
         assert report.status_code == 200
         assert report.json()["synthetic"] is True
+        assert client.get("/api/ai-beta/classifier-review").status_code == 409
         assert client.get("/api/ai-beta/program-report?report_date=bad").status_code == 422
         headers = {"x-csrf-token": response.json()["csrf_token"]}
         payload = {
@@ -156,6 +159,8 @@ def test_web_beta_isolated_and_authenticated(tmp_path, monkeypatch):
         )
         assert client.get("/api/ai-beta/program-report").status_code == 404
         assert client.get("/api/ai-beta/program-report/export.xlsx").status_code == 404
+        assert client.get("/api/ai-beta/classifier-review").status_code == 404
+        assert client.get("/api/ai-beta/classifier-review/export.csv").status_code == 404
         response = client.post(
             "/api/ai-beta/search", headers={"x-csrf-token": csrf}, json={"question": "test query"}
         )

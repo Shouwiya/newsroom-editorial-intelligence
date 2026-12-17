@@ -1,0 +1,9 @@
+.panel { margin: 16px 0; border: 1px solid var(--color-border); background: var(--color-surface); border-radius: 12px; min-width: 0; }
+.content { overflow-wrap: anywhere; line-height: 1.6; }
+.content p { margin: 8px 0; }
+.programs { display: grid; gap: 20px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 16px; }
+.programs h3 { font-size: 16px; margin: 0 0 8px; }
+.source { padding: 12px 0; border-top: 1px solid var(--color-border); font-size: 13px; }
+.source summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.source li { margin: 8px 0; }
+@media (max-width: 1000px) { .programs { grid-template-columns: minmax(0, 1fr); } }

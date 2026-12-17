@@ -18,14 +18,70 @@ connect/refresh/revoke/review lifecycle, and a bounded manual owned-channel
 Analytics collection endpoint. Cloud report storage and automated
 owned-analytics scheduling are not implemented.
 
+## Private AI classifier demo — real metadata
+
+**Development checkpoint (17 December 2026):** the beta now includes the real-data
+daily report and channel-specific evidence work described in the
+[program evidence register](docs/program-evidence-register.md), including a separate
+[Off the Record case study](docs/ary-off-record-evidence.md). Private source snapshots,
+labels, databases and trained model artifacts are not included in Git. Real metadata
+expires after 30 days and must be refreshed; copying an old snapshot does not renew it.
+The latest production build compiled but stopped at Next.js's security guard.
+Upgrade affected dependencies and re-run the security checks before public deployment;
+this upload is a beta source checkpoint, not a security-cleared production release.
+
+Double-click **Launch AI Website Beta.cmd** and open `http://127.0.0.3:4421/reports`.
+The existing website now has **Excel report demo** and **Real-data AI review** tabs.
+The original synthetic worksheet and `.xlsx` download remain separate from real
+predictions. The optional standalone screen remains at `http://127.0.0.1:4441/`
+via **Launch Private AI Demo.cmd**, which also generates result files if missing.
+The research view applies the frozen BGE + LightGBM classifier
+to 5,415 saved real uploads from 22–28 October 2026 PKT. It includes class probabilities, proposed
+program/episode groups, unresolved inboxes, filters and a prediction/review CSV.
+It does not change the official site, production gates or databases. The model
+was trained/calibrated on synthetic metadata: **real-data accuracy is not measured**.
+See [scope, launch instructions and limitations](docs/private-classifier-demo.md).
+Program-specific observations and pending checks are tracked in the
+[program evidence register](docs/program-evidence-register.md).
+For the separate, label-gated real-data training preparation, see
+[real clip/full training](docs/real-upload-training.md). No real-trained model has
+replaced the current demo yet.
+The [GNN playlist experiment](docs/playlist-grouping-research.md) adds optional
+playlist-assisted show matching and tentative episode links using cached real
+evidence for all three reference GNN shows: Khabar Hai, LWDSM and News Edge.
+Official playlists were discovered and ownership checked via the API; overlapping
+lists are deduplicated. It leaves the model's clip/full predictions unchanged.
+The real-data tab also provides a daily reference-layout preview, one-day `.xlsx`
+downloads and all seven daily workbooks in a ZIP. Missing program/episode matches
+remain blank; all filled real-data values are explicitly unverified predictions.
+In real-data Excel downloads, blue underlined chunk/full-program counts open the
+corresponding YouTube upload. Numeric formulas, sums, charts and reference cell
+sizes are preserved. Blank/total cells and synthetic records have no video links.
+The on-screen real worksheet uses the same blue YouTube links. Its separate
+"Inspect upload evidence" disclosure retains matching notes and model details.
+
 ## AI Beta demo — synthetic transcript retrieval
+
+**Real-data report pilot:** use **Launch Real Report Demo.cmd**, then open
+`http://127.0.0.4:4431/reports`. This separate instance contains 2,500 real API
+uploads across five channels, raw evidence and CSV export. Program/episode/type
+assignments remain unconfirmed; it does not claim trained real-data classification.
+The synthetic demo below is preserved separately. See [real report demo](docs/real-report-demo.md).
+
+For the bounded real-metadata preparation step, see
+[report metadata pilot](docs/metadata-pilot.md): 500 videos per reference channel,
+2,500 total, isolated SQLite and Excel-readable CSV/JSON exports with a separate
+blank labeling sheet. It does not fetch videos, train a model or enable real-data
+classification. The synthetic AI website below remains unchanged.
 
 An isolated local experiment: **100 fictional videos, five fictional channels, 20 overlapping
 stories and 1,000 timestamped transcript segments**. Includes competing framing, corrections
 and deliberately missing facts. No copied YouTube transcripts or live records are used.
 
-**Local beta only:** the canonical verifier currently stops on Next.js/sharp dependency-security
-findings. Do not treat this snapshot as a security-cleared public deployment.
+**Local beta only:** the 29 October canonical check passed both npm lockfile audits,
+but stopped at the installed `.venv` Python vulnerability audit (48 findings across
+10 packages). The retrieval environment does not have the audit extra installed.
+Do not treat this snapshot as a security-cleared public deployment.
 
 Implemented: BGE-small embeddings, FAISS top-10 retrieval, local MiniLM cross-encoder reranking,
 content-aware caches, stale-index checks and validation-calibrated evidence-gating experiments.

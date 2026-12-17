@@ -4,25 +4,39 @@ import { useState } from "react";
 import Link from "next/link";
 import styles from "./beta-program-report.module.css";
 import { ReferenceProgramSheet } from "./reference-program-sheet";
+import type { ResearchTypeCheckData } from "./research-type-checks";
+import type { ReportersEvidenceData } from "./reporters-evidence";
 
 export interface ProgramEvidence {
+  source_channel_id?: string | null; source_channel_name?: string | null;
+  reporters_evidence?: ReportersEvidenceData | null;
   id: string; title: string; synthetic: boolean; published_at: string;
   duration_seconds: number | null; views: number | null; observed_at: string | null;
-  classification: string; included: boolean; reason: string; method: string; episode_date: string;
+  classification: string; included: boolean; reason: string; method: string; episode_date: string | null;
+  report_basis?: "episode" | "publication"; report_date?: string;
+  episode_method?: string; episode_check?: string | null;
+  content_format?: "youtube_exclusive" | "youtube_long_form" | null;
+  anchor_video_id?: string | null; next_anchor_video_id?: string | null;
+  type_checks?: ResearchTypeCheckData;
   history?: { observed_at: string; views: number | null }[]; curve?: string;
-  confidence?: number;
+  confidence?: number | null;
+  model_prediction?: string;
+  report_policy?: { classification: string; method: string; report_date: string; date_method: string; reason: string; playlist_id?: string } | null;
   prediction_details?: { decision_type: string; model_version: string; feature_version: string; feature_hash: string; predicted_at: string; probabilities: Record<string, number> } | null;
 }
 export interface ProgramReportColumn {
   channel: string; channel_id?: string; program: string; clips: ProgramEvidence[]; full: ProgramEvidence[];
+  program_status?: { state: "ended"; source: "user_reported"; reported_on: string; ended_on: string | null } | null;
   review: ProgramEvidence[]; clip_views: number | null; full_views: number | null;
   total_views: number | null; state: string;
+  coverage?: { saved_for_program: number; published_on_date: number; missing_episode_date: number; episode_dates: string[] };
 }
 export interface BetaProgramReportData {
   synthetic: boolean; report_date: string; timezone: string; observation_cutoff: string;
   available_dates?: string[];
   can_manage_slots?: boolean;
   classification_source?: string;
+  report_basis?: "episode" | "publication";
   slots: { label: string; columns: ProgramReportColumn[]; custom?: boolean }[];
 }
 const number = (value: number | null) => value === null ? "—" : value.toLocaleString("en-US");

@@ -5,7 +5,7 @@ $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $python = Join-Path $repo 'venv\retrieval\Scripts\python.exe'
 $root = Join-Path $repo 'data\ai-website-beta'
 $statePath = Join-Path $repo 'logs\ai-website-beta-processes.json'
-$url = 'http://127.0.0.3:4421/ai'
+$url = 'http://127.0.0.3:4421/reports'
 if (Test-Path -LiteralPath $statePath) {
     $state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
     $alive = @($state.processes | Where-Object {
@@ -41,7 +41,10 @@ try {
     $env:NEI_AI_BETA_ROOT = $root
     $env:NEI_AI_BETA_SECRET = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
     $env:NEI_AI_BETA = 'true'
+    $env:NEI_PROGRAMME_PLAYLIST_REFRESH = 'true'
     $env:NEXT_PUBLIC_AI_BETA = 'true'
+    $env:NEI_METADATA_DEMO = 'false'
+    $env:NEXT_PUBLIC_METADATA_DEMO = 'false'
     $env:NEXT_PUBLIC_DEMO_MODE = 'true'
     $env:NEI_STRESS_TEST = 'false'
     $env:E2E_NEXT_DEV = 'false'
@@ -77,7 +80,7 @@ try {
         }
         if (-not $ready) { throw "Beta API did not become ready. Inspect $root" }
         Write-Host "Ready: $url - admin@demo.gnn.local / DemoPassword!123"
-        Write-Host 'Synthetic data only. No collector. Stop with Stop AI Website Beta.cmd.'
+        Write-Host 'Excel demo is synthetic; real-data classifier review is separate under Reports. No collector. Stop with Stop AI Website Beta.cmd.'
         if (-not $NoBrowser) { Start-Process $url }
     } catch {
         foreach ($item in $processes) {

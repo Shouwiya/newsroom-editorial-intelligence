@@ -16,6 +16,7 @@ node_modules/
 .next/
 .next-stress/
 .next-ai-beta/
+.next-real-metadata/
 out/
 coverage/
 *.tsbuildinfo
@@ -52,12 +53,14 @@ evaluation-private/
 artifacts/upload-classifier/
 outputs/
 artifacts/ui-review/
+artifacts/tests/
 
 # Editors / OS
 .idea/
 .vscode/
 .DS_Store
 Thumbs.db
+/Launch Newsroom.cmd - Shortcut.lnk
 
 # Generated
 playwright-report/

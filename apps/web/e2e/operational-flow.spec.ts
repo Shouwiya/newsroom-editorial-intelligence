@@ -24,6 +24,8 @@ test.describe("isolated synthetic operational flow", () => {
     await signIn(page);
 
     await expect(page.getByText("Synthetic demo data", { exact: true }).first()).toBeVisible();
+    await expect(page.getByTestId("today-upload-cards")).toBeVisible();
+    await page.getByRole("button", { name: "Table", exact: true }).click();
     await expect(page.getByRole("table", { name: "Recent public upload evidence" })).toBeVisible();
     await expect(page.getByText("[SYNTHETIC]", { exact: false }).first()).toBeVisible();
 
@@ -87,10 +89,13 @@ test.describe("isolated synthetic operational flow", () => {
     await expect(viewsHeader).toHaveAttribute("aria-sort", "descending");
     await viewsHeader.getByRole("link").click();
     await expect(page).toHaveURL(/(?:\?|&)sort=views(?:&|$)/);
-    await page.getByRole("button", { name: "Table", exact: true }).click();
     await expect(page.getByRole("combobox", { name: "Sort by" })).toHaveValue(
       "views"
     );
+    // URL changes can precede the streamed results. Wait for the new server
+    // result before selecting its default gallery's table presentation.
+    await expect(page.getByText(/Sorted by current views — lowest first/)).toBeVisible();
+    await page.getByRole("button", { name: "Table", exact: true }).click();
     await expect(
       page.getByRole("columnheader", { name: /^Current views/ })
     ).toHaveAttribute("aria-sort", "ascending");
@@ -266,7 +271,7 @@ test.describe("isolated synthetic operational flow", () => {
 
     await expect(page.getByText("5A Verification Workspace", { exact: true })).toBeVisible();
     await expect(
-      page.getByRole("link", { name: "Open 5A Brand account and organization settings" })
+      page.getByRole("button", { name: "Open 5A Brand account and organization settings" })
     ).toBeVisible();
 
     await page.reload();

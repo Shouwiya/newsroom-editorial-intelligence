@@ -1,4 +1,39 @@
+@import "tailwindcss/theme";
 @import "./tokens.css";
+
+@plugin "daisyui" {
+  themes: light --default, dark --prefersdark;
+  prefix: d-;
+  logs: false;
+}
+
+@plugin "daisyui/theme" {
+  name: "light";
+  default: true;
+  color-scheme: light;
+  --color-base-100: var(--color-surface);
+  --color-base-200: var(--color-surface-subtle);
+  --color-base-300: var(--color-border);
+  --color-base-content: var(--color-text);
+  --color-primary: var(--color-tenant-accent);
+  --color-primary-content: var(--color-on-accent);
+  --color-success: var(--color-positive);
+  --color-error: var(--color-critical);
+}
+
+@plugin "daisyui/theme" {
+  name: "dark";
+  prefersdark: true;
+  color-scheme: dark;
+  --color-base-100: var(--color-surface);
+  --color-base-200: var(--color-surface-subtle);
+  --color-base-300: var(--color-border);
+  --color-base-content: var(--color-text);
+  --color-primary: var(--color-tenant-accent);
+  --color-primary-content: var(--color-on-accent);
+  --color-success: var(--color-positive);
+  --color-error: var(--color-critical);
+}
 
 *,
 *::before,
@@ -47,6 +82,93 @@
   .invitation-link small { grid-column: auto; }
   .access-summary div { border-right: 0; border-bottom: 1px solid var(--color-border); }
   .team-table { min-width: 690px; }
+}
+
+/* First daisyUI-backed dashboard refresh: make the four key decisions scan as
+   separate, compact metric cards while preserving the existing responsive grid. */
+#nei-newsroom-canvas .nei-metric-band.d-stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 30px 16px;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+#nei-newsroom-canvas .nei-metric-band .nei-metric.d-stat {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  min-width: 0;
+  padding: 15px 16px 14px;
+  overflow: hidden;
+  border: 1px solid var(--nei-border);
+  border-radius: 12px;
+  background: var(--nei-surface);
+  box-shadow: 0 5px 18px color-mix(in srgb, var(--nei-shadow) 18%, transparent);
+  transition: border-color 140ms ease, background-color 140ms ease, transform 140ms ease;
+}
+
+#nei-newsroom-canvas .nei-metric-band .nei-metric.d-stat:first-child {
+  border-top: 2px solid var(--nei-brand);
+}
+
+#nei-newsroom-canvas .nei-metric-band .nei-metric.d-stat:hover {
+  border-color: var(--nei-border-strong);
+  background: var(--nei-surface-raised);
+  transform: translateY(-1px);
+}
+
+#nei-newsroom-canvas .nei-metric-band .nei-metric-label.d-stat-title {
+  padding: 0;
+  color: var(--nei-text-muted);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: .025em;
+  line-height: 16px;
+}
+
+#nei-newsroom-canvas .nei-metric-band .nei-metric-value.d-stat-value {
+  margin-top: 7px;
+  color: var(--nei-text);
+  font-size: 25px;
+  font-weight: 750;
+  letter-spacing: -.035em;
+  line-height: 1.1;
+}
+
+#nei-newsroom-canvas .nei-metric-band .nei-metric-note.d-stat-desc {
+  margin-top: 6px;
+  padding: 0;
+  color: var(--nei-text-faint);
+  font-size: 11px;
+  line-height: 15px;
+}
+
+@media (max-width: 1100px) {
+  #nei-newsroom-canvas .nei-metric-band.d-stats { margin-right: 24px; margin-left: 24px; }
+}
+
+@media (max-width: 740px) {
+  #nei-newsroom-canvas .nei-metric-band.d-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+    margin-right: 16px;
+    margin-left: 16px;
+  }
+}
+
+@media (max-width: 430px) {
+  #nei-newsroom-canvas .nei-metric-band.d-stats { gap: 8px; }
+  #nei-newsroom-canvas .nei-metric-band .nei-metric.d-stat { padding: 12px 11px; }
+  #nei-newsroom-canvas .nei-metric-band .nei-metric-value.d-stat-value { font-size: 22px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #nei-newsroom-canvas .nei-metric-band .nei-metric.d-stat { transition: none; }
 }
 
 /* Today Intelligence v3: production Version C composition over truthful stored data. */
@@ -11707,8 +11829,8 @@ summary {
     :root:not([data-theme="dark"]) #nei-newsroom-canvas[data-craft="final"] .nei-org-context { background: #202126; }
     :root:not([data-theme="dark"]) #nei-newsroom-canvas[data-craft="final"] .nei-org-context b { color: #f5f5f7; }
     :root:not([data-theme="dark"]) #nei-newsroom-canvas[data-craft="final"] .nei-org-context .nei-eyebrow { color: #a5a6ad; }
-    #nei-newsroom-canvas[data-craft="final"] .nei-data-table th:first-child { width: 32% !important; }
-    #nei-newsroom-canvas[data-craft="final"] .nei-data-table th:nth-child(2) { width: 12% !important; }
+    #nei-newsroom-canvas[data-craft="final"]:not([data-design="signal"]) .nei-data-table th:first-child { width: 32% !important; }
+    #nei-newsroom-canvas[data-craft="final"]:not([data-design="signal"]) .nei-data-table th:nth-child(2) { width: 12% !important; }
     #nei-newsroom-canvas[data-craft="final"] .nei-data-table th:nth-child(2),
     #nei-newsroom-canvas[data-craft="final"] .nei-data-table td:nth-child(2) { padding-right: 18px; }
     #nei-newsroom-canvas[data-craft="final"] .nei-channel-identity { min-width: 0; }

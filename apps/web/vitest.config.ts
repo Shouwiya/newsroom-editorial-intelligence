@@ -8,6 +8,9 @@ export default defineConfig({
     }
   },
   test: {
+    // Match scripts/verify.ps1 and avoid saturating local PCs with a jsdom
+    // process per CPU while the development services are also running.
+    maxWorkers: 2,
     environment: "jsdom",
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
